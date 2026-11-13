@@ -60,6 +60,28 @@ class IngredientCheckoutPayload {
   final List<CartItem>? expectedTableItems, tableRemainingItems;
   final Map<int, String> ingredientRecipeVersions;
 
+  IngredientCheckoutPayload withRecipes(Map<int, String> versions) =>
+      IngredientCheckoutPayload(
+        items: items,
+        userId: userId,
+        customerId: customerId,
+        discountAmount: discountAmount,
+        taxAmount: taxAmount,
+        paidAmount: paidAmount,
+        paymentMethod: paymentMethod,
+        currencyCode: currencyCode,
+        exchangeRate: exchangeRate,
+        decimalPlaces: decimalPlaces,
+        tenderRows: tenderRows,
+        loyaltyRedeemed: loyaltyRedeemed,
+        tableNumber: tableNumber,
+        expectedTableItems: expectedTableItems,
+        tableRemainingItems: tableRemainingItems,
+        serviceCharge: serviceCharge,
+        serviceChargePercent: serviceChargePercent,
+        ingredientRecipeVersions: versions,
+      );
+
   static List<Map<String, Object?>>? _items(List<CartItem>? items) =>
       items
           ?.map(
@@ -245,7 +267,7 @@ class IngredientCheckoutCoordinator {
         p.currencyCode.isEmpty ||
         p.exchangeRate != 1 ||
         p.decimalPlaces < 0 ||
-        p.decimalPlaces > 6 ||
+        p.decimalPlaces > 4 ||
         (p.expectedTableItems == null) != (p.tableRemainingItems == null) ||
         (p.expectedTableItems != null && p.tableNumber == null) ||
         p.items.any(
@@ -389,9 +411,13 @@ class IngredientCheckoutCoordinator {
     return attempt;
   }
 
-  Future<OrderEntity> resume() async {
+  Future<OrderEntity> resume({String? expectedRequestKey}) async {
     final attempt = await pending();
     if (attempt == null) throw StateError('NO_PENDING_CHECKOUT');
+    if (expectedRequestKey != null &&
+        attempt.requestKey != expectedRequestKey) {
+      throw StateError('CHECKOUT_ATTEMPT_CHANGED');
+    }
     final payload = IngredientCheckoutPayload.decode(attempt.payload);
     _authorize(payload.userId);
     final db = AppDatabase.instance.db;
