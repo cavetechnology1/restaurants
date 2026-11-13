@@ -1,0 +1,11 @@
+# macOS beta build review — 2026-11-07
+
+Status: local review only. No package or site was published. Gatekeeper/security settings were not changed.
+
+A fresh isolated archive of source commit `b60bae10d1804f614b0e234c251b1468a94f1922` built version 1.2.3 build 9 using the matching local CocoaPods lock and manifest. Flutter/Xcode exited successfully. The build log SHA-256 is `dfd5305df8412f38a8b3f2262f2c7cb1892f3f767c6b84f515e8fc0a87fa4958`.
+
+The Flutter log printed `the following command failed with exit code 0` at both `mobile_scanner` SwiftCompile architecture steps. An independent review checked the exact log hash and native Xcode `Logs/Build/LogStoreManifest.plist`: the release-build entry reports high-level status `W`, zero errors, six warnings and zero test failures. The exit-code-zero lines are misleading diagnostics, not failed compilation. The warnings and an out-of-date CoreSimulator warning remain. Both architecture slices of the built `mobile_scanner` framework contain its plugin registration symbol; their `__TEXT,__text` sections and those of the Flutter App framework match the earlier build 8, while whole-binary hashes differ. This does not establish data-section equivalence or runtime behavior.
+
+The app is ad hoc signed, not signed with an Apple distribution identity and not notarized. A read-only `spctl --assess --type execute` on the build 9 app returned **rejected**. The earlier build 8 assessment in the restricted environment returned a code-signing subsystem internal error. Do not bypass Gatekeeper, represent the app as notarized, or promise that it will install normally. Mostafa has chosen an unsigned beta; communicating the limitation is still necessary, and that choice does not demonstrate installation or runtime acceptance.
+
+Synthetic verification completed separately: 103 focused POS upgrade, backup, offline order/payment and reconciliation tests, plus one POS-to-Shops Firestore emulator lost-response bridge. They do not establish behavior of a packaged installed upgrade, Intel execution, peripherals, real authentication or production records. Return-ledger coverage, held-payment resolution, offline/cross-till financial safety and the Accounts release gates remain open. No release should occur without the agreed review and advance notice.

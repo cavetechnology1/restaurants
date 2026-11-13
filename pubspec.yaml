@@ -1,0 +1,169 @@
+name: cave_restaurants
+description: "Offline-first restaurant operations product; isolated development snapshot."
+publish_to: 'none'
+version: 1.2.1+5
+
+environment:
+  sdk: ^3.7.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+
+  # State management
+  flutter_riverpod: ^2.6.1
+
+  # SQLite
+  sqflite_common_ffi: ^2.3.4+4
+
+  # File / path
+  path_provider: ^2.1.5
+  path: ^1.9.1
+  package_info_plus: ^8.1.2
+
+  # Formatting
+  intl: ^0.20.2
+
+  # Images
+  image_picker: ^1.1.2
+  flutter_svg: ^2.3.2
+  file_picker: ^10.1.9
+
+  # Barcode scanning (camera)
+  mobile_scanner: ^7.1.2
+
+  # Printing / PDF
+  printing: ^5.14.2
+  pdf: ^3.11.3
+
+  # Security
+  crypto: ^3.0.6
+  # RSA signature verification for offline-verifiable desktop POS licenses
+  # (see lib/core/services/license_service.dart) - pointycastle does the
+  # actual RSA-SHA256 verify, basic_utils parses the embedded PEM public key
+  # into pointycastle's RSAPublicKey without hand-rolling ASN.1/DER parsing.
+  pointycastle: ^3.9.1
+  basic_utils: ^5.7.0
+  bcrypt: ^1.1.3
+  flutter_secure_storage: ^9.2.4
+
+  # Backup / archive
+  archive: ^4.0.7
+
+  # Icons
+  font_awesome_flutter: ^11.0.0
+
+  # Utilities
+  uuid: ^4.5.1
+  fl_chart: ^0.70.2
+  url_launcher: ^6.3.2
+  window_manager: ^0.5.1
+  http: ^1.5.0
+  connectivity_plus: ^7.3.1
+  csv: ^6.0.0
+  image: ^4.10.1
+  desktop_multi_window: ^0.3.1
+  screen_retriever: ^0.2.2
+  qr_flutter: ^4.1.0
+  qr: ^3.0.2
+
+dev_dependencies:
+  integration_test:
+    sdk: flutter
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.4
+  path_provider_platform_interface: ^2.1.2
+  plugin_platform_interface: ^2.1.8
+  fake_async: ^1.3.3
+
+flutter:
+  # Swift Package Manager breaks on this folder path (it has spaces);
+  # CocoaPods builds the Apple apps.
+  config:
+    enable-swift-package-manager: false
+  uses-material-design: true
+  assets:
+    - assets/images/
+    - assets/fonts/
+    - assets/help/
+  fonts:
+    # Approved Cave R3 fonts, bundled for offline use.
+    - family: IBMPlexSans
+      fonts:
+        - asset: assets/fonts/IBMPlexSans-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/IBMPlexSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/IBMPlexSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/IBMPlexSans-Bold.ttf
+          weight: 700
+    - family: IBMPlexSansArabic
+      fonts:
+        - asset: assets/fonts/IBMPlexSansArabic-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/IBMPlexSansArabic-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/IBMPlexSansArabic-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/IBMPlexSansArabic-Bold.ttf
+          weight: 700
+    # Cave design system fonts (project/fonts in the design system).
+    - family: Poppins
+      fonts:
+        - asset: assets/fonts/Poppins-Light.ttf
+          weight: 300
+        - asset: assets/fonts/Poppins-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Poppins-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Poppins-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Poppins-Bold.ttf
+          weight: 700
+    # Brand-moment display faces: Hero (English) and Blue Ocean (Arabic) have
+    # one weight each, so never request a bold.
+    - family: Hero
+      fonts:
+        - asset: assets/fonts/Hero.otf
+    - family: BlueOcean
+      fonts:
+        - asset: assets/fonts/BlueOcean.ttf
+    - family: Almarai
+      fonts:
+        - asset: assets/fonts/Almarai-Light.ttf
+          weight: 300
+        - asset: assets/fonts/Almarai-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Almarai-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Almarai-ExtraBold.ttf
+          weight: 800
+    - family: NotoSans
+      fonts:
+        - asset: assets/fonts/NotoSans-Regular.ttf
+        - asset: assets/fonts/NotoSans-Bold.ttf
+          weight: 700
+    - family: NotoNaskhArabic
+      fonts:
+        - asset: assets/fonts/NotoNaskhArabic-Regular.ttf
+        - asset: assets/fonts/NotoNaskhArabic-Bold.ttf
+          weight: 700
+
+flutter_launcher_icons:
+  image_path: assets/images/cave_logo_app_icon.png
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  web:
+    generate: true
+  macos:
+    generate: true
+  windows:
+    generate: true

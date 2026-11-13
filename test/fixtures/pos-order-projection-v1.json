@@ -1,0 +1,44 @@
+{
+  "receipt": {
+    "protocol": "cave-restaurants-web-order-projection-v1",
+    "receiptId": "0dab0abbc1910974616b2342fce6dd776050f0872d0f4d5ff9fc0c697ddbd941",
+    "shopId": "shop",
+    "orderId": "order",
+    "registerId": "till",
+    "branchId": "main",
+    "actorUid": "owner",
+    "sourceVersion": "1:2",
+    "state": "recorded",
+    "canFinalize": false,
+    "economicOwner": "shops-original-order",
+    "stockAction": "none",
+    "paymentAction": "none",
+    "bookkeepingAction": "none",
+    "order": {
+      "items": [
+        {
+          "productId": "product",
+          "quantity": 2,
+          "total": 10,
+          "stockDeducted": true,
+          "productName": "Synthetic"
+        }
+      ],
+      "currency": "USD",
+      "currencyDecimalPlaces": 2,
+      "status": "unpaid",
+      "invoiceId": "SYNTHETIC-001",
+      "stockInventoryMode": "global",
+      "branchId": null,
+      "subtotal": 10,
+      "discountAmount": 0,
+      "tax": 0,
+      "serviceCharge": 0,
+      "deliveryFee": 0,
+      "totalAmount": 10,
+      "paidAmount": 0,
+      "dueAmount": 10
+    }
+  },
+  "replay": false
+}

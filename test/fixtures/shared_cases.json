@@ -1,0 +1,1435 @@
+{
+  "_about": "Cases the web, mobile and desktop apps must all pass, so their copies of the same rules stay the same. Edit here, then copy to pos.cave.technology/test/fixtures/shared_cases.json and shops-mobile/test/fixtures/shared_cases.json (node scripts/sync-shared-cases.mjs).",
+  "phoneKey": [
+    [
+      "+961 3 123 456",
+      "3123456"
+    ],
+    [
+      "00961 3123456",
+      "3123456"
+    ],
+    [
+      "03 123 456",
+      "3123456"
+    ],
+    [
+      "03-123456",
+      "3123456"
+    ],
+    [
+      "٠٣١٢٣٤٥٦",
+      "3123456"
+    ],
+    [
+      "76 123 456",
+      "76123456"
+    ],
+    [
+      "+961 76 123 456",
+      "76123456"
+    ],
+    [
+      "12",
+      null
+    ],
+    [
+      "",
+      null
+    ]
+  ],
+  "whatsappNumber": [
+    [
+      "03 123 456",
+      "9613123456"
+    ],
+    [
+      "+33 6 12 34 56 78",
+      "33612345678"
+    ],
+    [
+      "0096176123456",
+      "96176123456"
+    ],
+    [
+      "9613123456",
+      "9613123456"
+    ],
+    [
+      "",
+      ""
+    ]
+  ],
+  "receipt": [
+    {
+      "input": {
+        "arabic": false,
+        "shopName": "Corner Bakery",
+        "branchName": "Hamra",
+        "number": "R-12",
+        "items": [
+          {
+            "qty": 2,
+            "name": "Manakish",
+            "total": 3
+          },
+          {
+            "qty": 0.25,
+            "name": "Cheese",
+            "total": 2.5
+          }
+        ],
+        "discount": 0.5,
+        "total": 5,
+        "paid": 10,
+        "change": 5,
+        "loyalty": {
+          "stamps": 4,
+          "required": 10,
+          "reward": "a free coffee",
+          "link": "https://x/card/1"
+        },
+        "reviewLink": "https://x/review/abc"
+      },
+      "contains": [
+        "*Corner Bakery* - Hamra",
+        "Receipt R-12",
+        "2 × Manakish  $3.00",
+        "0.25 × Cheese  $2.50",
+        "Discount: -$0.50",
+        "*Total: $5.00*",
+        "Paid: $10.00 · Change: $5.00",
+        "⭐ Stamps: 4/10 - 6 more for a free coffee",
+        "Your card: https://x/card/1",
+        "How was it? Rate us: https://x/review/abc"
+      ],
+      "endsWith": "Thank you!"
+    },
+    {
+      "input": {
+        "arabic": true,
+        "shopName": "مخبز",
+        "items": [],
+        "total": 5,
+        "paid": 2,
+        "due": 3,
+        "loyalty": {
+          "stamps": 10,
+          "required": 10,
+          "reward": "قهوة مجانية"
+        }
+      },
+      "contains": [
+        "المدفوع: $2.00",
+        "المتبقي للدفع: $3.00",
+        "⭐ مكافأتك جاهزة: قهوة مجانية!"
+      ],
+      "endsWith": "شكراً لك!"
+    },
+    {
+      "input": {
+        "arabic": false,
+        "shopName": "Grill",
+        "number": "T-3",
+        "items": [
+          {
+            "qty": 2,
+            "name": "Burger",
+            "total": 20
+          }
+        ],
+        "serviceCharge": 2,
+        "serviceChargePercent": 10,
+        "total": 22,
+        "paid": 22
+      },
+      "contains": [
+        "2 × Burger  $20.00",
+        "Service charge (10%): $2.00",
+        "*Total: $22.00*"
+      ],
+      "endsWith": "Thank you!"
+    },
+    {
+      "input": {
+        "arabic": true,
+        "shopName": "مشاوي",
+        "items": [
+          {
+            "qty": 1,
+            "name": "برغر",
+            "total": 10
+          }
+        ],
+        "serviceCharge": 1.5,
+        "serviceChargePercent": 15,
+        "total": 11.5
+      },
+      "contains": [
+        "رسوم الخدمة (15%): $1.50",
+        "*المجموع: $11.50*"
+      ],
+      "endsWith": "شكراً لك!"
+    },
+    {
+      "input": {
+        "arabic": false,
+        "shopName": "Little Wonders",
+        "number": "INV-7",
+        "items": [
+          {
+            "qty": 1,
+            "name": "Teddy Bear",
+            "total": 19
+          }
+        ],
+        "total": 19,
+        "due": 19,
+        "trackLink": "https://x/track/abc"
+      },
+      "contains": [
+        "Track your order: https://x/track/abc",
+        "Still to pay: $19.00"
+      ],
+      "endsWith": "Thank you!"
+    },
+    {
+      "input": {
+        "arabic": true,
+        "shopName": "ليتل وندرز",
+        "number": "INV-7",
+        "items": [
+          {
+            "qty": 1,
+            "name": "دبدوب",
+            "total": 19
+          }
+        ],
+        "total": 19,
+        "trackLink": "https://x/track/abc"
+      },
+      "contains": [
+        "تتبّع طلبك: https://x/track/abc"
+      ],
+      "endsWith": "شكراً لك!"
+    },
+    {
+      "input": {
+        "arabic": false,
+        "shopName": "Green Corner",
+        "number": "INV-11",
+        "items": [
+          {
+            "qty": 1,
+            "name": "Monstera",
+            "total": 45
+          }
+        ],
+        "deliveryFee": 3,
+        "deliveryArea": "Achrafieh",
+        "total": 48
+      },
+      "contains": [
+        "Delivery (Achrafieh): $3.00",
+        "*Total: $48.00*"
+      ],
+      "endsWith": "Thank you!"
+    },
+    {
+      "input": {
+        "arabic": true,
+        "shopName": "الركن الأخضر",
+        "number": "INV-11",
+        "items": [
+          {
+            "qty": 1,
+            "name": "مونستيرا",
+            "total": 45
+          }
+        ],
+        "deliveryFee": 3,
+        "deliveryArea": "الأشرفية",
+        "total": 48
+      },
+      "contains": [
+        "التوصيل (الأشرفية): $3.00"
+      ],
+      "endsWith": "شكراً لك!"
+    }
+  ],
+  "profit": [
+    {
+      "about": "line costs, a line without a cost, an order discount shared by value",
+      "lines": [
+        {
+          "order": "a",
+          "product": "x",
+          "qty": 2,
+          "total": 10,
+          "cost": 3
+        },
+        {
+          "order": "a",
+          "product": "y",
+          "qty": 1,
+          "total": 10,
+          "cost": 0
+        },
+        {
+          "order": "b",
+          "product": "x",
+          "qty": 1,
+          "total": 5,
+          "cost": 3
+        }
+      ],
+      "discounts": {
+        "a": 4
+      },
+      "expect": {
+        "sales": 21,
+        "cost": 9,
+        "profit": 4,
+        "unknownSales": 8,
+        "orders": 2
+      }
+    },
+    {
+      "about": "a dine-in service charge is income with no cost",
+      "lines": [
+        {
+          "order": "a",
+          "product": "x",
+          "qty": 2,
+          "total": 20,
+          "cost": 6
+        }
+      ],
+      "discounts": {},
+      "serviceCharges": {
+        "a": 2
+      },
+      "expect": {
+        "sales": 22,
+        "cost": 12,
+        "profit": 10,
+        "unknownSales": 0,
+        "orders": 1,
+        "serviceCharges": 2
+      }
+    }
+  ],
+  "expenses": [
+    {
+      "about": "a period [from, to), shop-wide and branch expenses, an unknown category counts as other",
+      "expenses": [
+        {
+          "date": "2026-08-31",
+          "category": "rent",
+          "amount": 999
+        },
+        {
+          "date": "2026-09-01",
+          "category": "rent",
+          "amount": 500
+        },
+        {
+          "date": "2026-09-15",
+          "category": "salaries",
+          "amount": 300,
+          "branchId": "b1"
+        },
+        {
+          "date": "2026-09-20",
+          "category": "utilities",
+          "amount": 45.5,
+          "branchId": "b2"
+        },
+        {
+          "date": "2026-09-30",
+          "category": "parking",
+          "amount": 4.5
+        },
+        {
+          "date": "2026-10-01",
+          "category": "rent",
+          "amount": 999
+        }
+      ],
+      "from": "2026-09-01",
+      "to": "2026-10-01",
+      "profit": 1000,
+      "expect": {
+        "all": {
+          "total": 850,
+          "count": 4,
+          "byCategory": {
+            "rent": 500,
+            "salaries": 300,
+            "utilities": 45.5,
+            "other": 4.5
+          },
+          "net": 150
+        },
+        "b1": {
+          "total": 300,
+          "count": 1,
+          "byCategory": {
+            "salaries": 300
+          },
+          "net": 700
+        },
+        "none": {
+          "total": 504.5,
+          "count": 2,
+          "byCategory": {
+            "rent": 500,
+            "other": 4.5
+          },
+          "net": 495.5
+        }
+      }
+    }
+  ],
+  "purchaseOrderText": [
+    {
+      "input": {
+        "shopName": "Corner Bakery",
+        "supplierName": "Abu Ali",
+        "items": [
+          {
+            "name": "Flour",
+            "qty": 10
+          },
+          {
+            "name": "Zaatar",
+            "qty": 2.5
+          }
+        ],
+        "note": "Before Friday",
+        "lang": "en"
+      },
+      "text": "Order from Corner Bakery\nTo: Abu Ali\n\n- Flour: 10\n- Zaatar: 2.5\n\nBefore Friday\n\nThank you!"
+    },
+    {
+      "input": {
+        "shopName": "فرن الزاوية",
+        "supplierName": "",
+        "items": [
+          {
+            "name": "طحين",
+            "qty": 3
+          }
+        ],
+        "note": "",
+        "lang": "ar"
+      },
+      "text": "طلبية من فرن الزاوية\n\n- طحين: 3\n\nشكراً!"
+    }
+  ],
+  "serviceCharge": [
+    [
+      20,
+      10,
+      2
+    ],
+    [
+      33.33,
+      12.5,
+      4.17
+    ],
+    [
+      10,
+      0,
+      0
+    ],
+    [
+      0,
+      10,
+      0
+    ],
+    [
+      19.99,
+      7,
+      1.4
+    ]
+  ],
+  "kitchenTickets": [
+    {
+      "about": "lines go to their category's station, in the stations' order; the rest to the kitchen",
+      "stations": [
+        {
+          "id": "grill",
+          "name": "Grill",
+          "categoryIds": [
+            "meat"
+          ]
+        },
+        {
+          "id": "bar",
+          "name": "Bar",
+          "categoryIds": [
+            "drinks",
+            "juice"
+          ]
+        },
+        {
+          "id": "pastry",
+          "name": "Pastry",
+          "categoryIds": [
+            "sweets"
+          ]
+        }
+      ],
+      "lines": [
+        {
+          "name": "Lemonade",
+          "qty": 2,
+          "categoryId": "juice"
+        },
+        {
+          "name": "Kebab",
+          "qty": 1,
+          "note": "Well done",
+          "categoryId": "meat"
+        },
+        {
+          "name": "Fattoush",
+          "qty": 1,
+          "categoryId": "salads"
+        },
+        {
+          "name": "Pepsi",
+          "qty": 3,
+          "categoryId": "drinks"
+        }
+      ],
+      "tickets": [
+        {
+          "station": "grill",
+          "lines": [
+            "Kebab"
+          ]
+        },
+        {
+          "station": "bar",
+          "lines": [
+            "Lemonade",
+            "Pepsi"
+          ]
+        },
+        {
+          "station": null,
+          "lines": [
+            "Fattoush"
+          ]
+        }
+      ]
+    },
+    {
+      "about": "no stations: one ticket",
+      "stations": [],
+      "lines": [
+        {
+          "name": "Kebab",
+          "qty": 1,
+          "categoryId": "meat"
+        }
+      ],
+      "tickets": [
+        {
+          "station": null,
+          "lines": [
+            "Kebab"
+          ]
+        }
+      ]
+    }
+  ],
+  "website": [
+    {
+      "input": {
+        "theme": "neon",
+        "sections": [
+          {
+            "type": "about",
+            "visible": true,
+            "title": {
+              "en": "  Our story  ",
+              "ar": ""
+            },
+            "text": {
+              "en": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            "imageUrl": "http://not-https.example/a.jpg"
+          },
+          {
+            "type": "products",
+            "visible": false,
+            "title": {
+              "ar": "منتجاتنا"
+            }
+          },
+          {
+            "type": "about",
+            "visible": false
+          },
+          {
+            "type": "unknown"
+          },
+          null,
+          {
+            "type": "hero",
+            "title": {
+              "en": "Fresh daily"
+            },
+            "subtitle": {},
+            "buttonText": {
+              "en": "Order now"
+            },
+            "imageUrl": "https://cdn.example/hero.jpg"
+          },
+          {
+            "type": "featured",
+            "visible": true,
+            "productIds": [
+              "a",
+              "a",
+              "b",
+              "",
+              5,
+              "p0",
+              "p1",
+              "p2",
+              "p3",
+              "p4",
+              "p5",
+              "p6",
+              "p7",
+              "p8",
+              "p9",
+              "p10",
+              "p11",
+              "p12",
+              "p13",
+              "p14",
+              "p15",
+              "p16",
+              "p17",
+              "p18",
+              "p19"
+            ]
+          },
+          {
+            "type": "reviews",
+            "visible": false
+          }
+        ]
+      },
+      "output": {
+        "theme": "classic",
+        "layout": null,
+        "announcement": {},
+        "sections": [
+          {
+            "id": "about",
+            "type": "about",
+            "visible": true,
+            "title": {
+              "en": "Our story"
+            },
+            "text": {
+              "en": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            "imageUrl": null
+          },
+          {
+            "id": "products",
+            "type": "products",
+            "visible": true,
+            "title": {
+              "ar": "منتجاتنا"
+            }
+          },
+          {
+            "id": "hero",
+            "type": "hero",
+            "visible": true,
+            "title": {
+              "en": "Fresh daily"
+            },
+            "subtitle": {},
+            "buttonText": {
+              "en": "Order now"
+            },
+            "imageUrl": "https://cdn.example/hero.jpg",
+            "extraImages": []
+          },
+          {
+            "id": "featured",
+            "type": "featured",
+            "visible": true,
+            "title": {},
+            "productIds": [
+              "a",
+              "b",
+              "p0",
+              "p1",
+              "p2",
+              "p3",
+              "p4",
+              "p5",
+              "p6",
+              "p7",
+              "p8",
+              "p9"
+            ]
+          },
+          {
+            "id": "reviews",
+            "type": "reviews",
+            "visible": false
+          },
+          {
+            "id": "deals",
+            "type": "deals",
+            "visible": false,
+            "title": {}
+          },
+          {
+            "id": "categories",
+            "type": "categories",
+            "visible": false
+          },
+          {
+            "id": "features",
+            "type": "features",
+            "visible": false,
+            "title": {},
+            "items": []
+          },
+          {
+            "id": "gallery",
+            "type": "gallery",
+            "visible": false,
+            "title": {},
+            "images": []
+          },
+          {
+            "id": "faq",
+            "type": "faq",
+            "visible": false,
+            "title": {},
+            "items": []
+          },
+          {
+            "id": "hours",
+            "type": "hours",
+            "visible": false
+          },
+          {
+            "id": "contact",
+            "type": "contact",
+            "visible": false
+          }
+        ]
+      }
+    },
+    {
+      "input": null,
+      "output": {
+        "theme": "classic",
+        "layout": null,
+        "announcement": {},
+        "sections": [
+          {
+            "id": "hero",
+            "type": "hero",
+            "visible": false,
+            "title": {},
+            "subtitle": {},
+            "imageUrl": null,
+            "buttonText": {},
+            "extraImages": []
+          },
+          {
+            "id": "featured",
+            "type": "featured",
+            "visible": false,
+            "title": {},
+            "productIds": []
+          },
+          {
+            "id": "deals",
+            "type": "deals",
+            "visible": false,
+            "title": {}
+          },
+          {
+            "id": "categories",
+            "type": "categories",
+            "visible": false
+          },
+          {
+            "id": "products",
+            "type": "products",
+            "visible": true,
+            "title": {}
+          },
+          {
+            "id": "features",
+            "type": "features",
+            "visible": false,
+            "title": {},
+            "items": []
+          },
+          {
+            "id": "gallery",
+            "type": "gallery",
+            "visible": false,
+            "title": {},
+            "images": []
+          },
+          {
+            "id": "about",
+            "type": "about",
+            "visible": false,
+            "title": {},
+            "text": {},
+            "imageUrl": null
+          },
+          {
+            "id": "faq",
+            "type": "faq",
+            "visible": false,
+            "title": {},
+            "items": []
+          },
+          {
+            "id": "reviews",
+            "type": "reviews",
+            "visible": false
+          },
+          {
+            "id": "hours",
+            "type": "hours",
+            "visible": false
+          },
+          {
+            "id": "contact",
+            "type": "contact",
+            "visible": false
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "theme": "warm"
+      },
+      "output": {
+        "theme": "warm",
+        "layout": null,
+        "announcement": {},
+        "sections": [
+          {
+            "id": "hero",
+            "type": "hero",
+            "visible": false,
+            "title": {},
+            "subtitle": {},
+            "imageUrl": null,
+            "buttonText": {},
+            "extraImages": []
+          },
+          {
+            "id": "featured",
+            "type": "featured",
+            "visible": false,
+            "title": {},
+            "productIds": []
+          },
+          {
+            "id": "deals",
+            "type": "deals",
+            "visible": false,
+            "title": {}
+          },
+          {
+            "id": "categories",
+            "type": "categories",
+            "visible": false
+          },
+          {
+            "id": "products",
+            "type": "products",
+            "visible": true,
+            "title": {}
+          },
+          {
+            "id": "features",
+            "type": "features",
+            "visible": false,
+            "title": {},
+            "items": []
+          },
+          {
+            "id": "gallery",
+            "type": "gallery",
+            "visible": false,
+            "title": {},
+            "images": []
+          },
+          {
+            "id": "about",
+            "type": "about",
+            "visible": false,
+            "title": {},
+            "text": {},
+            "imageUrl": null
+          },
+          {
+            "id": "faq",
+            "type": "faq",
+            "visible": false,
+            "title": {},
+            "items": []
+          },
+          {
+            "id": "reviews",
+            "type": "reviews",
+            "visible": false
+          },
+          {
+            "id": "hours",
+            "type": "hours",
+            "visible": false
+          },
+          {
+            "id": "contact",
+            "type": "contact",
+            "visible": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "layout, top bar and new sections",
+      "input": {
+        "theme": "bold",
+        "layout": {
+          "header": "centered",
+          "nav": "tabs",
+          "cards": "row",
+          "grouped": true
+        },
+        "announcement": {
+          "en": " Free delivery over $20 ",
+          "ar": "توصيل مجاني"
+        },
+        "sections": [
+          {
+            "type": "hero",
+            "imageUrl": "https://x.com/a.jpg",
+            "extraImages": [
+              "https://x.com/b.jpg",
+              "https://x.com/b.jpg",
+              "http://x.com/c.jpg",
+              "https://x.com/d.jpg",
+              "https://x.com/e.jpg",
+              "https://x.com/f.jpg",
+              "https://x.com/g.jpg"
+            ]
+          },
+          {
+            "type": "gallery",
+            "title": {
+              "en": "Inside"
+            },
+            "images": [
+              "https://x.com/1.jpg",
+              "javascript:alert(1)",
+              "https://x.com/2.jpg"
+            ]
+          },
+          {
+            "type": "faq",
+            "items": [
+              {
+                "q": {
+                  "en": "Do you deliver?"
+                },
+                "a": {
+                  "en": "Yes",
+                  "ar": "نعم"
+                }
+              },
+              {
+                "q": {},
+                "a": {
+                  "en": "orphan"
+                }
+              },
+              null
+            ]
+          },
+          {
+            "type": "features",
+            "items": [
+              {
+                "icon": "fast",
+                "title": {
+                  "en": "Fast"
+                },
+                "text": {
+                  "en": "Ready in 10 minutes"
+                }
+              },
+              {
+                "icon": "rocket",
+                "title": {
+                  "ar": "طازج"
+                }
+              },
+              {
+                "title": {}
+              }
+            ]
+          },
+          {
+            "type": "deals",
+            "visible": true,
+            "title": {
+              "en": "Offers"
+            }
+          }
+        ]
+      },
+      "output": {
+        "theme": "bold",
+        "layout": {
+          "header": "centered",
+          "nav": "tabs",
+          "cards": "row",
+          "grouped": true,
+          "headerScroll": "sticky"
+        },
+        "announcement": {
+          "en": "Free delivery over $20",
+          "ar": "توصيل مجاني"
+        },
+        "sections": [
+          {
+            "id": "hero",
+            "type": "hero",
+            "visible": true,
+            "title": {},
+            "subtitle": {},
+            "buttonText": {},
+            "imageUrl": "https://x.com/a.jpg",
+            "extraImages": [
+              "https://x.com/b.jpg",
+              "https://x.com/d.jpg",
+              "https://x.com/e.jpg",
+              "https://x.com/f.jpg"
+            ]
+          },
+          {
+            "id": "gallery",
+            "type": "gallery",
+            "visible": true,
+            "title": {
+              "en": "Inside"
+            },
+            "images": [
+              "https://x.com/1.jpg",
+              "https://x.com/2.jpg"
+            ]
+          },
+          {
+            "id": "faq",
+            "type": "faq",
+            "visible": true,
+            "title": {},
+            "items": [
+              {
+                "q": {
+                  "en": "Do you deliver?"
+                },
+                "a": {
+                  "en": "Yes",
+                  "ar": "نعم"
+                }
+              }
+            ]
+          },
+          {
+            "id": "features",
+            "type": "features",
+            "visible": true,
+            "title": {},
+            "items": [
+              {
+                "icon": "fast",
+                "title": {
+                  "en": "Fast"
+                },
+                "text": {
+                  "en": "Ready in 10 minutes"
+                }
+              },
+              {
+                "icon": "fresh",
+                "title": {
+                  "ar": "طازج"
+                },
+                "text": {}
+              }
+            ]
+          },
+          {
+            "id": "deals",
+            "type": "deals",
+            "visible": true,
+            "title": {
+              "en": "Offers"
+            }
+          },
+          {
+            "id": "featured",
+            "type": "featured",
+            "visible": false,
+            "title": {},
+            "productIds": []
+          },
+          {
+            "id": "categories",
+            "type": "categories",
+            "visible": false
+          },
+          {
+            "id": "products",
+            "type": "products",
+            "visible": true,
+            "title": {}
+          },
+          {
+            "id": "about",
+            "type": "about",
+            "visible": false,
+            "title": {},
+            "text": {},
+            "imageUrl": null
+          },
+          {
+            "id": "reviews",
+            "type": "reviews",
+            "visible": false
+          },
+          {
+            "id": "hours",
+            "type": "hours",
+            "visible": false
+          },
+          {
+            "id": "contact",
+            "type": "contact",
+            "visible": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown layout values fall back",
+      "input": {
+        "layout": {
+          "header": "giant",
+          "nav": 7,
+          "cards": "tile",
+          "grouped": "yes"
+        },
+        "announcement": "not an object"
+      },
+      "output": {
+        "theme": "classic",
+        "layout": {
+          "header": "bar",
+          "nav": "chips",
+          "cards": "tile",
+          "grouped": false,
+          "headerScroll": "sticky"
+        },
+        "announcement": {},
+        "sections": [
+          {
+            "id": "hero",
+            "type": "hero",
+            "visible": false,
+            "title": {},
+            "subtitle": {},
+            "imageUrl": null,
+            "buttonText": {},
+            "extraImages": []
+          },
+          {
+            "id": "featured",
+            "type": "featured",
+            "visible": false,
+            "title": {},
+            "productIds": []
+          },
+          {
+            "id": "deals",
+            "type": "deals",
+            "visible": false,
+            "title": {}
+          },
+          {
+            "id": "categories",
+            "type": "categories",
+            "visible": false
+          },
+          {
+            "id": "products",
+            "type": "products",
+            "visible": true,
+            "title": {}
+          },
+          {
+            "id": "features",
+            "type": "features",
+            "visible": false,
+            "title": {},
+            "items": []
+          },
+          {
+            "id": "gallery",
+            "type": "gallery",
+            "visible": false,
+            "title": {},
+            "images": []
+          },
+          {
+            "id": "about",
+            "type": "about",
+            "visible": false,
+            "title": {},
+            "text": {},
+            "imageUrl": null
+          },
+          {
+            "id": "faq",
+            "type": "faq",
+            "visible": false,
+            "title": {},
+            "items": []
+          },
+          {
+            "id": "reviews",
+            "type": "reviews",
+            "visible": false
+          },
+          {
+            "id": "hours",
+            "type": "hours",
+            "visible": false
+          },
+          {
+            "id": "contact",
+            "type": "contact",
+            "visible": false
+          }
+        ]
+      }
+    }
+  ],
+  "search": [
+    [
+      "احمد",
+      "أحمد",
+      true
+    ],
+    [
+      "مدرسه",
+      "مدرسة",
+      true
+    ],
+    [
+      "مدرسة",
+      "مدرسه",
+      true
+    ],
+    [
+      "مستشفي",
+      "مستشفى",
+      true
+    ],
+    [
+      "كَعْك",
+      "كعك",
+      true
+    ],
+    [
+      "كعك",
+      "كَعْكٌ",
+      true
+    ],
+    [
+      "قهـــوة",
+      "قهوة",
+      true
+    ],
+    [
+      "اسلام",
+      "إسلام",
+      true
+    ],
+    [
+      "القران",
+      "القرآن",
+      true
+    ],
+    [
+      "مسؤول",
+      "مسوول",
+      true
+    ],
+    [
+      "٣٥",
+      "Size 35",
+      true
+    ],
+    [
+      "cafe",
+      "Café Latte",
+      true
+    ],
+    [
+      "CAFÉ",
+      "cafe",
+      true
+    ],
+    [
+      "  iced   latte ",
+      "Caramel Iced Latte",
+      true
+    ],
+    [
+      "latte",
+      "Espresso",
+      false
+    ],
+    [
+      "",
+      "anything",
+      true
+    ],
+    [
+      "شاي",
+      "قهوة",
+      false
+    ]
+  ],
+  "orderUpdate": [
+    {
+      "input": {
+        "lang": "en",
+        "name": "Rana Haddad",
+        "number": "INV-7",
+        "shopName": "Little Wonders",
+        "status": "ready",
+        "orderType": "delivery",
+        "trackLink": "https://x/track/abc"
+      },
+      "text": "Hi Rana, your order INV-7 from Little Wonders is ready and will be on its way soon.\nFollow it here: https://x/track/abc"
+    },
+    {
+      "input": {
+        "lang": "en",
+        "name": "",
+        "number": "INV-7",
+        "shopName": "Olive & Bean",
+        "status": "ready",
+        "orderType": "takeaway"
+      },
+      "text": "Hello, your order INV-7 from Olive & Bean is ready for pickup."
+    },
+    {
+      "input": {
+        "lang": "en",
+        "name": "Walk-in Customer",
+        "number": "INV-8",
+        "shopName": "Ember Grill",
+        "status": "confirmed",
+        "trackLink": "https://x/track/q"
+      },
+      "text": "Hello, Ember Grill confirmed your order INV-8.\nFollow it here: https://x/track/q"
+    },
+    {
+      "input": {
+        "lang": "ar",
+        "name": "رنا",
+        "number": "INV-7",
+        "shopName": "ليتل وندرز",
+        "status": "preparing"
+      },
+      "text": "مرحباً رنا، طلبك INV-7 من ليتل وندرز قيد التحضير."
+    },
+    {
+      "input": {
+        "lang": "ar",
+        "name": "رنا",
+        "number": "INV-7",
+        "shopName": "ليتل وندرز",
+        "status": "delivered",
+        "reviewLink": "https://x/review/abc",
+        "trackLink": "https://x/track/abc"
+      },
+      "text": "مرحباً رنا، شكراً لطلبك INV-7 من ليتل وندرز!\nكيف كانت تجربتك؟ قيّمنا: https://x/review/abc"
+    },
+    {
+      "input": {
+        "lang": "en",
+        "name": "Rana",
+        "number": "INV-9",
+        "shopName": "Green Corner",
+        "status": "cancelled",
+        "trackLink": "https://x/track/abc"
+      },
+      "text": "Hi Rana, your order INV-9 from Green Corner was cancelled. Reply here if you have a question."
+    },
+    {
+      "input": {
+        "lang": "en",
+        "name": "Rana",
+        "number": "INV-9",
+        "shopName": "Green Corner",
+        "status": "pending"
+      },
+      "text": ""
+    },
+    {
+      "input": {
+        "lang": "en",
+        "name": "Rana Haddad",
+        "number": "INV-7",
+        "shopName": "Little Wonders",
+        "status": "on_the_way",
+        "orderType": "delivery",
+        "trackLink": "https://x/track/abc"
+      },
+      "text": "Hi Rana, your order INV-7 from Little Wonders is on its way.\nFollow it here: https://x/track/abc"
+    },
+    {
+      "input": {
+        "lang": "ar",
+        "name": "رنا",
+        "number": "INV-7",
+        "shopName": "ليتل ووندرز",
+        "status": "on_the_way",
+        "orderType": "delivery"
+      },
+      "text": "مرحباً رنا، طلبك INV-7 من ليتل ووندرز في الطريق إليك."
+    }
+  ]
+}

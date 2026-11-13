@@ -1,0 +1,574 @@
+import 'inventory_ledger.dart';
+import 'package:cave_restaurants/core/database/app_database.dart';
+import 'package:cave_restaurants/core/models/entities.dart';
+import 'package:cave_restaurants/core/services/product_service.dart';
+import 'package:uuid/uuid.dart';
+import 'package:cave_restaurants/core/utils/currency_utils.dart';
+import 'package:cave_restaurants/core/utils/money.dart';
+import 'dart:convert';
+import 'package:cave_restaurants/core/utils/firestore_value.dart';
+import 'package:cave_restaurants/core/services/branch_settings.dart';
+import 'package:cave_restaurants/core/services/cloud_sync_service.dart';
+import 'package:cave_restaurants/core/services/exact_wire_intent.dart';
+
+class OrderService {
+  final _db = AppDatabase.instance;
+  final _uuid = const Uuid();
+
+  String _receiptNumber() =>
+      'R-${DateTime.now().millisecondsSinceEpoch}-${_uuid.v4().substring(0, 4).toUpperCase()}';
+
+  // Intent preconditions only: no cached value authenticates the actor.
+  // A missing or changing context leaves an unbound record for review.
+  Future<({String? actor, String? shop})> _captureCloudContext() async {
+    try {
+      final cloud = CloudSyncService();
+      final actor = await cloud.cachedCloudActorForIntent();
+      final shop = await cloud.getLinkedShopId();
+      if (actor == null ||
+          actor.isEmpty ||
+          shop == null ||
+          shop.isEmpty ||
+          actor != await cloud.cachedCloudActorForIntent() ||
+          shop != await cloud.getLinkedShopId()) {
+        return (actor: null, shop: null);
+      }
+      return (actor: actor, shop: shop);
+    } catch (_) {
+      return (actor: null, shop: null);
+    }
+  }
+
+  /// Creates an order, inserts line items, adjusts stock, returns the full [OrderEntity].
+  Future<OrderEntity> createOrder({
+    required List<CartItem> items,
+    required int userId,
+    int? customerId,
+    required double discountAmount,
+    required double taxAmount,
+    required double paidAmount,
+    required String paymentMethod,
+    required String currencyCode,
+    required double exchangeRate,
+
+    /// What was physically handed over and given back, per currency - see
+    /// order_tenders' table comment in app_database.dart. Optional: a plain
+    /// single-currency sale (the common case, and every due/card sale)
+    /// passes none, and no rows are written. Must already net out to
+    /// [paidAmount] in base currency - this only persists the breakdown,
+    /// it does not recompute paidAmount from it.
+    List<OrderTenderEntity> tenderRows = const [],
+
+    /// The customer used a loyalty reward on this sale.
+    bool loyaltyRedeemed = false,
+
+    /// The restaurant table this sale was for (a table's bill).
+    String? tableNumber,
+
+    /// Dine-in service charge, added to the total, and its rate.
+    double serviceCharge = 0,
+    double serviceChargePercent = 0,
+  }) async {
+    if (paymentMethod == 'due' && customerId == null) {
+      throw ArgumentError('Guest customer cannot use due payment.');
+    }
+
+    // Only deduct stock if the linked shop has opted in to inventory
+    // tracking (shops/{shopId}.stockTrackingEnabled, synced into
+    // shop_profile.track_stock) - otherwise a shop that doesn't manage
+    // inventory shouldn't have every sale silently move stock counts.
+    final shopRows = await _db.db.query(
+      'shop_profile',
+      columns: ['track_stock', 'base_currency'],
+      where: 'id = 1',
+    );
+    final trackStock =
+        shopRows.isNotEmpty && (shopRows.first['track_stock'] as int?) == 1;
+    // Cart line amounts and tender net amounts are in the shop's base currency.
+    // A display/tender selection must never relabel that money on a receipt or
+    // cloud order. Keep the old arguments source-compatible with existing callers.
+    final baseCurrency = shopRows.first['base_currency'] as String? ?? 'USD';
+    final currencies = await _db.db.query(
+      'currencies',
+      where: 'code = ?',
+      whereArgs: [baseCurrency],
+    );
+    final places =
+        (currencies.firstOrNull?['decimal_places'] as int?) ??
+        currencyPreset(baseCurrency)?.decimalPlaces ??
+        2;
+    final precision = MoneyPrecision(places);
+    if (items.isEmpty ||
+        items.any(
+          (item) =>
+              !item.qty.isFinite ||
+              item.qty <= 0 ||
+              !item.unitPrice.isFinite ||
+              item.unitPrice < 0 ||
+              !item.discount.isFinite ||
+              item.discount < 0 ||
+              item.lineTotal < 0,
+        ) ||
+        [
+          discountAmount,
+          taxAmount,
+          paidAmount,
+          serviceCharge,
+        ].any((amount) => !amount.isFinite || amount < 0)) {
+      throw ArgumentError('Invalid order amounts');
+    }
+    final subtotalUnits = items.fold<int>(
+      0,
+      (sum, item) => sum + precision.units(item.lineTotal),
+    );
+    final discountUnits = precision.units(discountAmount),
+        taxUnits = precision.units(taxAmount),
+        serviceUnits = precision.units(serviceCharge);
+    final totalUnits = subtotalUnits - discountUnits + taxUnits + serviceUnits;
+    if (totalUnits < 0) throw ArgumentError('Invalid order total');
+    final paidUnits = precision.units(paidAmount);
+    final dueUnits = (totalUnits - paidUnits).clamp(0, 9007199254740991);
+    final status = dueUnits > 0 ? 'due' : 'completed';
+    final receiptNumber = _receiptNumber();
+    final branch = await ThisBranch.load();
+    if (await StockPerBranch.enabled() && branch == null) {
+      throw StateError('BRANCH_RECONCILIATION_REQUIRED');
+    }
+
+    final cloudContext = await _captureCloudContext();
+
+    final orderId = await _db.db.transaction<int>((txn) async {
+      for (final item in items) {
+        final missing = await txn.query(
+          'app_settings',
+          where: 'key=?',
+          whereArgs: ['cloud_product_missing_${item.product.id}'],
+        );
+        if (missing.isNotEmpty) {
+          throw StateError('PRODUCT_RECONCILIATION_REQUIRED');
+        }
+      }
+      final id = await txn.insert('orders', {
+        'cloud_actor_uid': cloudContext.actor,
+        'cloud_shop_id': cloudContext.shop,
+        'cloud_id': 'pos_${_uuid.v4()}',
+        'branch_id': branch?.id,
+        'branch_name': branch?.localizedName(arabic: false),
+        'branch_address': branch?.address,
+        'branch_phone': branch?.phone,
+        'stock_applied': trackStock ? 1 : 0,
+        'receipt_number': receiptNumber,
+        'customer_id': customerId,
+        'user_id': userId,
+        'subtotal': precision.value(subtotalUnits),
+        'discount_amount': precision.value(discountUnits),
+        'tax_amount': precision.value(taxUnits),
+        'total_amount': precision.value(totalUnits),
+        'paid_amount': precision.value(paidUnits),
+        'due_amount': precision.value(dueUnits),
+        'currency_code': baseCurrency,
+        'currency_decimal_places': places,
+        'exchange_rate': 1.0,
+        'payment_method': paymentMethod,
+        'status': status,
+        'loyalty_redeemed': loyaltyRedeemed ? 1 : 0,
+        'table_number': tableNumber,
+        'service_charge': precision.value(serviceUnits),
+        'service_charge_percent': serviceChargePercent,
+      });
+
+      await ExactWireIntentStore.enrollNew(
+        txn,
+        kind: 'order-create',
+        localId: id,
+        actor: cloudContext.actor,
+        shop: cloudContext.shop,
+      );
+      await InventoryLedger.begin(
+        txn,
+        kind: 'sale',
+        reason: 'sale',
+        reference: '$id',
+        actorId: userId,
+        branchId: branch?.id,
+      );
+      for (final item in items) {
+        await txn.insert('order_items', {
+          'order_id': id,
+          'product_id': item.product.id,
+          'product_name': item.product.name,
+          'qty': item.qty,
+          'unit_price': item.unitPrice,
+          // Keep both historical calculation inputs unrounded so the saved
+          // quantity/price/discount reproduce the canonical charged line.
+          'discount': item.discount,
+          'line_total': precision.round(item.lineTotal),
+          'unit_cost': item.product.costPrice,
+          'note': item.note,
+        });
+        if (trackStock) {
+          await txn.rawUpdate(
+            'UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?',
+            [item.qty, item.product.id],
+          );
+        }
+      }
+
+      for (final tender in tenderRows) {
+        await txn.insert('order_tenders', {
+          'order_id': id,
+          'kind': tender.kind,
+          'currency_code': tender.currencyCode,
+          'amount': tender.amount,
+          'amount_in_base': tender.amountInBase,
+        });
+      }
+
+      await InventoryLedger.end(txn);
+      return id;
+    });
+
+    ProductService.invalidateGlobalCache();
+
+    // Return the entity directly — no second round-trip needed.
+    final rows = await _db.db.query(
+      'orders',
+      where: 'id = ?',
+      whereArgs: [orderId],
+    );
+    return OrderEntity.fromMap(rows.first);
+  }
+
+  Future<List<OrderEntity>> listOrders({
+    String? status,
+    DateTime? from,
+    DateTime? to,
+    int? userId,
+    bool includeArchived = true,
+    bool financialEntries = false,
+  }) async {
+    final where = <String>[if (!includeArchived) 'is_archived = 0'];
+    final args = <Object>[];
+
+    if (status != null) {
+      where.add('status = ?');
+      args.add(status);
+    }
+    if (from != null) {
+      where.add('julianday(created_at) >= julianday(?)');
+      args.add(from.toIso8601String());
+    }
+    if (to != null) {
+      where.add('julianday(created_at) <= julianday(?)');
+      args.add(to.toIso8601String());
+    }
+    if (userId != null) {
+      where.add('user_id = ?');
+      args.add(userId);
+    }
+
+    final rows = await _db.db.query(
+      financialEntries ? 'pos_financial_entries' : 'orders',
+      where: where.isEmpty ? null : where.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+      orderBy: 'created_at DESC',
+    );
+    return rows.map(OrderEntity.fromMap).toList();
+  }
+
+  Future<OrderEntity?> getById(int id) async {
+    final rows = await _db.db.query('orders', where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : OrderEntity.fromMap(rows.first);
+  }
+
+  Future<List<OrderItemEntity>> getItems(int orderId) async {
+    if (orderId < 0) {
+      final rows = await _db.db.rawQuery(
+        'SELECT i.* FROM sale_return_items i JOIN sale_returns r ON r.id=i.return_id WHERE r.rowid=?',
+        [-orderId],
+      );
+      return [
+        for (final r in rows)
+          OrderItemEntity(
+            id: r['order_item_id'] as int,
+            orderId: orderId,
+            productId: r['product_id'] as int? ?? 0,
+            productName: r['product_name'] as String,
+            qty: -(r['qty'] as num).toDouble(),
+            unitPrice:
+                (r['line_total'] as num).toDouble() /
+                (r['qty'] as num).toDouble(),
+            discount: 0,
+            lineTotal: -(r['line_total'] as num).toDouble(),
+            unitCost: (r['unit_cost'] as num).toDouble(),
+          ),
+      ];
+    }
+
+    final orders = await _db.db.query(
+      'orders',
+      where: 'id=?',
+      whereArgs: [orderId],
+    );
+    if (orders.firstOrNull?['source'] == 'web') {
+      final states = await _db.db.query(
+        'cloud_order_state',
+        where: 'order_id=?',
+        whereArgs: [orderId],
+      );
+      final receipt = states.firstOrNull?['receipt_json'] as String?;
+      if (receipt != null) {
+        final fields = decodeFirestoreFields(
+          Map<String, dynamic>.from(jsonDecode(receipt) as Map),
+        );
+        final lines = fields['items'] as List? ?? [];
+        return [
+          for (var index = 0; index < lines.length; index++)
+            OrderItemEntity(
+              id: -(index + 1),
+              orderId: orderId,
+              productId: 0,
+              productName:
+                  (lines[index] as Map)['productName'] as String? ?? '',
+              qty: ((lines[index] as Map)['quantity'] as num?)?.toDouble() ?? 0,
+              unitPrice:
+                  ((lines[index] as Map)['unitPrice'] as num?)?.toDouble() ?? 0,
+              discount:
+                  ((lines[index] as Map)['discount'] as num?)?.toDouble() ?? 0,
+              lineTotal:
+                  ((lines[index] as Map)['total'] as num?)?.toDouble() ?? 0,
+              unitCost:
+                  ((lines[index] as Map)['cost'] as num?)?.toDouble() ?? 0,
+              note: (lines[index] as Map)['note'] as String?,
+            ),
+        ];
+      }
+    }
+    final rows = await _db.db.query(
+      'order_items',
+      where: 'order_id = ?',
+      whereArgs: [orderId],
+      orderBy: 'id',
+    );
+    return rows.map(OrderItemEntity.fromMap).toList();
+  }
+
+  /// The tender/change breakdown for one order, if it was a mixed-currency
+  /// sale (see order_tenders' table comment in app_database.dart) - empty
+  /// for a plain single-currency sale.
+  Future<List<OrderTenderEntity>> getTenders(int orderId) async {
+    final rows = await _db.db.query(
+      'order_tenders',
+      where: 'order_id = ?',
+      whereArgs: [orderId],
+    );
+    return rows.map(OrderTenderEntity.fromMap).toList();
+  }
+
+  /// Record a due payment and update the order. Returns the new
+  /// `due_payments` row id, so callers can push the payment to the cloud
+  /// (see CloudSyncService.pushDuePaymentToCloud) with a stable reference.
+  Future<int> recordDuePayment({
+    required int orderId,
+    required double amount,
+    required String method,
+    required int userId,
+    String? operationId,
+  }) async {
+    if (!amount.isFinite ||
+        amount <= 0 ||
+        (operationId != null &&
+            !RegExp(r'^[A-Za-z0-9_.:-]{8,100}$').hasMatch(operationId))) {
+      throw ArgumentError('Invalid payment');
+    }
+    final cloudContext = await _captureCloudContext();
+    late final int paymentId;
+    await _db.db.transaction((txn) async {
+      final rows = await txn.query(
+        'orders',
+        where: 'id = ?',
+        whereArgs: [orderId],
+      );
+      if (rows.isEmpty) throw StateError('Order no longer exists');
+      final order = rows.first;
+      final currency = order['currency_code'] as String;
+      final currencies = await txn.query(
+        'currencies',
+        where: 'code = ?',
+        whereArgs: [currency],
+      );
+      final precision = MoneyPrecision(
+        (order['currency_decimal_places'] as int?) ??
+            (currencies.firstOrNull?['decimal_places'] as int?) ??
+            currencyPreset(currency)?.decimalPlaces ??
+            2,
+      );
+      final amountUnits = precision.units(amount);
+      if (amountUnits <= 0) throw ArgumentError('Invalid payment');
+      if (operationId != null) {
+        final previous = await txn.query(
+          'due_payments',
+          where: 'operation_id = ?',
+          whereArgs: [operationId],
+        );
+        if (previous.isNotEmpty) {
+          final payment = previous.first;
+          if (payment['order_id'] != orderId ||
+              precision.units((payment['amount'] as num).toDouble()) !=
+                  amountUnits ||
+              payment['method'] != method ||
+              payment['user_id'] != userId) {
+            throw StateError('Payment operation does not match');
+          }
+          paymentId = payment['id'] as int;
+          return;
+        }
+      }
+      final paidUnits = precision.units(
+        (order['paid_amount'] as num).toDouble(),
+      );
+      final currentShop =
+          (await txn.query(
+            'shop_profile',
+            columns: ['base_currency'],
+            where: 'id=1',
+          )).firstOrNull;
+      if (currentShop?['base_currency'] != null &&
+          currentShop!['base_currency'] != currency) {
+        throw StateError('CURRENCY_RECONCILIATION_REQUIRED');
+      }
+      final totalUnits = precision.units(
+        (order['total_amount'] as num).toDouble(),
+      );
+      final remaining = totalUnits - paidUnits;
+      final conflicts = await txn.query(
+        'cloud_order_state',
+        columns: ['cloud_id'],
+        where: 'order_id=? AND conflict IS NOT NULL',
+        whereArgs: [orderId],
+        limit: 1,
+      );
+      // Credit notes only apply to fully paid sales. If local history and
+      // balance disagree, keep the existing payment and credit for review.
+      final returns = await txn.query(
+        'sale_returns',
+        columns: ['id'],
+        where: 'order_id=?',
+        whereArgs: [orderId],
+        limit: 1,
+      );
+      final returnRequests = await txn.query(
+        'return_sync',
+        columns: [
+          'id',
+          'status',
+          'canonical_id',
+          'receipt_json',
+          'shop_id',
+          'actor_uid',
+        ],
+        where: 'order_id=?',
+        whereArgs: [orderId],
+      );
+      bool hasCancellationEvidence(Map<String, Object?> request) {
+        bool nonempty(Object? value) => value is String && value.isNotEmpty;
+        if (request['status'] != 'cancelled' ||
+            request['canonical_id'] != null ||
+            !nonempty(order['cloud_id']) ||
+            !nonempty(request['id']) ||
+            !nonempty(request['shop_id']) ||
+            !nonempty(request['actor_uid'])) {
+          return false;
+        }
+        try {
+          final evidence = jsonDecode(request['receipt_json'] as String) as Map;
+          return evidence['protocol'] == 'idempotent-order-returns-v1' &&
+              evidence['status'] == 'cancelled' &&
+              evidence['orderId'] == order['cloud_id'] &&
+              evidence['operationId'] == request['id'] &&
+              evidence['shopId'] == request['shop_id'] &&
+              evidence['actorUid'] == request['actor_uid'];
+        } catch (_) {
+          return false;
+        }
+      }
+
+      if (returns.isNotEmpty ||
+          returnRequests.any((r) => !hasCancellationEvidence(r))) {
+        throw StateError('RETURNED_SALE_IMMUTABLE');
+      }
+      final refreshHolds = await txn.query(
+        'cloud_order_refresh_versions',
+        columns: ['cloud_id'],
+        where: 'cloud_id = ? AND must_refresh = 1',
+        whereArgs: [order['cloud_id']],
+        limit: 1,
+      );
+      if (conflicts.isNotEmpty ||
+          refreshHolds.isNotEmpty ||
+          ['cancelled', 'canceled'].contains(order['fulfillment_status']) ||
+          [
+            'refunded',
+            'cancelled',
+            'canceled',
+            'voided',
+            'void',
+          ].contains(order['status']) ||
+          remaining <= 0 ||
+          amountUnits > remaining) {
+        throw StateError(
+          'Order balance changed or amount exceeds remaining due',
+        );
+      }
+      paymentId = await txn.insert('due_payments', {
+        'cloud_actor_uid': cloudContext.actor,
+        'cloud_shop_id': cloudContext.shop,
+        'order_id': orderId,
+        'amount': precision.value(amountUnits),
+        'method': method,
+        'user_id': userId,
+        'operation_id': operationId,
+        'cloud_payment_id': 'pospay_${_uuid.v4()}',
+      });
+      await ExactWireIntentStore.enrollNew(
+        txn,
+        kind: 'order-payment',
+        localId: paymentId,
+        actor: cloudContext.actor,
+        shop: cloudContext.shop,
+      );
+      await txn.update(
+        'orders',
+        {
+          'paid_amount': precision.value(paidUnits + amountUnits),
+          'due_amount': precision.value(remaining - amountUnits),
+          'status': remaining == amountUnits ? 'completed' : 'due',
+        },
+        where: 'id = ?',
+        whereArgs: [orderId],
+      );
+    });
+    return paymentId;
+  }
+
+  /// List orders with outstanding dues.
+  Future<List<OrderEntity>> listDueOrders() async {
+    final rows = await _db.db.query(
+      'orders',
+      where:
+          "due_amount > 0 AND status NOT IN ('refunded', 'cancelled', 'canceled', 'voided', 'void') AND COALESCE(fulfillment_status,'') NOT IN ('cancelled','canceled') AND id NOT IN (SELECT order_id FROM cloud_order_state WHERE conflict IS NOT NULL AND order_id IS NOT NULL)",
+      orderBy: 'created_at ASC',
+    );
+    return rows.map(OrderEntity.fromMap).toList();
+  }
+
+  Future<List<DuePaymentEntity>> getDuePayments(int orderId) async {
+    final rows = await _db.db.query(
+      'due_payments',
+      where: 'order_id = ?',
+      whereArgs: [orderId],
+      orderBy: 'paid_at DESC',
+    );
+    return rows.map(DuePaymentEntity.fromMap).toList();
+  }
+}

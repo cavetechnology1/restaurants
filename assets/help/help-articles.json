@@ -1,0 +1,1206 @@
+[
+  {
+    "slug": "create-your-shop",
+    "category": "getting-started",
+    "order": 1,
+    "title": "Create your online shop",
+    "titleAr": "أنشئ متجرك الإلكتروني",
+    "summary": "Sign up and get your shop page live in a few minutes.",
+    "summaryAr": "سجّل وافتح صفحة متجرك خلال دقائق.",
+    "steps": [
+      {
+        "text": "Go to shops.cave.technology and tap Register. Sign up with your email or Google account. You can also use the Cave mobile app.",
+        "textAr": "ادخل إلى shops.cave.technology واضغط على التسجيل. سجّل ببريدك الإلكتروني أو بحساب Google. يمكنك أيضاً استخدام تطبيق كهف على الهاتف."
+      },
+      {
+        "text": "Tap Create your first shop. Enter the shop name in English and Arabic, your WhatsApp number and your address.",
+        "textAr": "اضغط على «أنشئ متجرك الأول». أدخل اسم المتجر بالعربية والإنجليزية، ورقم واتساب وعنوانك.",
+        "imageUrl": "https://disabled.invalid",
+        "imageUrlAr": "https://disabled.invalid"
+      },
+      {
+        "text": "On your Dashboard, the setup checklist asks what you sell: restaurant, café, bakery, clothing, grocery, beauty, electronics, toys & kids, accessories & gifts, or plants & flowers. Pick one and an empty shop gets ready-made categories in both languages.",
+        "textAr": "في «لوحة التحكم» تسألك قائمة الخطوات عمّا تبيعه: مطعم، مقهى، فرن، ملابس، بقالة، تجميل، إلكترونيات، ألعاب وأطفال، إكسسوارات وهدايا، أو نباتات وزهور. اختر واحداً فيحصل المتجر الفارغ على فئات جاهزة باللغتين."
+      },
+      {
+        "text": "Add your logo in Settings > Shop info, and pick your colour in Website > Look & address. They appear at the top of your shop page.",
+        "textAr": "أضف شعارك من «الإعدادات» > «معلومات المتجر»، واختر لونك من «الموقع» > «المظهر والعنوان». يظهران في أعلى صفحة متجرك."
+      },
+      {
+        "text": "Open Subscription and choose a plan (or start the free trial) to put your shop online.",
+        "textAr": "افتح «الاشتراك» واختر خطة (أو ابدأ التجربة المجانية) ليظهر متجرك على الإنترنت."
+      }
+    ]
+  },
+  {
+    "slug": "add-products",
+    "category": "getting-started",
+    "order": 2,
+    "title": "Add products and categories",
+    "titleAr": "أضف المنتجات والفئات",
+    "summary": "Build your catalog one product at a time or import many at once.",
+    "summaryAr": "ابنِ قائمة منتجاتك منتجاً منتجاً أو استورد الكثير دفعة واحدة.",
+    "steps": [
+      {
+        "text": "Open Categories and add your sections first (for example Drinks, Sandwiches). Customers browse your shop by these.",
+        "textAr": "افتح «الفئات» وأضف أقسامك أولاً (مثلاً مشروبات، سندويشات). يتصفح الزبائن متجرك من خلالها."
+      },
+      {
+        "text": "Open Products and tap Add Product. Enter the name in both languages, the price, a photo and the category.",
+        "textAr": "افتح «المنتجات» واضغط «إضافة منتج». أدخل الاسم باللغتين والسعر وصورة والفئة.",
+        "imageUrl": "https://disabled.invalid",
+        "imageUrlAr": "https://disabled.invalid"
+      },
+      {
+        "text": "Use a sale price for offers: the old price appears crossed out. Sizes or options go in Variations, each with its own price.",
+        "textAr": "استخدم سعر الخصم للعروض: يظهر السعر القديم مشطوباً. المقاسات أو الخيارات تُضاف في «الأنواع» ولكل منها سعره."
+      },
+      {
+        "text": "Have many products? Use Bulk Import to upload a spreadsheet instead of adding them one by one.",
+        "textAr": "لديك منتجات كثيرة؟ استخدم «استيراد جماعي» لرفع جدول بدلاً من إضافتها واحداً تلو الآخر."
+      }
+    ]
+  },
+  {
+    "slug": "share-your-shop",
+    "category": "getting-started",
+    "order": 3,
+    "title": "Share your shop link and QR code",
+    "titleAr": "شارك رابط متجرك ورمز QR",
+    "summary": "Get customers to your shop from WhatsApp, Instagram and your counter.",
+    "summaryAr": "أوصل الزبائن إلى متجرك من واتساب وإنستغرام ومن المحل.",
+    "steps": [
+      {
+        "text": "Your shop has a short link with its name, like shops.cave.technology/your-shop. Find it on your shop dashboard.",
+        "textAr": "لمتجرك رابط قصير باسمه، مثل shops.cave.technology/your-shop. تجده في لوحة متجرك."
+      },
+      {
+        "text": "Tap Share Shop to send it on WhatsApp or copy it. The preview shows your logo and shop name.",
+        "textAr": "اضغط «مشاركة المتجر» لإرساله على واتساب أو نسخه. تظهر المعاينة مع شعارك واسم متجرك."
+      },
+      {
+        "text": "Tap QR Code to download a poster. Print it and put it on your counter, menu or delivery bags.",
+        "textAr": "اضغط «رمز QR» لتنزيل ملصق. اطبعه وضعه على الكاونتر أو قائمة الطعام أو أكياس التوصيل.",
+        "imageUrl": "https://disabled.invalid",
+        "imageUrlAr": "https://disabled.invalid"
+      },
+      {
+        "text": "Put the link in your Instagram and Facebook bio and your WhatsApp Business profile.",
+        "textAr": "ضع الرابط في وصف حسابك على إنستغرام وفيسبوك وفي ملف واتساب للأعمال."
+      }
+    ]
+  },
+  {
+    "slug": "receive-whatsapp-orders",
+    "category": "online-shop",
+    "order": 4,
+    "title": "Receive and manage orders",
+    "titleAr": "استقبل الطلبات وأدِرها",
+    "summary": "How customer orders reach you and how to follow them up.",
+    "summaryAr": "كيف تصلك طلبات الزبائن وكيف تتابعها.",
+    "steps": [
+      {
+        "text": "A customer adds products to the cart and taps Order on WhatsApp. You get a WhatsApp message with the items, total and delivery details.",
+        "textAr": "يضيف الزبون المنتجات إلى السلة ويضغط «اطلب عبر واتساب». تصلك رسالة واتساب فيها المنتجات والمجموع وتفاصيل التوصيل."
+      },
+      {
+        "text": "Every order is also saved in Orders, on the web and in the Cave mobile app, which sends you a notification for each new order.",
+        "textAr": "كل طلب يُحفظ أيضاً في «الطلبات» على الويب وفي تطبيق كهف على الهاتف، الذي يرسل لك إشعاراً بكل طلب جديد."
+      },
+      {
+        "text": "Open an order to update its status and record the payment when the customer pays.",
+        "textAr": "افتح الطلب لتحديث حالته وتسجيل الدفع عندما يدفع الزبون."
+      },
+      {
+        "text": "Make sure your WhatsApp number in Settings is correct. Orders are sent to that number.",
+        "textAr": "تأكد أن رقم واتساب في «الإعدادات» صحيح، فالطلبات تُرسل إليه."
+      }
+    ]
+  },
+  {
+    "slug": "accept-whish-payments",
+    "category": "orders-payments",
+    "order": 5,
+    "title": "Let customers pay you with Whish",
+    "titleAr": "دع الزبائن يدفعون لك عبر Whish",
+    "summary": "Share your Whish number, QR code or payment link at checkout.",
+    "summaryAr": "شارك رقم Whish أو رمز QR أو رابط الدفع عند إتمام الطلب.",
+    "steps": [
+      {
+        "text": "Open Settings, then Payments, and turn on Whish.",
+        "textAr": "افتح «الإعدادات» ثم «الدفع»، وفعّل Whish."
+      },
+      {
+        "text": "Enter your Whish number. You can also upload your Whish QR code (a screenshot from the Whish app) and paste a Whish payment link.",
+        "textAr": "أدخل رقم Whish. يمكنك أيضاً رفع رمز QR الخاص بك (لقطة شاشة من تطبيق Whish) ولصق رابط دفع Whish.",
+        "imageUrl": "https://disabled.invalid",
+        "imageUrlAr": "https://disabled.invalid"
+      },
+      {
+        "text": "At checkout, customers who choose Whish see the amount, your number, QR code and link, and send you the money from their Whish app.",
+        "textAr": "عند إتمام الطلب، يرى الزبون الذي يختار Whish المبلغ ورقمك ورمز QR والرابط، ويرسل لك المبلغ من تطبيق Whish."
+      },
+      {
+        "text": "Check your Whish app, then open the order and tap Mark as paid (or Not received). The order counts as paid only after you confirm.",
+        "textAr": "تحقّق من تطبيق Whish، ثم افتح الطلب واضغط «تم الدفع» (أو «لم يصل»). لا يُحتسب الطلب مدفوعاً إلا بعد تأكيدك."
+      },
+      {
+        "text": "At your counter, Cave Restaurants for desktop has a Whish option too: it shows your QR code on screen, even offline.",
+        "textAr": "في المحل، يحتوي نقطة مبيع كهف للكمبيوتر على خيار Whish أيضاً: يعرض رمز QR على الشاشة حتى دون إنترنت."
+      }
+    ]
+  },
+  {
+    "slug": "connect-whish-pay",
+    "category": "orders-payments",
+    "order": 6,
+    "title": "Automatic payments with Whish Pay",
+    "titleAr": "دفع تلقائي عبر Whish Pay",
+    "summary": "Get your own Whish Pay keys so online payments are confirmed automatically.",
+    "summaryAr": "احصل على مفاتيح Whish Pay الخاصة بك ليتم تأكيد الدفعات تلقائياً.",
+    "steps": [
+      {
+        "text": "In the Whish app, open Business and apply for Whish Pay (or apply through whish.money). Whish asks for your ID and business details.",
+        "textAr": "في تطبيق Whish، افتح قسم الأعمال وقدّم طلب Whish Pay (أو عبر موقع whish.money). يطلب Whish هويتك وتفاصيل عملك."
+      },
+      {
+        "text": "When asked for your website, enter shops.cave.technology.",
+        "textAr": "عندما يُطلب منك الموقع الإلكتروني، أدخل shops.cave.technology."
+      },
+      {
+        "text": "Whish emails you your keys: the Channel, the Secret and the website URL.",
+        "textAr": "يرسل لك Whish مفاتيحك عبر البريد: Channel و Secret ورابط الموقع."
+      },
+      {
+        "text": "In Cave, open Settings, then Payments, then Whish Pay, and tap Connect. Paste the keys. Cave checks them with Whish before saving.",
+        "textAr": "في كهف، افتح «الإعدادات» ثم «الدفع» ثم Whish Pay واضغط «ربط». الصق المفاتيح. يتحقق كهف منها مع Whish قبل الحفظ.",
+        "imageUrl": "https://disabled.invalid",
+        "imageUrlAr": "https://disabled.invalid"
+      },
+      {
+        "text": "Customers can now pay online at checkout and the order is marked paid automatically. Whish charges its own fee per payment; Cave never holds your money.",
+        "textAr": "يمكن للزبائن الآن الدفع إلكترونياً ويُسجَّل الطلب مدفوعاً تلقائياً. يتقاضى Whish رسومه على كل دفعة، ولا يحتفظ كهف بأموالك أبداً."
+      }
+    ]
+  },
+  {
+    "slug": "discount-codes",
+    "category": "orders-payments",
+    "order": 7,
+    "title": "Create discount codes for your customers",
+    "titleAr": "أنشئ أكواد خصم لزبائنك",
+    "summary": "Run offers with codes your cashier applies at the till.",
+    "summaryAr": "أطلق عروضاً بأكواد يطبّقها الكاشير عند البيع.",
+    "steps": [
+      {
+        "text": "Open Discounts and tap Add. Choose a code (for example SUMMER10), a percentage or fixed amount, and optionally a minimum order.",
+        "textAr": "افتح «الخصومات» واضغط «إضافة». اختر كوداً (مثلاً SUMMER10) ونسبة أو مبلغاً ثابتاً، وحداً أدنى للطلب إن أردت.",
+        "imageUrl": "https://disabled.invalid",
+        "imageUrlAr": "https://disabled.invalid"
+      },
+      {
+        "text": "Set start and end dates and a usage limit if the offer is limited. The code works until the end of its last day.",
+        "textAr": "حدّد تاريخ البداية والنهاية وعدد مرات الاستخدام إن كان العرض محدوداً. يعمل الكود حتى نهاية يومه الأخير."
+      },
+      {
+        "text": "In Cave Restaurants, the cashier taps Discount and enters the code. If it has expired or run out, the app says so.",
+        "textAr": "في نقطة مبيع كهف، يضغط الكاشير «خصم» ويُدخل الكود. إذا انتهت صلاحيته أو نفد، يُظهر التطبيق ذلك."
+      }
+    ]
+  },
+  {
+    "slug": "languages-and-currencies",
+    "category": "online-shop",
+    "order": 8,
+    "title": "Arabic, English and prices in USD or LBP",
+    "titleAr": "العربية والإنجليزية والأسعار بالدولار أو الليرة",
+    "summary": "Show your shop in both languages and prices in more than one currency.",
+    "summaryAr": "اعرض متجرك باللغتين والأسعار بأكثر من عملة.",
+    "steps": [
+      {
+        "text": "Give products and categories names in English and Arabic. Customers switch language from the top of your shop page.",
+        "textAr": "أعطِ المنتجات والفئات أسماء بالعربية والإنجليزية. يغيّر الزبون اللغة من أعلى صفحة متجرك."
+      },
+      {
+        "text": "To open your shop in Arabic directly, share the link with ?lang=ar at the end.",
+        "textAr": "لفتح متجرك بالعربية مباشرة، شارك الرابط مع ‎?lang=ar في آخره."
+      },
+      {
+        "text": "Open Currency to choose your main currency and add others with your exchange rate. Customers can switch the currency prices are shown in.",
+        "textAr": "افتح «العملات» لاختيار عملتك الأساسية وإضافة عملات أخرى بسعر الصرف الذي تحدده. يمكن للزبون تغيير عملة عرض الأسعار."
+      }
+    ]
+  },
+  {
+    "slug": "pay-your-subscription",
+    "category": "subscription",
+    "order": 9,
+    "title": "Pay or renew your subscription",
+    "titleAr": "ادفع اشتراكك أو جدّده",
+    "summary": "Pay with Whish for instant activation, or in cash through our team.",
+    "summaryAr": "ادفع عبر Whish للتفعيل الفوري، أو نقداً عبر فريقنا.",
+    "steps": [
+      {
+        "text": "Open Subscription (on the web, the mobile app, or in Cave Restaurants under Settings) and choose a plan.",
+        "textAr": "افتح «الاشتراك» (على الويب أو تطبيق الهاتف أو في نقطة مبيع كهف من «الإعدادات») واختر خطة."
+      },
+      {
+        "text": "Have a discount code? Enter it before paying. The new price shows right away.",
+        "textAr": "لديك كود خصم؟ أدخله قبل الدفع. يظهر السعر الجديد مباشرة."
+      },
+      {
+        "text": "Choose Whish Pay to pay from the Whish app. Your plan is activated as soon as the payment goes through.",
+        "textAr": "اختر Whish Pay للدفع من تطبيق Whish. تُفعَّل خطتك فور إتمام الدفع.",
+        "imageUrl": "https://disabled.invalid",
+        "imageUrlAr": "https://disabled.invalid"
+      },
+      {
+        "text": "Whish not available? Choose Cash and send the request, then contact us with the WhatsApp button to arrange the payment. We activate your plan once we receive it.",
+        "textAr": "Whish غير متاح؟ اختر «نقداً» وأرسل الطلب، ثم تواصل معنا عبر زر واتساب لترتيب الدفع. نفعّل خطتك فور استلام المبلغ."
+      },
+      {
+        "text": "Your receipts and invoices are in Payments.",
+        "textAr": "إيصالاتك وفواتيرك موجودة في «المدفوعات»."
+      }
+    ]
+  },
+  {
+    "slug": "subscription-ending",
+    "category": "subscription",
+    "order": 10,
+    "title": "What happens when my plan ends?",
+    "titleAr": "ماذا يحدث عند انتهاء خطتي؟",
+    "summary": "Reminders, the 7-day grace period, and how to come back.",
+    "summaryAr": "التذكيرات، فترة السماح ٧ أيام، وكيف تعود.",
+    "steps": [
+      {
+        "text": "The Cave mobile app reminds you 7, 3 and 1 days before your plan ends, and on the last day.",
+        "textAr": "يذكّرك تطبيق كهف على الهاتف قبل انتهاء خطتك بـ ٧ و٣ ويوم واحد، وفي اليوم الأخير."
+      },
+      {
+        "text": "After the end date you get a 7-day grace period: your shop stays online so you have time to renew.",
+        "textAr": "بعد تاريخ الانتهاء لديك فترة سماح ٧ أيام: يبقى متجرك ظاهراً لتتمكن من التجديد."
+      },
+      {
+        "text": "After the grace period your shop page is hidden from customers until you renew. Your products, orders and settings are kept.",
+        "textAr": "بعد فترة السماح تُخفى صفحة متجرك عن الزبائن حتى تجدّد. تبقى منتجاتك وطلباتك وإعداداتك محفوظة."
+      },
+      {
+        "text": "Renew anytime from Subscription and everything comes back as it was.",
+        "textAr": "جدّد في أي وقت من «الاشتراك» ويعود كل شيء كما كان."
+      }
+    ]
+  },
+  {
+    "slug": "add-ons",
+    "category": "subscription",
+    "order": 11,
+    "title": "Add a feature or more room with add-ons",
+    "titleAr": "أضف ميزة أو مساحة أكبر بالإضافات",
+    "summary": "Need one more feature, branch or product slot? Add only that to your plan.",
+    "summaryAr": "تحتاج ميزة أو فرعاً أو مساحة منتجات إضافية؟ أضف ذلك فقط إلى خطتك.",
+    "steps": [
+      {
+        "text": "Open Add-ons (on the web, the mobile app, or in Cave Restaurants under Settings > Subscription). You need an active plan first.",
+        "textAr": "افتح «الإضافات» (على الويب أو تطبيق الهاتف أو في نقطة مبيع كهف من «الإعدادات > الاشتراك»). تحتاج إلى خطة فعّالة أولاً."
+      },
+      {
+        "text": "Pick what you need. A feature add-on switches a feature on. An extra-room add-on adds more branches, products, orders or storage, and you choose how many.",
+        "textAr": "اختر ما تحتاجه. الإضافة من نوع ميزة تفعّل ميزة. وإضافة المساحة تزيد الفروع أو المنتجات أو الطلبات أو التخزين، وأنت تختار العدد."
+      },
+      {
+        "text": "An add-on that shows a reason instead of a button is not available for you yet. For example, your plan already includes it, or it needs a feature your plan does not have.",
+        "textAr": "الإضافة التي تظهر بجانبها ملاحظة بدل الزر غير متاحة لك الآن. مثلاً خطتك تشملها بالفعل، أو تحتاج ميزة ليست في خطتك."
+      },
+      {
+        "text": "Choose monthly or yearly, add a discount code if you have one, then pay with Whish or ask for a cash confirmation. The total is calculated by Cave, so it always matches what you pay.",
+        "textAr": "اختر شهرياً أو سنوياً، وأضف كود خصم إن وجد، ثم ادفع عبر Whish أو اطلب تأكيد الدفع نقداً. تحسب كهف المجموع بنفسها، لذا يطابق دائماً ما تدفعه."
+      },
+      {
+        "text": "Each add-on runs for its own period. Renew it from the same page before it ends. When it ends, you go back to what your plan includes.",
+        "textAr": "لكل إضافة مدتها الخاصة. جدّدها من الصفحة نفسها قبل أن تنتهي. عند انتهائها تعود إلى ما تشمله خطتك."
+      }
+    ]
+  },
+  {
+    "slug": "install-cave-restaurants",
+    "category": "desktop-pos",
+    "order": 11,
+    "title": "Install Cave Restaurants on your computer",
+    "titleAr": "ثبّت نقطة مبيع كهف على حاسوبك",
+    "summary": "The point-of-sale app for your counter, on Windows, macOS and Linux.",
+    "summaryAr": "تطبيق نقطة المبيع لمحلك، على Windows و macOS و Linux.",
+    "steps": [
+      {
+        "text": "Go to pos.cave.technology/downloads and download the version for your computer.",
+        "textAr": "ادخل إلى pos.cave.technology/downloads ونزّل النسخة المناسبة لحاسوبك."
+      },
+      {
+        "text": "Open the installer and follow the steps. The first time, create the owner account for this computer.",
+        "textAr": "افتح ملف التثبيت واتبع الخطوات. في أول مرة، أنشئ حساب المالك لهذا الحاسوب."
+      },
+      {
+        "text": "Set your shop name, currency and receipt details in Settings, and connect your receipt printer and barcode scanner in Hardware.",
+        "textAr": "اضبط اسم المتجر والعملة وتفاصيل الإيصال من «الإعدادات»، ووصّل طابعة الإيصالات وقارئ الباركود من «الأجهزة»."
+      },
+      {
+        "text": "When a new version is out, Cave Restaurants tells you and gives you the download link.",
+        "textAr": "عند صدور نسخة جديدة، يخبرك نقطة مبيع كهف ويعطيك رابط التنزيل."
+      }
+    ]
+  },
+  {
+    "slug": "connect-pos-to-online-shop",
+    "category": "desktop-pos",
+    "order": 12,
+    "title": "Connect Cave Restaurants to your online shop",
+    "titleAr": "اربط نقطة مبيع كهف بمتجرك الإلكتروني",
+    "summary": "Keep products, customers and sales in sync between your counter and your online shop.",
+    "summaryAr": "حافظ على تطابق المنتجات والزبائن والمبيعات بين محلك ومتجرك الإلكتروني.",
+    "steps": [
+      {
+        "text": "In Cave Restaurants, open Settings, then Account, and sign in with your Cave email. With Google, the app shows a code: enter it at shops.cave.technology/link-device.",
+        "textAr": "في نقطة مبيع كهف، افتح «الإعدادات» ثم «الحساب» وسجّل الدخول ببريدك في كهف. مع Google، يعرض التطبيق رمزاً أدخله في shops.cave.technology/link-device."
+      },
+      {
+        "text": "Choose your online shop, or create one from the shop on this computer.",
+        "textAr": "اختر متجرك الإلكتروني، أو أنشئ واحداً من متجر هذا الحاسوب."
+      },
+      {
+        "text": "Open Cloud Sync and turn syncing on. Your plan needs to include desktop sync.",
+        "textAr": "افتح «المزامنة السحابية» وفعّل المزامنة. يجب أن تتضمن خطتك مزامنة الكمبيوتر."
+      },
+      {
+        "text": "From then on, sales and changes go online automatically. A product added on the web or mobile appears on your computer too.",
+        "textAr": "من بعدها تُرفع المبيعات والتعديلات تلقائياً. والمنتج المضاف على الويب أو الهاتف يظهر على حاسوبك أيضاً."
+      }
+    ]
+  },
+  {
+    "slug": "pos-offline",
+    "category": "desktop-pos",
+    "order": 13,
+    "title": "Selling without internet",
+    "titleAr": "البيع دون إنترنت",
+    "summary": "Cave Restaurants keeps working when the internet is down.",
+    "summaryAr": "يستمر نقطة مبيع كهف في العمل عند انقطاع الإنترنت.",
+    "steps": [
+      {
+        "text": "Everything you need at the counter works offline: selling, receipts, products, customers, dues and reports.",
+        "textAr": "كل ما تحتاجه في المحل يعمل دون إنترنت: البيع والإيصالات والمنتجات والزبائن والديون والتقارير."
+      },
+      {
+        "text": "Sales made offline are saved on your computer and marked as waiting to sync.",
+        "textAr": "المبيعات التي تتم دون إنترنت تُحفظ على حاسوبك وتظهر بانتظار المزامنة."
+      },
+      {
+        "text": "When the internet is back, Cave Restaurants sends them online by itself. You don't need to do anything.",
+        "textAr": "عند عودة الإنترنت، يرسلها نقطة مبيع كهف تلقائياً. لا تحتاج لفعل أي شيء."
+      },
+      {
+        "text": "Editing your account, shop or subscription online needs internet. The app tells you when it does.",
+        "textAr": "تعديل حسابك أو متجرك أو اشتراكك عبر الإنترنت يحتاج إلى اتصال. يخبرك التطبيق بذلك."
+      }
+    ]
+  },
+  {
+    "slug": "add-shop-admins",
+    "category": "account",
+    "order": 14,
+    "title": "Let your team manage the shop",
+    "titleAr": "دع فريقك يدير المتجر",
+    "summary": "Give your team their own access, each with a role, without sharing your password.",
+    "summaryAr": "امنح فريقك صلاحياته، لكل شخص دور، دون مشاركة كلمة المرور.",
+    "steps": [
+      {
+        "text": "Ask the person to create a free Cave account with their own email.",
+        "textAr": "اطلب من الشخص إنشاء حساب كهف مجاني ببريده الإلكتروني."
+      },
+      {
+        "text": "Web: open Staff. Phone: My Shop > Team. Enter their email, pick a role (manager, cashier, waiter or kitchen) and add them. Only the shop owner can do this.",
+        "textAr": "على الويب: افتح «الموظفون». على الهاتف: متجري > فريق العمل. أدخل بريده، اختر الدور (مدير أو كاشير أو نادل أو مطبخ) وأضفه. يستطيع مالك المتجر فقط القيام بذلك."
+      },
+      {
+        "text": "Each role only sees its own pages. Change a role or remove someone anytime from the same page.",
+        "textAr": "يرى كل دور صفحاته فقط. غيّر الدور أو أزل الشخص في أي وقت من الصفحة نفسها."
+      },
+      {
+        "text": "For Cave Restaurants on a computer, add users in Settings > Users & Roles, each with a password and an optional PIN for quick switching.",
+        "textAr": "على نقطة مبيع كهف في الكمبيوتر، أضف المستخدمين من الإعدادات > المستخدمون والصلاحيات، لكل منهم كلمة مرور ورمز اختياري للتبديل السريع."
+      }
+    ]
+  },
+  {
+    "slug": "reset-password",
+    "category": "account",
+    "order": 15,
+    "title": "Forgot your password?",
+    "titleAr": "نسيت كلمة المرور؟",
+    "summary": "Reset it from the sign-in page in under a minute.",
+    "summaryAr": "أعد تعيينها من صفحة الدخول في أقل من دقيقة.",
+    "steps": [
+      {
+        "text": "On the sign-in page, tap Forgot password? and enter your email.",
+        "textAr": "في صفحة تسجيل الدخول، اضغط «نسيت كلمة المرور؟» وأدخل بريدك."
+      },
+      {
+        "text": "Open the email from Cave and choose a new password. Check your spam folder if you don't see it.",
+        "textAr": "افتح رسالة كهف واختر كلمة مرور جديدة. تحقق من مجلد الرسائل غير المرغوبة إن لم تجدها."
+      },
+      {
+        "text": "Signed up with Google? You don't need a password: just tap Continue with Google.",
+        "textAr": "سجّلت عبر Google؟ لا تحتاج كلمة مرور: فقط اضغط «المتابعة باستخدام جوجل»."
+      }
+    ]
+  },
+  {
+    "slug": "quick-add-products",
+    "category": "online-shop",
+    "order": 16,
+    "title": "Add many products at once",
+    "titleAr": "أضف منتجات كثيرة دفعة واحدة",
+    "summary": "Paste your price list or take a photo of your menu, and Cave fills in the products for you.",
+    "summaryAr": "الصق قائمة أسعارك أو صوّر قائمتك، ويملأ كهف المنتجات عنك.",
+    "steps": [
+      {
+        "text": "Open Products and tap Quick add. On the phone app: Products, then the menu (⋮), then Quick add. On Cave Restaurants: Products, then Quick add.",
+        "textAr": "افتح «المنتجات» واضغط «إضافة سريعة». في تطبيق الهاتف: المنتجات، ثم القائمة (⋮)، ثم «إضافة سريعة». في نقطة مبيع كهف: المنتجات، ثم «إضافة سريعة»."
+      },
+      {
+        "text": "Paste a list with one product per line and its price, like \"Zaatar 1.5$\". A line without a price starts a new category. Arabic, English, dollars and lira all work.",
+        "textAr": "الصق قائمة فيها منتج في كل سطر مع سعره، مثل «زعتر 1.5$». السطر بلا سعر يبدأ فئة جديدة. تعمل العربية والإنجليزية والدولار والليرة.",
+        "imageUrl": "https://disabled.invalid",
+        "imageUrlAr": "https://disabled.invalid"
+      },
+      {
+        "text": "Or choose \"Photo of your menu\": upload a photo or take one with the camera. Cave reads the names and prices. A clear, straight photo works best.",
+        "textAr": "أو اختر «صورة القائمة»: ارفع صورة أو التقطها بالكاميرا. يقرأ كهف الأسماء والأسعار. الصورة الواضحة والمستقيمة هي الأفضل."
+      },
+      {
+        "text": "Check the list, fix any name or price, untick what you don't want, and tap Add. Add photos to the products later if you like.",
+        "textAr": "راجع القائمة، صحّح أي اسم أو سعر، ألغِ تحديد ما لا تريده، واضغط «إضافة». يمكنك إضافة صور للمنتجات لاحقاً."
+      }
+    ]
+  },
+  {
+    "slug": "your-own-domain",
+    "category": "online-shop",
+    "order": 17,
+    "title": "Use your own domain (www.myshop.com)",
+    "titleAr": "استخدم نطاقك الخاص (www.myshop.com)",
+    "summary": "Show your shop on your own web address. Part of the Business plan.",
+    "summaryAr": "اعرض متجرك على عنوانك الخاص. ضمن باقة الأعمال.",
+    "steps": [
+      {
+        "text": "Buy a domain from a provider such as Namecheap or GoDaddy (for example www.myshop.com).",
+        "textAr": "اشترِ نطاقاً من مزوّد مثل Namecheap أو GoDaddy (مثلاً www.myshop.com)."
+      },
+      {
+        "text": "Open Website > Look & address (on the phone: Settings), go to \"Your own domain\", type your domain and tap Connect.",
+        "textAr": "افتح «الموقع» > «المظهر والعنوان» (على الهاتف: «الإعدادات»)، اذهب إلى «نطاقك الخاص»، اكتب نطاقك واضغط «ربط»."
+      },
+      {
+        "text": "Cave shows two records (usually a CNAME and a TXT). Copy each one into the DNS page of your domain provider.",
+        "textAr": "يعرض كهف سجلّين (غالباً CNAME و TXT). انسخ كل واحد منهما إلى صفحة DNS عند مزوّد النطاق.",
+        "imageUrl": "https://disabled.invalid"
+      },
+      {
+        "text": "Come back and tap \"Check now\". The status goes from \"Waiting for DNS\" to \"Securing\" to \"Live\". This takes from a few minutes up to a day. Your shop then opens on your domain with a padlock.",
+        "textAr": "ارجع واضغط «تحقق الآن». تتغير الحالة من «بانتظار DNS» إلى «تأمين» ثم «يعمل». يستغرق ذلك من دقائق حتى يوم. بعدها يفتح متجرك على نطاقك مع قفل الأمان."
+      }
+    ]
+  },
+  {
+    "slug": "loyalty-card",
+    "category": "orders-payments",
+    "order": 18,
+    "title": "Loyalty stamp card",
+    "titleAr": "بطاقة الولاء بالأختام",
+    "summary": "Customers get a stamp with every order and a reward when the card is full. No app or sign-in for them.",
+    "summaryAr": "يحصل الزبائن على ختم مع كل طلب ومكافأة عندما تمتلئ البطاقة. بدون تطبيق أو تسجيل دخول.",
+    "steps": [
+      {
+        "text": "Open Loyalty. Turn the card on, choose how many stamps earn the reward (for example 10) and write the reward in English and Arabic, like \"a free coffee\". Save.",
+        "textAr": "افتح «الولاء». شغّل البطاقة، اختر عدد الأختام للمكافأة (مثلاً 10) واكتب المكافأة بالعربية والإنجليزية، مثل «قهوة مجانية». احفظ.",
+        "imageUrl": "https://disabled.invalid",
+        "imageUrlAr": "https://disabled.invalid"
+      },
+      {
+        "text": "At the till (Cave Restaurants or the phone app), choose a customer who has a phone number. Every sale adds a stamp to their card. Online orders count once they are paid or delivered.",
+        "textAr": "على الصندوق (نقطة مبيع كهف أو تطبيق الهاتف)، اختر زبوناً لديه رقم هاتف. كل عملية بيع تضيف ختماً إلى بطاقته. الطلبات أونلاين تُحسب عند دفعها أو توصيلها."
+      },
+      {
+        "text": "When the card is full, the till shows \"Reward ready\". Turn on \"Use reward\" and complete the sale. The card starts again.",
+        "textAr": "عندما تمتلئ البطاقة، يظهر على الصندوق «المكافأة جاهزة». شغّل «استخدام المكافأة» وأكمل البيع. تبدأ البطاقة من جديد."
+      },
+      {
+        "text": "Customers see their card from the link in their WhatsApp receipt. You can also copy a card link or send it from the Loyalty page.",
+        "textAr": "يرى الزبائن بطاقتهم من الرابط في إيصال واتساب. يمكنك أيضاً نسخ رابط البطاقة أو إرساله من صفحة «الولاء».",
+        "imageUrl": "https://disabled.invalid",
+        "imageUrlAr": "https://disabled.invalid"
+      }
+    ]
+  },
+  {
+    "slug": "whatsapp-receipts",
+    "category": "orders-payments",
+    "order": 19,
+    "title": "Send receipts on WhatsApp",
+    "titleAr": "أرسل الإيصالات على واتساب",
+    "summary": "Send the receipt to the customer's WhatsApp instead of printing it.",
+    "summaryAr": "أرسل الإيصال إلى واتساب الزبون بدل طباعته.",
+    "steps": [
+      {
+        "text": "On Cave Restaurants, after a sale, tap \"WhatsApp receipt\" in the message that appears. You can also send one later from Order history.",
+        "textAr": "في نقطة مبيع كهف، بعد البيع، اضغط «إيصال واتساب» في الرسالة التي تظهر. يمكنك أيضاً إرساله لاحقاً من «سجل الطلبات»."
+      },
+      {
+        "text": "On the phone app, after a sale, tap \"Send receipt on WhatsApp\". On the web, open Orders, then ⋮, then \"Send receipt on WhatsApp\".",
+        "textAr": "في تطبيق الهاتف، بعد البيع، اضغط «إرسال الإيصال على واتساب». على الويب، افتح «الطلبات» ثم ⋮ ثم «إرسال الإيصال على واتساب»."
+      },
+      {
+        "text": "Check the number (filled in when the customer has one). A Lebanese number works with or without +961. WhatsApp opens with the receipt written; just press Send.",
+        "textAr": "تحقق من الرقم (يُملأ تلقائياً إذا كان للزبون رقم). يعمل الرقم اللبناني مع +961 أو بدونها. يفتح واتساب والإيصال مكتوب؛ اضغط إرسال فقط."
+      }
+    ]
+  },
+  {
+    "slug": "profit-report",
+    "category": "orders-payments",
+    "order": 20,
+    "title": "See your profit",
+    "titleAr": "اعرف أرباحك",
+    "summary": "Sales, cost and profit by product, category, branch and day.",
+    "summaryAr": "المبيعات والكلفة والربح حسب المنتج والفئة والفرع واليوم.",
+    "steps": [
+      {
+        "text": "Add a cost price to your products (the product form, \"Cost price\"). Only you and your team can see it; customers never do.",
+        "textAr": "أضف سعر الكلفة لمنتجاتك (نموذج المنتج، «سعر الكلفة»). يراه فريقك فقط، ولا يراه الزبائن أبداً."
+      },
+      {
+        "text": "Open Profit (web or phone app) or Profit on Cave Restaurants. Pick a period: today, 7 days, 30 days, this month, last month or all time.",
+        "textAr": "افتح «الأرباح» (الويب أو تطبيق الهاتف) أو «الأرباح» في نقطة مبيع كهف. اختر الفترة: اليوم، ٧ أيام، ٣٠ يوماً، هذا الشهر، الشهر الماضي أو كل الفترات.",
+        "imageUrl": "https://disabled.invalid",
+        "imageUrlAr": "https://disabled.invalid"
+      },
+      {
+        "text": "Sales of products without a cost are shown apart, so the profit is never overstated. Tap \"Set costs\" to add the missing ones.",
+        "textAr": "مبيعات المنتجات بدون كلفة تظهر وحدها، فلا يُبالغ في الربح. اضغط «أضف الكلفة» لإضافة الناقصة."
+      }
+    ]
+  },
+  {
+    "slug": "restock-list",
+    "category": "online-shop",
+    "order": 21,
+    "title": "Know what to restock",
+    "titleAr": "اعرف ما يجب إعادة تعبئته",
+    "summary": "See the products running low and send a purchase list to your supplier.",
+    "summaryAr": "شاهد المنتجات التي توشك على النفاد وأرسل قائمة مشتريات لمورّدك.",
+    "steps": [
+      {
+        "text": "Turn on stock tracking in Settings and set each product's stock.",
+        "textAr": "شغّل تتبع المخزون من «الإعدادات» وحدد مخزون كل منتج."
+      },
+      {
+        "text": "Open Restock. Products at or under their alert level are listed, out of stock first, with a suggested quantity to order. Change \"Alert at\" or the quantity if you like.",
+        "textAr": "افتح «إعادة التعبئة». تظهر المنتجات التي وصلت إلى حد التنبيه أو أقل، والنافدة أولاً، مع كمية مقترحة للطلب. غيّر «التنبيه عند» أو الكمية إن أردت.",
+        "imageUrl": "https://disabled.invalid",
+        "imageUrlAr": "https://disabled.invalid"
+      },
+      {
+        "text": "Tap \"Send on WhatsApp\" and pick your supplier, or copy or print the list.",
+        "textAr": "اضغط «إرسال على واتساب» واختر مورّدك، أو انسخ القائمة أو اطبعها."
+      }
+    ]
+  },
+  {
+    "slug": "branches-and-stock",
+    "category": "desktop-pos",
+    "order": 22,
+    "title": "Several branches",
+    "titleAr": "عدة فروع",
+    "summary": "Sales and stock per branch, each till set to its branch. Part of the Business plan.",
+    "summaryAr": "المبيعات والمخزون لكل فرع، وكل صندوق مرتبط بفرعه. ضمن باقة الأعمال.",
+    "steps": [
+      {
+        "text": "Open Branches and add your locations with their name, address and phone.",
+        "textAr": "افتح «الفروع» وأضف مواقعك مع الاسم والعنوان والهاتف."
+      },
+      {
+        "text": "On each computer with Cave Restaurants, open Settings > Shop > \"This computer's branch\" and pick its branch. Its sales and receipts then carry that branch.",
+        "textAr": "على كل كمبيوتر عليه نقطة مبيع كهف، افتح الإعدادات > المتجر > «فرع هذا الكمبيوتر» واختر فرعه. تحمل مبيعاته وإيصالاته هذا الفرع."
+      },
+      {
+        "text": "To count stock per branch, turn on \"Track stock per branch\" and choose the main branch (online orders sell from it). Then open \"Stock by branch\" to type counts or move stock between branches.",
+        "textAr": "لحساب المخزون لكل فرع، شغّل «تتبع المخزون حسب الفرع» واختر الفرع الرئيسي (تبيع منه الطلبات أونلاين). ثم افتح «المخزون حسب الفرع» لكتابة الكميات أو نقل المخزون بين الفروع.",
+        "imageUrl": "https://disabled.invalid",
+        "imageUrlAr": "https://disabled.invalid"
+      },
+      {
+        "text": "Orders and Profit can be filtered by branch, with a total for each one.",
+        "textAr": "يمكن تصفية «الطلبات» و«الأرباح» حسب الفرع، مع مجموع لكل فرع."
+      }
+    ]
+  },
+  {
+    "slug": "table-ordering",
+    "category": "orders-payments",
+    "order": 23,
+    "title": "Restaurants: ordering from the table",
+    "titleAr": "المطاعم: الطلب من الطاولة",
+    "summary": "Customers scan the QR code on their table and order from their phone. Orders go to a live kitchen screen.",
+    "summaryAr": "يمسح الزبائن رمز QR على طاولتهم ويطلبون من هاتفهم. تصل الطلبات إلى شاشة مطبخ مباشرة.",
+    "steps": [
+      {
+        "text": "Tables, the kitchen board and table QR orders come with plans that include Restaurant (see Subscription).",
+        "textAr": "الطاولات ولوحة المطبخ والطلب عبر رمز QR على الطاولة متوفّرة في الباقات التي تشمل «مطعم» (راجع «الاشتراك»)."
+      },
+      {
+        "text": "Open Tables, turn on \"Ordering from the table\", add your tables (for example 1-12) and save. Then print the QR codes and put one on each table.",
+        "textAr": "افتح «الطاولات»، شغّل «الطلب من الطاولة»، أضف طاولاتك (مثلاً 1-12) واحفظ. ثم اطبع رموز QR وضع واحداً على كل طاولة.",
+        "imageUrl": "https://disabled.invalid",
+        "imageUrlAr": "https://disabled.invalid"
+      },
+      {
+        "text": "A customer scans the code, picks dishes and taps \"Send to the kitchen\". No app, no sign-in and no WhatsApp. They see when the order is being prepared and ready.",
+        "textAr": "يمسح الزبون الرمز، يختار الأطباق ويضغط «إرسال إلى المطبخ». بدون تطبيق ولا تسجيل دخول ولا واتساب. ويرى متى يُحضّر الطلب ومتى يجهز.",
+        "imageUrl": "https://disabled.invalid",
+        "imageUrlAr": "https://disabled.invalid"
+      },
+      {
+        "text": "Open Kitchen on a tablet or screen in the kitchen. New orders appear with a beep; tap \"Start preparing\", then \"Ready\", then \"Served\". Tap the amount when the table pays.",
+        "textAr": "افتح «المطبخ» على جهاز لوحي أو شاشة في المطبخ. تظهر الطلبات الجديدة مع تنبيه صوتي؛ اضغط «بدء التحضير» ثم «جاهز» ثم «تم التقديم». اضغط على المبلغ عندما تدفع الطاولة.",
+        "imageUrl": "https://disabled.invalid",
+        "imageUrlAr": "https://disabled.invalid"
+      },
+      {
+        "text": "Waiters can take orders on the phone app: in POS pick the table and tap \"Send to kitchen\"; it is paid later.",
+        "textAr": "يمكن للنادلين أخذ الطلبات من تطبيق الهاتف: في نقطة المبيع اختر الطاولة واضغط «إرسال للمطبخ»؛ تُدفع لاحقاً."
+      }
+    ]
+  },
+  {
+    "slug": "pos-tables-and-kitchen",
+    "category": "desktop-pos",
+    "order": 24,
+    "title": "Cave Restaurants: table bills and kitchen tickets",
+    "titleAr": "نقطة مبيع كهف: فواتير الطاولات وتذاكر المطبخ",
+    "summary": "Keep an open bill per table, print kitchen tickets, and pay when the table leaves. Works offline.",
+    "summaryAr": "احتفظ بفاتورة مفتوحة لكل طاولة، اطبع تذاكر المطبخ، وادفع عند مغادرة الطاولة. يعمل بدون إنترنت.",
+    "steps": [
+      {
+        "text": "Open Tables in Cave Restaurants. It appears on plans that include Restaurant, for restaurants and cafés or when table ordering is on. Tap a table to open its bill at the till.",
+        "textAr": "افتح «الطاولات» في نقطة مبيع كهف. تظهر في الباقات التي تشمل «مطعم»، للمطاعم والمقاهي أو عند تشغيل الطلب من الطاولة. اضغط على طاولة لفتح فاتورتها على الصندوق."
+      },
+      {
+        "text": "Add dishes as usual. Tap \"Kitchen\" to print a ticket with only the new items and a note (for example \"no onions\"). Choose the kitchen printer in Settings > Hardware.",
+        "textAr": "أضف الأطباق كالعادة. اضغط «المطبخ» لطباعة تذكرة فيها الأطباق الجديدة فقط مع ملاحظة (مثلاً «بدون بصل»). اختر طابعة المطبخ من الإعدادات > الأجهزة."
+      },
+      {
+        "text": "Tap \"Tables\" to go back; the bill stays on the table, even if you close the app. When the table pays, open it and complete the sale.",
+        "textAr": "اضغط «الطاولات» للعودة؛ تبقى الفاتورة على الطاولة حتى لو أغلقت التطبيق. عندما تدفع الطاولة، افتحها وأكمل البيع."
+      },
+      {
+        "text": "Orders customers send from a table's QR code appear at the top of Tables. Tap \"Add to bill & print\" to add them to that table's bill and print the ticket.",
+        "textAr": "تظهر الطلبات التي يرسلها الزبائن من رمز QR على الطاولة في أعلى «الطاولات». اضغط «إضافة إلى الفاتورة وطباعة» لإضافتها إلى فاتورة الطاولة وطباعة التذكرة."
+      },
+      {
+        "text": "Without the Restaurant plan, bills already open on tables can still be closed; new tables and kitchen printing need the plan.",
+        "textAr": "دون باقة «مطعم» يمكن إغلاق الفواتير المفتوحة على الطاولات؛ الطاولات الجديدة وطباعة المطبخ تحتاج الباقة."
+      }
+    ]
+  },
+  {
+    "slug": "customer-display",
+    "category": "desktop-pos",
+    "order": 25,
+    "title": "Cave Restaurants: show the sale to your customer",
+    "titleAr": "نقطة مبيع كهف: اعرض البيع لزبونك",
+    "summary": "Put a second screen in front of your customer: the items as you scan them, the total, the change and a thank-you. On a second monitor or on a tablet.",
+    "summaryAr": "ضع شاشة ثانية أمام زبونك: المشتريات أثناء مسحها والإجمالي والباقي ورسالة شكر. على شاشة ثانية أو على جهاز لوحي.",
+    "steps": [
+      {
+        "text": "Customer display is an add-on included in the POS, Pro and Multi-branch plans. Open Settings, Receipts and devices, then Customer display.",
+        "textAr": "شاشة الزبون إضافة مشمولة في باقات «نقطة البيع» و«احترافية» و«متعدد الفروع». افتح الإعدادات ثم الإيصالات والأجهزة ثم شاشة الزبون."
+      },
+      {
+        "text": "On a second monitor: connect it to the computer, switch on \"Show on a second monitor\" and pick the monitor (or leave it on automatic). The customer screen opens full screen on it and never takes the keyboard from you. Unplug the monitor and it closes; plug it back and it returns by itself.",
+        "textAr": "على شاشة ثانية: صِلْها بالكمبيوتر وفعّل «العرض على شاشة ثانية» واختر الشاشة (أو اتركها تلقائية). تُفتح شاشة الزبون بملء الشاشة ولا تأخذ لوحة المفاتيح منك. إذا فصلت الشاشة تُغلق، وإذا أعدت وصلها تعود تلقائياً."
+      },
+      {
+        "text": "With only one monitor, tap \"Preview in a window\" or \"Show a sample sale\" to see what your customer will see.",
+        "textAr": "إذا كانت لديك شاشة واحدة فقط، اضغط «معاينة في نافذة» أو «عرض عملية بيع تجريبية» لترى ما سيراه زبونك."
+      },
+      {
+        "text": "What the customer sees: the items with their pictures, quantities and prices, the subtotal, discount, tax and total; then, while they pay, the amount due, the cash received and the change, or your Whish code; then a thank-you with the receipt number and a code to rate the visit. Costs, stock, other customers and staff are never shown.",
+        "textAr": "ما يراه الزبون: المشتريات بصورها وكمياتها وأسعارها والمجموع الفرعي والخصم والضريبة والإجمالي، ثم أثناء الدفع المبلغ المطلوب والمبلغ المدفوع نقداً والباقي أو رمز ويش الخاص بك، ثم رسالة شكر مع رقم الإيصال ورمز لتقييم الزيارة. لا تُعرض التكلفة ولا المخزون ولا زبائن آخرون ولا الموظفون أبداً."
+      },
+      {
+        "text": "Make it yours: choose English or Arabic, light, dark or black, a welcome message in both languages, up to 8 pictures that play behind your logo when nothing is being sold, and a QR code of your shop page.",
+        "textAr": "اجعلها لك: اختر الإنجليزية أو العربية، والمظهر الفاتح أو الداكن أو الأسود، ورسالة ترحيب باللغتين، وحتى 8 صور تُعرض خلف شعارك عند عدم وجود بيع، ورمز QR لصفحة متجرك."
+      },
+      {
+        "text": "On a tablet or phone: switch on \"Show on a tablet or phone\". Open the address shown (or scan its code) on the tablet, on the same Wi-Fi, and type the code. Change the code to disconnect it. If Windows asks, allow Cave Restaurants on private networks.",
+        "textAr": "على جهاز لوحي أو هاتف: فعّل «العرض على جهاز لوحي أو هاتف». افتح العنوان المعروض (أو امسح رمزه) على الجهاز اللوحي على نفس شبكة الواي فاي وأدخل الرمز. غيّر الرمز لفصله. إذا سأل ويندوز، اسمح لنقطة مبيع كهف على الشبكات الخاصة."
+      }
+    ]
+  },
+  {
+    "slug": "customer-reviews",
+    "category": "online-shop",
+    "order": 25,
+    "title": "Customer reviews",
+    "titleAr": "تقييمات الزبائن",
+    "summary": "Customers rate their order from the link in their receipt. The stars show on your shop page and in Google.",
+    "summaryAr": "يقيّم الزبائن طلبهم من الرابط في إيصالهم. تظهر النجوم على صفحة متجرك وفي Google.",
+    "steps": [
+      {
+        "text": "Send receipts on WhatsApp (Cave Restaurants, the phone app or Orders on the web). Each receipt ends with \"Rate us\" and a private link for that order.",
+        "textAr": "أرسل الإيصالات على واتساب (نقطة مبيع كهف أو تطبيق الهاتف أو «الطلبات» على الويب). ينتهي كل إيصال بـ«قيّمنا» ورابط خاص بذلك الطلب."
+      },
+      {
+        "text": "The customer opens the link, picks 1 to 5 stars and can add a comment. No app or account. Each order can be reviewed once, after it is paid or delivered.",
+        "textAr": "يفتح الزبون الرابط، يختار من نجمة إلى 5 نجوم ويمكنه إضافة تعليق. بدون تطبيق ولا حساب. يمكن تقييم كل طلب مرة واحدة، بعد دفعه أو توصيله.",
+        "imageUrl": "https://disabled.invalid"
+      },
+      {
+        "text": "Your shop page shows the average and the latest comments. Google can show your stars in search results.",
+        "textAr": "تعرض صفحة متجرك المعدل وأحدث التعليقات. يمكن لـ Google عرض نجومك في نتائج البحث.",
+        "imageUrl": "https://disabled.invalid",
+        "imageUrlAr": "https://disabled.invalid"
+      },
+      {
+        "text": "Open Reviews to reply to a customer (everyone can see the reply) or hide a review from the shop page.",
+        "textAr": "افتح «التقييمات» للرد على زبون (الجميع يرى الرد) أو لإخفاء تقييم من صفحة المتجر.",
+        "imageUrl": "https://disabled.invalid"
+      }
+    ]
+  },
+  {
+    "slug": "staff-roles",
+    "category": "account",
+    "order": 26,
+    "title": "Staff and roles",
+    "titleAr": "الموظفون والأدوار",
+    "summary": "Give your team their own access: managers run the shop, cashiers and waiters sell, the kitchen sees what to prepare.",
+    "summaryAr": "امنح فريقك صلاحياته: المدير يدير المتجر، الكاشير والنادل يبيعان، والمطبخ يرى ما يجب تحضيره.",
+    "steps": [
+      {
+        "text": "Ask the person to sign up for Cave with their own email.",
+        "textAr": "اطلب من الشخص التسجيل في كهف ببريده الإلكتروني."
+      },
+      {
+        "text": "Web: open Staff. Mobile: My Shop > Team. Type their email, pick a role and press Add.",
+        "textAr": "على الويب: افتح «الموظفون». على الهاتف: متجري > فريق العمل. اكتب بريده، اختر الدور واضغط «إضافة»."
+      },
+      {
+        "text": "Manager: everything except staff, plan and payments. Cashier: orders, the till and customers. Waiter: the till and tables. Kitchen: the kitchen board only.",
+        "textAr": "المدير: كل شيء ما عدا الموظفين والاشتراك والدفعات. الكاشير: الطلبات والصندوق والزبائن. النادل: الصندوق والطاولات. المطبخ: لوحة المطبخ فقط."
+      },
+      {
+        "text": "On Cave Restaurants (desktop), each person can have a 4-6 digit PIN (Settings > Users) to switch users quickly at the till with \"Switch user\".",
+        "textAr": "على نقطة مبيع كهف (الكمبيوتر) يمكن لكل شخص رمز من 4 إلى 6 أرقام (الإعدادات > المستخدمون) للتبديل السريع بـ«تبديل المستخدم»."
+      }
+    ]
+  },
+  {
+    "slug": "expenses",
+    "category": "orders-payments",
+    "order": 27,
+    "title": "Expenses and net profit",
+    "titleAr": "المصاريف وصافي الربح",
+    "summary": "Record rent, salaries and bills; Profit shows what's left after them.",
+    "summaryAr": "سجّل الإيجار والرواتب والفواتير؛ تُظهر الأرباح ما يبقى بعدها.",
+    "steps": [
+      {
+        "text": "Open Expenses (web, My Shop on the phone, or Cave Restaurants) and press Add expense.",
+        "textAr": "افتح «المصاريف» (الويب أو متجري على الهاتف أو نقطة مبيع كهف) واضغط «إضافة مصروف»."
+      },
+      {
+        "text": "Pick the category, the amount and the date. For a branch, choose it; otherwise it counts for the whole shop.",
+        "textAr": "اختر الفئة والمبلغ والتاريخ. لفرع معيّن اختره؛ وإلا يُحسب للمتجر كله."
+      },
+      {
+        "text": "Turn on \"Repeat every month\" for rent or salaries: it is added again on the same day each month.",
+        "textAr": "فعّل «تكرار كل شهر» للإيجار أو الرواتب: يُضاف مجدداً في اليوم نفسه من كل شهر."
+      },
+      {
+        "text": "Profit now shows Expenses and Net profit for the period.",
+        "textAr": "تُظهر الأرباح الآن المصاريف وصافي الربح للفترة."
+      }
+    ]
+  },
+  {
+    "slug": "purchases",
+    "category": "orders-payments",
+    "order": 28,
+    "title": "Order from suppliers and receive stock",
+    "titleAr": "الطلب من المورّدين واستلام البضاعة",
+    "summary": "Send orders to suppliers on WhatsApp and receive what arrives: it's added to stock and the costs are updated.",
+    "summaryAr": "أرسل الطلبيات إلى المورّدين على واتساب واستلم ما يصل: يُضاف إلى المخزون وتُحدَّث الكلفة.",
+    "steps": [
+      {
+        "text": "Open Restock and press \"Order from a supplier\", or open Purchases > New order.",
+        "textAr": "افتح «إعادة التعبئة» واضغط «طلب من مورّد»، أو افتح «المشتريات» > «طلبية جديدة»."
+      },
+      {
+        "text": "Pick the supplier (or type a new one with their WhatsApp number), the products, quantities and costs. Save, then send it on WhatsApp.",
+        "textAr": "اختر المورّد (أو اكتب مورّداً جديداً مع رقم واتساب) والمنتجات والكميات والكلفة. احفظ ثم أرسلها على واتساب."
+      },
+      {
+        "text": "When it arrives, press Receive. Change the quantities or costs if needed, then \"Receive and add to stock\".",
+        "textAr": "عند الوصول اضغط «استلام». غيّر الكميات أو الكلفة إن لزم، ثم «استلام وإضافة إلى المخزون»."
+      },
+      {
+        "text": "Stock that came without an order: Receive stock. On Cave Restaurants this works offline too; it is added online once when the internet is back.",
+        "textAr": "بضاعة بدون طلبية: «استلام بضاعة». على نقطة مبيع كهف يعمل ذلك بدون إنترنت أيضاً؛ ويُضاف على الإنترنت مرة واحدة عند عودته."
+      }
+    ]
+  },
+  {
+    "slug": "restaurant-kitchen",
+    "category": "online-shop",
+    "order": 29,
+    "title": "Restaurant tools: notes, service charge, kitchen printing, split bill",
+    "titleAr": "أدوات المطاعم: الملاحظات ورسم الخدمة وطباعة المطبخ وتقسيم الفاتورة",
+    "summary": "Notes on items, a service charge on table bills, tickets per kitchen station, automatic kitchen printing and split bills.",
+    "summaryAr": "ملاحظات على الأصناف، رسم خدمة على فواتير الطاولات، بطاقات لكل قسم مطبخ، طباعة تلقائية في المطبخ وتقسيم الفاتورة.",
+    "steps": [
+      {
+        "text": "Kitchen stations, service charge and kitchen printing are part of plans that include Restaurant.",
+        "textAr": "محطات المطبخ ورسوم الخدمة وطباعة المطبخ جزء من الباقات التي تشمل «مطعم»."
+      },
+      {
+        "text": "Tables (web or phone): set the service charge, quick notes like \"No onions\", and kitchen stations (for example Grill and Bar, each with its categories).",
+        "textAr": "الطاولات (الويب أو الهاتف): حدّد رسم الخدمة، والملاحظات السريعة مثل «بدون بصل»، وأقسام المطبخ (مثلاً المشاوي والبار، ولكل منها فئاته)."
+      },
+      {
+        "text": "Customers, waiters and cashiers can add a note to any item; it shows on the kitchen board and prints under the item.",
+        "textAr": "يمكن للزبائن والنُدُل والكاشير إضافة ملاحظة إلى أي صنف؛ تظهر على لوحة المطبخ وتُطبع تحته."
+      },
+      {
+        "text": "Turn on \"Print new orders in the kitchen\", then on the Cave Restaurants computer next to the kitchen printer: Settings > Hardware > \"This computer prints new orders in the kitchen\". Pick a printer for each station.",
+        "textAr": "فعّل «طباعة الطلبات الجديدة في المطبخ»، ثم على كمبيوتر نقطة مبيع كهف قرب طابعة المطبخ: الإعدادات > الأجهزة > «هذا الكمبيوتر يطبع الطلبات الجديدة في المطبخ». اختر طابعة لكل قسم."
+      },
+      {
+        "text": "Table, waiter and online orders then print by themselves, each once. The kitchen board can show one station only.",
+        "textAr": "تُطبع عندها طلبات الطاولات والنُدُل والإنترنت تلقائياً، كل طلب مرة واحدة. ويمكن للوحة المطبخ عرض قسم واحد فقط."
+      },
+      {
+        "text": "On Cave Restaurants, open a table and press Split bill: pay some items now (the rest stays on the table) or see each person's share.",
+        "textAr": "على نقطة مبيع كهف افتح طاولة واضغط «تقسيم الفاتورة»: ادفع بعض الأصناف الآن (يبقى الباقي على الطاولة) أو اعرض حصة كل شخص."
+      }
+    ]
+  },
+  {
+    "slug": "daily-summary",
+    "category": "orders-payments",
+    "order": 30,
+    "title": "Daily summary",
+    "titleAr": "الملخص اليومي",
+    "summary": "Your day on your phone at the hour you pick: sales, profit, expenses, best sellers and low stock.",
+    "summaryAr": "يومك على هاتفك في الساعة التي تختارها: المبيعات والربح والمصاريف والأكثر مبيعاً وما قارب على النفاد.",
+    "steps": [
+      {
+        "text": "Open Daily summary (web or My Shop on the phone), turn on \"Send me a summary every day\" and pick the hour.",
+        "textAr": "افتح «الملخص اليومي» (الويب أو متجري على الهاتف)، فعّل «أرسل لي ملخصاً كل يوم» واختر الساعة."
+      },
+      {
+        "text": "At that hour every phone signed in to the shop gets a notification; tap it to see the details.",
+        "textAr": "في تلك الساعة يصل إشعار إلى كل هاتف مسجّل في المتجر؛ اضغطه لرؤية التفاصيل."
+      },
+      {
+        "text": "\"Today so far\" shows the day at any time, and the last 30 days stay on the page (and on Cave Restaurants).",
+        "textAr": "«اليوم حتى الآن» يعرض اليوم في أي وقت، وتبقى آخر 30 يوماً على الصفحة (وعلى نقطة مبيع كهف)."
+      }
+    ]
+  },
+  {
+    "slug": "website-builder",
+    "category": "online-shop",
+    "order": 31,
+    "title": "Design your shop page",
+    "titleAr": "صمّم صفحة متجرك",
+    "summary": "Start from a demo, pick a theme and a layout, turn on the sections you want, and publish.",
+    "summaryAr": "ابدأ من متجر تجريبي، اختر سمة وتصميماً، فعّل الأقسام التي تريدها، وانشر.",
+    "steps": [
+      {
+        "text": "Open Website in your shop console (plans with the website builder).",
+        "textAr": "افتح «الموقع» في لوحة متجرك (الباقات التي تشمل منشئ الموقع)."
+      },
+      {
+        "text": "Quickest start: under Start from a demo, open one of our example shops (restaurant, café, phones, clothing, toys, gifts, plants). The one marked Like yours matches what you sell. Use this design copies its theme, layout and sections into your draft; your texts, pictures and products stay.",
+        "textAr": "أسرع بداية: من «ابدأ من متجر تجريبي» افتح أحد متاجرنا النموذجية (مطعم، مقهى، هواتف، ملابس، ألعاب، هدايا، نباتات). المتجر المعلَّم «مثل متجرك» يشبه ما تبيعه. «استخدم هذا التصميم» ينسخ سمته وتصميمه وأقسامه إلى مسودتك؛ تبقى نصوصك وصورك ومنتجاتك."
+      },
+      {
+        "text": "Pick a theme: Classic, Modern, Warm or Bold. Your brand colour stays the same.",
+        "textAr": "اختر سمة: كلاسيكية أو عصرية أو دافئة أو جريئة. يبقى لون علامتك كما هو."
+      },
+      {
+        "text": "Pick a layout: Storefront (most shops), Menu (restaurants and cafés), Showcase (phones, fashion, retail) or Boutique (bakeries, small brands). Then adjust any part: the logo on the side or in the middle; categories as buttons, tabs or pictures; products as cards, rows or small tiles; grouped under their category or not.",
+        "textAr": "اختر تصميماً: واجهة متجر (لمعظم المتاجر)، قائمة طعام (للمطاعم والمقاهي)، عرض (للهواتف والأزياء والتجزئة) أو بوتيك (للمخابز والعلامات الصغيرة). ثم عدّل أي جزء: الشعار على الجانب أو في الوسط؛ الفئات كأزرار أو تبويبات أو صور؛ المنتجات كبطاقات أو صفوف أو مربعات صغيرة؛ مجمّعة تحت فئتها أو لا."
+      },
+      {
+        "text": "Switch on the sections you want: Banner, Featured products, Deals, Why us, Gallery, About us, Questions, Reviews, Hours & location, Contact. Open one to write its text in English and Arabic and add pictures. An announcement at the top of the page is optional.",
+        "textAr": "فعّل الأقسام التي تريدها: الواجهة، منتجات مميزة، العروض، لماذا نحن، معرض الصور، من نحن، أسئلة، التقييمات، أوقات العمل والموقع، تواصل. افتح القسم لكتابة نصه بالإنجليزية والعربية وإضافة صور. شريط إعلان أعلى الصفحة اختياري."
+      },
+      {
+        "text": "Drag the sections, or use the arrows, to change their order. The preview shows your page on a phone and a computer as you edit.",
+        "textAr": "اسحب الأقسام أو استخدم الأسهم لتغيير ترتيبها. تعرض المعاينة صفحتك على الهاتف والكمبيوتر أثناء التعديل."
+      },
+      {
+        "text": "Your changes are saved as a draft. Press Publish when you're happy; customers see the new page right away. \"Use the usual page\" goes back to the standard layout anytime.",
+        "textAr": "تُحفظ تغييراتك كمسودة. اضغط «نشر» عندما تكون راضياً؛ يرى الزبائن الصفحة الجديدة فوراً. «استخدام الصفحة المعتادة» يعيدك إلى الشكل المعتاد في أي وقت."
+      },
+      {
+        "text": "On your phone: My Shops > Website changes the theme, the layout, the order of the sections, which ones show, and their texts, and publishes. Pictures and featured products are added in the web editor. In Cave Restaurants, Settings > Shop > Website opens it.",
+        "textAr": "على هاتفك: «متاجري» > «الموقع» لتغيير السمة والتصميم وترتيب الأقسام وما يظهر منها ونصوصها، والنشر. تُضاف الصور والمنتجات المميزة من محرر الويب. في نقطة مبيع كهف، «الإعدادات» > «المتجر» > «الموقع» يفتحه."
+      }
+    ]
+  },
+  {
+    "slug": "time-limited-offers",
+    "category": "online-shop",
+    "title": "Time-limited offers",
+    "titleAr": "عروض محدودة الوقت",
+    "summary": "Give a discount an end date: your shop page shows a countdown, and the price goes back on its own.",
+    "summaryAr": "حدّد موعداً لانتهاء الخصم: تعرض صفحة متجرك عداً تنازلياً، ويعود السعر تلقائياً.",
+    "steps": [
+      {
+        "text": "Open Products and edit the product (plans with time-limited offers).",
+        "textAr": "افتح «المنتجات» وعدّل المنتج (الباقات التي تشمل العروض محدودة الوقت)."
+      },
+      {
+        "text": "Tick Has Discount and enter the sale price. It must be lower than the regular price.",
+        "textAr": "فعّل «يوجد تخفيض» وأدخل سعر الخصم. يجب أن يكون أقل من السعر العادي."
+      },
+      {
+        "text": "Under Offer ends, pick the date and time the offer stops, then save. Leave it empty for a discount with no end.",
+        "textAr": "في «ينتهي العرض في» اختر تاريخ ووقت انتهاء العرض، ثم احفظ. اتركه فارغاً لخصم بلا نهاية."
+      },
+      {
+        "text": "Customers see the sale price, the old price crossed out and \"Ends in 2d 4h\" on the product. It also shows in the Deals section of your page.",
+        "textAr": "يرى الزبائن سعر الخصم والسعر القديم مشطوباً و«ينتهي خلال ٢ يوم ٤ س» على المنتج. ويظهر أيضاً في قسم «العروض» في صفحتك."
+      },
+      {
+        "text": "When the time comes, the regular price comes back by itself: on your page, in the cart and in Whish Pay payments. Nothing to switch off.",
+        "textAr": "عند حلول الموعد يعود السعر العادي تلقائياً: في صفحتك وفي السلة وفي دفعات Whish Pay. لا حاجة لإيقاف أي شيء."
+      },
+      {
+        "text": "On your phone: My Shops > Products > edit a product > Offer ends.",
+        "textAr": "على هاتفك: «متاجري» > «المنتجات» > عدّل منتجاً > «ينتهي العرض»."
+      }
+    ],
+    "order": 32,
+    "isPublished": true
+  },
+  {
+    "slug": "back-in-stock-requests",
+    "category": "online-shop",
+    "title": "Tell customers when a product is back",
+    "titleAr": "أبلغ الزبائن عند عودة المنتج",
+    "summary": "Customers ask to hear when a sold-out product is back; you tell them on WhatsApp in one tap.",
+    "summaryAr": "يطلب الزبائن إبلاغهم عند عودة منتج نفد، وتبلغهم على واتساب بلمسة واحدة.",
+    "steps": [
+      {
+        "text": "On plans with back-in-stock requests, a sold-out product on your shop page shows Notify me instead of Add to cart. A product is sold out when its stock is 0 (with stock tracking on) or when you mark it unavailable.",
+        "textAr": "في الباقات التي تشمل طلبات التوفّر، يعرض المنتج النافد في صفحة متجرك زر «أبلغني» بدل «أضف إلى السلة». يكون المنتج نافداً عندما يصبح مخزونه ٠ (مع تتبّع المخزون) أو عندما تجعله غير متوفّر."
+      },
+      {
+        "text": "The customer leaves their name and WhatsApp number. Asking twice for the same product changes nothing.",
+        "textAr": "يترك الزبون اسمه ورقم واتساب. الطلب مرتين للمنتج نفسه لا يغيّر شيئاً."
+      },
+      {
+        "text": "Open Waiting customers in your shop console to see who is waiting, by product. A product that's back shows Back in stock.",
+        "textAr": "افتح «زبائن بالانتظار» في لوحة متجرك لترى من ينتظر، حسب المنتج. المنتج الذي عاد يظهر عليه «عاد متوفّراً»."
+      },
+      {
+        "text": "Restock it (raise its stock or mark it available), then press Tell next to each customer. WhatsApp opens with a ready message, in the customer's language, with a link to the product. They're marked as told.",
+        "textAr": "أعد تعبئته (ارفع مخزونه أو اجعله متوفّراً)، ثم اضغط «أبلغ» بجانب كل زبون. يفتح واتساب برسالة جاهزة بلغة الزبون مع رابط المنتج. ويُعلَّم أنه تم إبلاغه."
+      },
+      {
+        "text": "Delete a request you don't need. Show customers already told lists the ones you've messaged.",
+        "textAr": "احذف أي طلب لا تحتاجه. «إظهار الزبائن الذين تم إبلاغهم» يعرض من راسلتهم."
+      },
+      {
+        "text": "On your phone: My Shops > Waiting customers does the same.",
+        "textAr": "على هاتفك: «متاجري» > «زبائن بالانتظار» يقوم بالأمر نفسه."
+      }
+    ],
+    "order": 33,
+    "isPublished": true
+  },
+  {
+    "slug": "order-tracking",
+    "category": "orders-payments",
+    "title": "Let customers track their order",
+    "titleAr": "دع زبائنك يتتبّعون طلبهم",
+    "summary": "Each order from your shop page comes with a private link where the customer sees where their order is.",
+    "summaryAr": "كل طلب من صفحة متجرك يأتي مع رابط خاص يرى فيه الزبون أين وصل طلبه.",
+    "steps": [
+      {
+        "text": "On plans with order tracking, every order sent from your shop page ends with \"Track this order\" and a private link. It's in the customer's WhatsApp chat, so they can open it anytime. No account needed.",
+        "textAr": "في الباقات التي تشمل تتبّع الطلبات، تنتهي كل رسالة طلب من صفحة متجرك بـ«تتبّع هذا الطلب» ورابط خاص. يبقى في محادثة واتساب الزبون فيفتحه متى شاء، دون حساب."
+      },
+      {
+        "text": "The link shows the order's progress: received, confirmed, being prepared, on its way (or ready for pickup), delivered. It also lists the items and total, and a button to message you.",
+        "textAr": "يعرض الرابط تقدّم الطلب: تم الاستلام، تم التأكيد، قيد التحضير، في الطريق (أو جاهز للاستلام)، تم التوصيل. ويعرض المنتجات والمجموع وزراً لمراسلتك."
+      },
+      {
+        "text": "Move the order along as you work: in Orders, open the order's menu (⋮) and choose Confirm, Start preparing, Mark ready, then Mark delivered. Restaurants with table ordering can also use the Kitchen board.",
+        "textAr": "حرّك الطلب أثناء العمل: في «الطلبات» افتح قائمة الطلب (⋮) واختر «تأكيد» ثم «بدء التحضير» ثم «جاهز للتسليم» ثم «تم التسليم». المطاعم التي تستخدم الطلب من الطاولة يمكنها استخدام لوحة المطبخ أيضاً."
+      },
+      {
+        "text": "After each step, press Tell the customer: WhatsApp opens with a message in the customer's language (\"your order is on its way\") and their tracking link. The order menu (⋮) has Tell the customer too.",
+        "textAr": "بعد كل خطوة اضغط «أبلغ الزبون»: يفتح واتساب برسالة بلغة الزبون («طلبك في الطريق إليك») مع رابط التتبّع. وتجده أيضاً في قائمة الطلب (⋮)."
+      },
+      {
+        "text": "The customer's page updates by itself within seconds. Once delivered, it offers Rate your order.",
+        "textAr": "تتحدّث صفحة الزبون تلقائياً خلال ثوانٍ. وبعد التوصيل تعرض «قيّم طلبك»."
+      },
+      {
+        "text": "A customer who comes back to your shop within 3 days sees a Track your order button.",
+        "textAr": "الزبون الذي يعود إلى متجرك خلال ٣ أيام يرى زر «تتبّع طلبك»."
+      },
+      {
+        "text": "On your phone: My Shops > Orders, open an order and use the button at the bottom (Confirm, Start preparing, Mark ready, Mark delivered).",
+        "textAr": "على هاتفك: «متاجري» > «الطلبات الواردة»، افتح الطلب واستخدم الزر في الأسفل (تأكيد، بدء التحضير، جاهز للتسليم، تم التسليم)."
+      },
+      {
+        "text": "In Cave Restaurants: Orders > Online shows every open online order with the same buttons, including Tell the customer.",
+        "textAr": "في نقطة مبيع كهف: «الطلبات» > «أونلاين» يعرض كل الطلبات الأونلاين المفتوحة بالأزرار نفسها، ومنها «أبلغ الزبون»."
+      }
+    ],
+    "order": 34,
+    "isPublished": true
+  },
+  {
+    "slug": "sales-funnel",
+    "category": "online-shop",
+    "title": "See where visitors drop off",
+    "titleAr": "اعرف أين يتوقف الزوار",
+    "summary": "The sales funnel shows how many visitors open a product, add to the cart and send an order.",
+    "summaryAr": "يعرض مسار المبيعات كم من الزوار يفتحون منتجاً ويضيفون إلى السلة ويرسلون طلباً.",
+    "steps": [
+      {
+        "text": "Open your Dashboard. On plans with the sales funnel, the Sales funnel card shows the last 30 days.",
+        "textAr": "افتح «لوحة التحكم». في الباقات التي تشمل مسار المبيعات، تعرض بطاقة «مسار المبيعات» آخر ٣٠ يوماً."
+      },
+      {
+        "text": "It counts people, once a day each: Visitors, then those who Opened a product, Added to cart and Sent an order. Your own previews aren't counted.",
+        "textAr": "يحسب الأشخاص، مرة واحدة يومياً لكل منهم: الزوار، ثم من فتحوا منتجاً، وأضافوا إلى السلة، وأرسلوا طلباً. معايناتك أنت لا تُحسب."
+      },
+      {
+        "text": "Each step shows its share of the step before. The step that loses the most people is highlighted, with a tip on what to try.",
+        "textAr": "تعرض كل خطوة نسبتها من الخطوة السابقة. الخطوة التي يُفقد فيها أكثر الناس تُبرَز مع نصيحة لما يمكن تجربته."
+      },
+      {
+        "text": "Change one thing at a time (a clearer banner, better pictures, a lower price) and watch the funnel over the next weeks.",
+        "textAr": "غيّر شيئاً واحداً في كل مرة (واجهة أوضح، صور أفضل، سعر أقل) وراقب المسار في الأسابيع التالية."
+      },
+      {
+        "text": "On your phone: My Shops > Analytics shows the same funnel.",
+        "textAr": "على هاتفك: «متاجري» > «التحليلات» يعرض المسار نفسه."
+      }
+    ],
+    "order": 35,
+    "isPublished": true
+  },
+  {
+    "slug": "delivery-areas",
+    "category": "orders-payments",
+    "title": "Delivery areas and fees",
+    "titleAr": "مناطق التوصيل ورسومها",
+    "summary": "Set the areas you deliver to, each with its fee and a minimum order; customers pick their area in the cart.",
+    "summaryAr": "حدّد المناطق التي توصل إليها، لكل منها رسم وحد أدنى؛ يختار الزبون منطقته في السلة.",
+    "steps": [
+      {
+        "text": "Open Settings > Ordering and scroll to Delivery areas (plans with delivery areas).",
+        "textAr": "افتح «الإعدادات» > «الطلبات» وانزل إلى «مناطق التوصيل» (الباقات التي تشملها)."
+      },
+      {
+        "text": "Tap Add an area. Write its name in English and Arabic, the delivery fee (0 for free delivery) and, if you like, a minimum order. Add as many as you need, then Save.",
+        "textAr": "اضغط «إضافة منطقة». اكتب اسمها بالإنجليزية والعربية، ورسم التوصيل (٠ لتوصيل مجاني)، وإن أردت حداً أدنى للطلب. أضف ما تحتاج ثم «حفظ»."
+      },
+      {
+        "text": "In the cart, a delivery order now asks for the area. Its fee shows on its own line and is added to the total and the WhatsApp message.",
+        "textAr": "في السلة، يطلب طلب التوصيل الآن اختيار المنطقة. يظهر رسمها في سطر خاص ويُضاف إلى المجموع ورسالة واتساب."
+      },
+      {
+        "text": "An order below the area's minimum can't be sent; the cart says how much more is needed.",
+        "textAr": "لا يمكن إرسال طلب أقل من الحد الأدنى للمنطقة؛ تُظهر السلة كم يلزم بعد."
+      },
+      {
+        "text": "Whish Pay charges the fee too. The area and fee show in the order, on receipts and in Cave Restaurants's Online orders.",
+        "textAr": "يحصّل Whish Pay الرسم أيضاً. تظهر المنطقة والرسم في الطلب وعلى الإيصالات وفي الطلبات الأونلاين في نقطة مبيع كهف."
+      },
+      {
+        "text": "On your phone: My Shops > Settings > Delivery areas.",
+        "textAr": "على هاتفك: «متاجري» > «الإعدادات» > «مناطق التوصيل»."
+      }
+    ],
+    "order": 36,
+    "isPublished": true
+  },
+  {
+    "slug": "more-pictures",
+    "category": "online-shop",
+    "title": "More pictures per product",
+    "titleAr": "صور أكثر لكل منتج",
+    "summary": "Show up to 5 pictures of a product; customers switch between them on your shop page.",
+    "summaryAr": "اعرض حتى ٥ صور للمنتج؛ يتنقّل الزبائن بينها في صفحة متجرك.",
+    "steps": [
+      {
+        "text": "Open Products and edit a product (plans with more pictures per product).",
+        "textAr": "افتح «المنتجات» وعدّل منتجاً (الباقات التي تشمل صوراً أكثر لكل منتج)."
+      },
+      {
+        "text": "Keep the main picture as it is. Under More pictures, tap + and pick up to 4 more; tap × on one to remove it. Save.",
+        "textAr": "أبقِ الصورة الرئيسية كما هي. في «صور إضافية» اضغط + واختر حتى ٤ صور أخرى؛ اضغط × لإزالة صورة. ثم احفظ."
+      },
+      {
+        "text": "On your shop page, the product shows small pictures over its main one; customers tap them to switch.",
+        "textAr": "في صفحة متجرك يعرض المنتج صوراً صغيرة فوق الصورة الرئيسية؛ يضغط الزبائن عليها للتنقّل."
+      },
+      {
+        "text": "On your phone: My Shops > Products > edit a product > Upload image, up to 5.",
+        "textAr": "على هاتفك: «متاجري» > «المنتجات» > عدّل منتجاً > «رفع صورة»، حتى ٥."
+      }
+    ],
+    "order": 37,
+    "isPublished": true
+  },
+  {
+    "slug": "pos-online-orders",
+    "category": "desktop-pos",
+    "title": "Online orders in Cave Restaurants",
+    "titleAr": "الطلبات الأونلاين في نقطة مبيع كهف",
+    "summary": "See and move along every order from your shop page, tables and waiters, next to your till sales.",
+    "summaryAr": "اعرض وحرّك كل الطلبات من صفحة متجرك والطاولات والنُدُل، بجانب مبيعات الصندوق.",
+    "steps": [
+      {
+        "text": "Link Cave Restaurants to your online shop (Settings > Cloud sync). Orders then has two tabs: Online and All orders.",
+        "textAr": "اربط نقطة مبيع كهف بمتجرك الإلكتروني («الإعدادات» > «المزامنة السحابية»). يصبح في «الطلبات» تبويبان: «أونلاين» و«كل الطلبات»."
+      },
+      {
+        "text": "Online lists every open order from your shop page, table QR codes and waiters' phones, oldest first, and checks for new ones every 30 seconds. It needs the internet.",
+        "textAr": "يعرض «أونلاين» كل طلب مفتوح من صفحة متجرك ورموز QR على الطاولات وهواتف النُدُل، الأقدم أولاً، ويتحقق من الجديد كل ٣٠ ثانية. يحتاج إلى الإنترنت."
+      },
+      {
+        "text": "Press the button on an order to move it along: Confirm, Start preparing, Mark ready, Mark delivered. The web, the phone app and the customer's tracking page follow.",
+        "textAr": "اضغط الزر على الطلب لتحريكه: تأكيد، بدء التحضير، جاهز للتسليم، تم التسليم. يتبعه الويب وتطبيق الهاتف وصفحة تتبّع الزبون."
+      },
+      {
+        "text": "Tell the customer (WhatsApp icon) sends them a message about where their order is. Cancel order asks first.",
+        "textAr": "«أبلغ الزبون» (أيقونة واتساب) يرسل له رسالة عن حالة طلبه. «إلغاء الطلب» يسأل أولاً."
+      },
+      {
+        "text": "All orders keeps your till sales and online orders together; online ones show where they are. A payment you take here on an online order is sent to the cloud as soon as there's internet.",
+        "textAr": "«كل الطلبات» يجمع مبيعات الصندوق والطلبات الأونلاين؛ تظهر حالة الأونلاين منها. أي دفعة تأخذها هنا على طلب أونلاين تُرسل إلى السحابة فور توفّر الإنترنت."
+      }
+    ],
+    "order": 38,
+    "isPublished": true
+  }
+]

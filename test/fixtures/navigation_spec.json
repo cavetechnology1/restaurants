@@ -1,0 +1,62 @@
+{
+  "_about": "The shop menu every Cave app follows (web console, mobile My Shops, desktop POS drawer). Groups and items are listed in display order; 'surfaces' says which app shows the item (an app only lists the items it has). Labels are translated inside each app. Edit this file, run `node scripts/sync-shared-cases.mjs`, and each app's navigation test checks its menu against it.",
+  "shopMenu": [
+    { "id": "overview", "en": "Overview", "items": [
+      { "id": "dashboard", "surfaces": ["web", "mobile", "pos"] },
+      { "id": "summary", "surfaces": ["web", "mobile", "pos"] }
+    ] },
+    { "id": "sales", "en": "Sales", "items": [
+      { "id": "pos", "surfaces": ["mobile", "pos"] },
+      { "id": "orders", "surfaces": ["web", "mobile", "pos"] },
+      { "id": "tables", "surfaces": ["web", "mobile", "pos"] },
+      { "id": "kitchen", "surfaces": ["web", "mobile", "pos"] }
+    ] },
+    { "id": "catalog", "en": "Catalog", "items": [
+      { "id": "products", "surfaces": ["web", "mobile", "pos"] },
+      { "id": "categories", "surfaces": ["web", "mobile", "pos"] },
+      { "id": "brands", "surfaces": ["web", "mobile", "pos"] },
+      { "id": "discounts", "surfaces": ["web", "mobile"] }
+    ] },
+    { "id": "online", "en": "Online shop", "items": [
+      { "id": "website", "surfaces": ["web", "mobile"] },
+      { "id": "reviews", "surfaces": ["web", "mobile"] },
+      { "id": "waiting", "surfaces": ["web", "mobile"] },
+      { "id": "qr", "surfaces": ["mobile"] }
+    ] },
+    { "id": "customers", "en": "Customers", "items": [
+      { "id": "customers", "surfaces": ["web", "mobile", "pos"] },
+      { "id": "loyalty", "surfaces": ["web", "mobile"] },
+      { "id": "dues", "surfaces": ["pos"] }
+    ] },
+    { "id": "stock", "en": "Stock", "items": [
+      { "id": "restock", "surfaces": ["web", "mobile", "pos"] },
+      { "id": "purchases", "surfaces": ["web", "mobile", "pos"] },
+      { "id": "expiry", "surfaces": ["web", "mobile", "pos"] }
+    ] },
+    { "id": "money", "en": "Money & reports", "items": [
+      { "id": "analytics", "surfaces": ["pos"] },
+      { "id": "profit", "surfaces": ["web", "mobile", "pos"] },
+      { "id": "expenses", "surfaces": ["web", "mobile", "pos"] },
+      { "id": "closing", "surfaces": ["web", "mobile"] },
+      { "id": "tax", "surfaces": ["web", "mobile", "pos"] },
+      { "id": "export", "surfaces": ["mobile"] }
+    ] },
+    { "id": "shop", "en": "Shop", "items": [
+      { "id": "settings", "surfaces": ["web", "mobile", "pos"] },
+      { "id": "branches", "surfaces": ["web", "mobile"] },
+      { "id": "team", "surfaces": ["web", "mobile"] },
+      { "id": "billing", "surfaces": ["web", "mobile"] },
+      { "id": "help", "surfaces": ["web", "mobile", "pos"] }
+    ] }
+  ],
+  "shopSettingsTabs": ["general", "ordering", "stock", "currency"],
+  "billingTabs": ["plan", "addons", "payments"],
+  "platformSettingsTabs": ["support", "appearance", "videos"],
+  "adminMenu": [
+    { "id": "overview", "en": "Overview", "items": ["dashboard"] },
+    { "id": "operations", "en": "Operations", "items": ["shops", "users", "orders", "posRecovery", "planRequests", "subscriptions", "payments"] },
+    { "id": "pricing", "en": "Plans & pricing", "items": ["plans", "addons", "discounts", "currencies"] },
+    { "id": "content", "en": "Content", "items": ["products", "categories", "help"] },
+    { "id": "platform", "en": "Platform", "items": ["settings", "backup"] }
+  ]
+}

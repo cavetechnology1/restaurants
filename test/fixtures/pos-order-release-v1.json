@@ -1,0 +1,16 @@
+{
+  "receipt": {
+    "protocol": "cave-restaurants-web-order-release-v1",
+    "state": "released",
+    "canFinalize": false,
+    "deferredEventsRequireReview": true,
+    "key": "0dab0abbc1910974616b2342fce6dd776050f0872d0f4d5ff9fc0c697ddbd941",
+    "shopId": "shop",
+    "orderId": "order",
+    "registerId": "till",
+    "branchId": "main",
+    "actorUid": "owner",
+    "sourceVersion": "1:2"
+  },
+  "replay": false
+}
