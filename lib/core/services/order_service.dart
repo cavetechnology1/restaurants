@@ -1,3 +1,8 @@
+import 'package:flutter/foundation.dart';
+import 'ingredient_sale_request_store.dart';
+import 'ingredient_sale_consumption.dart';
+import 'restaurant_ingredient_service.dart';
+import 'package:cave_restaurants/core/models/restaurant_ingredient.dart';
 import 'table_settlement.dart';
 import 'inventory_ledger.dart';
 import 'package:cave_restaurants/core/database/app_database.dart';
@@ -13,6 +18,13 @@ import 'package:cave_restaurants/core/services/cloud_sync_service.dart';
 import 'package:cave_restaurants/core/services/exact_wire_intent.dart';
 
 class OrderService {
+  OrderService() : _ingredientConsumptionEnabled = false;
+
+  /// Qualification only. The customer app never opts in until separately reviewed.
+  @visibleForTesting
+  OrderService.forIngredientQualification()
+    : _ingredientConsumptionEnabled = true;
+  final bool _ingredientConsumptionEnabled;
   final _db = AppDatabase.instance;
   final _uuid = const Uuid();
 
@@ -70,16 +82,44 @@ class OrderService {
     List<CartItem>? expectedTableItems,
     List<CartItem>? tableRemainingItems,
 
+    /// Dormant opt-in: explicit sealed recipe versions and stable retry identity.
+    Map<int, String>? ingredientRecipeVersions,
+    String? ingredientSaleRequestKey,
+
     /// Dine-in service charge, added to the total, and its rate.
     double serviceCharge = 0,
     double serviceChargePercent = 0,
   }) async {
+    final ingredientMode =
+        ingredientRecipeVersions != null || ingredientSaleRequestKey != null;
+    if (ingredientMode && !_ingredientConsumptionEnabled) {
+      throw StateError('INGREDIENT_CONSUMPTION_NOT_QUALIFIED');
+    }
+    if (ingredientMode &&
+        (ingredientRecipeVersions == null ||
+            ingredientRecipeVersions.isEmpty ||
+            ingredientSaleRequestKey == null ||
+            ingredientSaleRequestKey.trim().isEmpty ||
+            ingredientSaleRequestKey.length > 200 ||
+            ingredientSaleRequestKey.contains('\u0000'))) {
+      throw ArgumentError(
+        'Ingredient mode requires recipes and a stable request key',
+      );
+    }
+    final recipes = Map<int, String>.unmodifiable(
+      ingredientRecipeVersions ?? const {},
+    );
+    if (recipes.keys.any((id) => !items.any((item) => item.product.id == id)) ||
+        recipes.values.any((id) => id.trim().isEmpty)) {
+      throw ArgumentError('Recipe selection does not match sale items');
+    }
     if ((expectedTableItems == null) != (tableRemainingItems == null) ||
         (expectedTableItems != null && tableNumber == null)) {
       throw ArgumentError('Table settlement requires table and both snapshots');
     }
     // Freeze inputs before asynchronous work; callers cannot alter settlement.
     items = List<CartItem>.unmodifiable(items);
+    tenderRows = List<OrderTenderEntity>.unmodifiable(tenderRows);
     expectedTableItems =
         expectedTableItems == null
             ? null
@@ -148,15 +188,79 @@ class OrderService {
     final paidUnits = precision.units(paidAmount);
     final dueUnits = (totalUnits - paidUnits).clamp(0, 9007199254740991);
     final status = dueUnits > 0 ? 'due' : 'completed';
+    if (ingredientMode && status != 'completed') {
+      throw StateError('INGREDIENT_MODE_REQUIRES_COMPLETED_SALE');
+    }
     final receiptNumber = _receiptNumber();
     final branch = await ThisBranch.load();
     if (await StockPerBranch.enabled() && branch == null) {
       throw StateError('BRANCH_RECONCILIATION_REQUIRED');
     }
 
+    final ingredientConsumption = IngredientSaleConsumption();
+    List<Object?> manifestItems(List<CartItem>? value) => [
+      for (final item in value ?? const <CartItem>[])
+        [
+          item.product.id,
+          item.product.name,
+          item.product.costPrice,
+          item.qty,
+          item.unitPrice,
+          item.discount,
+          item.note,
+        ],
+    ];
+    final recipeKeys = recipes.keys.toList()..sort();
+    final ingredientManifest =
+        ingredientMode
+            ? jsonEncode({
+              'version': 1,
+              'items': manifestItems(items),
+              'user': userId,
+              'customer': customerId,
+              'discount': discountAmount,
+              'tax': taxAmount,
+              'paid': paidAmount,
+              'paymentMethod': paymentMethod,
+              'requestedCurrency': currencyCode,
+              'baseCurrency': baseCurrency,
+              'exchangeRate': exchangeRate,
+              'tenders': [
+                for (final row in tenderRows)
+                  [row.kind, row.currencyCode, row.amount, row.amountInBase],
+              ],
+              'loyaltyRedeemed': loyaltyRedeemed,
+              'table': tableNumber,
+              'tableExpected': manifestItems(expectedTableItems),
+              'tableRemaining': manifestItems(tableRemainingItems),
+              'serviceCharge': serviceCharge,
+              'serviceChargePercent': serviceChargePercent,
+              'recipes': [
+                for (final key in recipeKeys) [key, recipes[key]],
+              ],
+            })
+            : '';
+    if (ingredientMode) {
+      await RestaurantIngredientService(_db.db).ensureSchema();
+      await ingredientConsumption.ensureSchema(_db.db);
+      await IngredientSaleRequestStore.ensureSchema(_db.db);
+    }
+
     final cloudContext = await _captureCloudContext();
 
     final order = await _db.db.transaction<OrderEntity>((txn) async {
+      if (ingredientMode) {
+        final previous = await IngredientSaleRequestStore.replay(
+          txn,
+          ingredientSaleRequestKey!,
+          ingredientManifest,
+        );
+        if (previous != null) return previous;
+        // Mixed finished/raw stock semantics are not qualified. Never double deduct.
+        if (trackStock) {
+          throw StateError('INGREDIENT_MODE_REQUIRES_FINISHED_STOCK_OFF');
+        }
+      }
       for (final item in items) {
         final missing = await txn.query(
           'app_settings',
@@ -211,8 +315,9 @@ class OrderService {
         actorId: userId,
         branchId: branch?.id,
       );
+      final ingredientLines = <IngredientSaleLine>[];
       for (final item in items) {
-        await txn.insert('order_items', {
+        final orderItemId = await txn.insert('order_items', {
           'order_id': id,
           'product_id': item.product.id,
           'product_name': item.product.name,
@@ -225,6 +330,20 @@ class OrderService {
           'unit_cost': item.product.costPrice,
           'note': item.note,
         });
+        if (ingredientMode && recipes.containsKey(item.product.id)) {
+          ingredientLines.add(
+            IngredientSaleLine(
+              lineId: '$orderItemId',
+              productId: item.product.id,
+              recipeVersionId: recipes[item.product.id]!,
+              soldQuantityMicro:
+                  IngredientQuantity.parse(
+                    item.qty.toString(),
+                    IngredientUnit.count,
+                  ).microUnits,
+            ),
+          );
+        }
         if (trackStock) {
           await txn.rawUpdate(
             'UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?',
@@ -243,6 +362,19 @@ class OrderService {
         });
       }
 
+      if (ingredientMode) {
+        await ingredientConsumption.apply(
+          txn,
+          orderId: id,
+          lines: ingredientLines,
+        );
+        await IngredientSaleRequestStore.record(
+          txn,
+          ingredientSaleRequestKey!,
+          ingredientManifest,
+          id,
+        );
+      }
       if (expectedTableItems != null) {
         await TableSettlement.settle(
           txn,
