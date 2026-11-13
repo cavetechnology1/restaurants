@@ -144,7 +144,7 @@ void main() {
     }
   }
 
-  Future<void> mount(WidgetTester tester) async {
+  Future<void> mount(WidgetTester tester, {Key? key}) async {
     await tester.binding.setSurfaceSize(const Size(1600, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -156,7 +156,7 @@ void main() {
             ...GlobalMaterialLocalizations.delegates,
           ],
           home: Scaffold(
-            body: WorkspaceScope(navigate: (_) {}, child: const PosScreen()),
+            body: WorkspaceScope(navigate: (_) {}, child: PosScreen(key: key)),
           ),
         ),
       ),
@@ -165,6 +165,9 @@ void main() {
   }
 
   Future<void> chooseRecipe(WidgetTester tester) async {
+    await tester.ensureVisible(
+      find.widgetWithIcon(FilledButton, Icons.payment),
+    );
     await tester.tap(find.widgetWithIcon(FilledButton, Icons.payment));
     await drain(tester);
     expect(find.byType(IngredientRecipeSelectionDialog), findsOneWidget);
@@ -202,6 +205,9 @@ void main() {
     tester,
   ) async {
     await mount(tester);
+    await tester.ensureVisible(
+      find.widgetWithIcon(FilledButton, Icons.payment),
+    );
     await tester.tap(find.widgetWithIcon(FilledButton, Icons.payment));
     await drain(tester);
     await tester.tap(find.text('Cancel'));
@@ -245,6 +251,71 @@ void main() {
       await drain(tester);
       expect(find.widgetWithIcon(FilledButton, Icons.payment), findsNothing);
       expect(adapter.prepares, 1);
+      expect(tester.takeException(), isNull);
+      await unmount(tester);
+    },
+  );
+
+  testWidgets(
+    'uncertain cash remains blocked through route and actor changes',
+    (tester) async {
+      adapter.failPrepare = true;
+      await mount(tester, key: const ValueKey('before-failure'));
+      await chooseRecipe(tester);
+      await tester.tap(find.text('Confirm'));
+      await drain(tester);
+      expect(adapter.prepares, 1);
+      expect(container.read(ingredientCashierUncertainProvider), true);
+      await mount(tester, key: const ValueKey('after-failure'));
+      expect(
+        find.textContaining('Payment outcome needs manual review'),
+        findsOneWidget,
+      );
+      expect(find.widgetWithIcon(FilledButton, Icons.payment), findsNothing);
+      expect(find.text('Review recovered checkout'), findsNothing);
+      container.read(currentUserProvider.notifier).state = const UserSession(
+        id: 2,
+        username: 'other',
+        displayName: 'Other',
+        role: 'cashier',
+      );
+      await drain(tester);
+      expect(find.widgetWithIcon(FilledButton, Icons.payment), findsNothing);
+      container.read(currentUserProvider.notifier).state = _cashier;
+      await drain(tester);
+      await tester.tap(find.text('Check recovery state'));
+      await drain(tester);
+      expect(container.read(ingredientCashierUncertainProvider), true);
+      expect(container.read(cartProvider).single.qty, 1);
+      expect(adapter.prepares, 1);
+      expect(adapter.resumes, 0);
+      expect(find.text('Review uncommitted request'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await unmount(tester);
+    },
+  );
+
+  testWidgets(
+    'actor switch during confirmed cash preserves uncertainty before prepare guard',
+    (tester) async {
+      await mount(tester);
+      await chooseRecipe(tester);
+      container.read(currentUserProvider.notifier).state = const UserSession(
+        id: 2,
+        username: 'other',
+        displayName: 'Other',
+        role: 'cashier',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Confirm'));
+      await drain(tester);
+      expect(adapter.prepares, 0);
+      expect(adapter.resumes, 0);
+      expect(container.read(ingredientCashierUncertainProvider), true);
+      container.read(currentUserProvider.notifier).state = _cashier;
+      await drain(tester);
+      expect(find.widgetWithIcon(FilledButton, Icons.payment), findsNothing);
+      expect(container.read(cartProvider).single.qty, 1);
       expect(tester.takeException(), isNull);
       await unmount(tester);
     },

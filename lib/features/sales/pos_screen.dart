@@ -1786,6 +1786,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
     List<MoneyLine> changeLines = const [];
     String effectivePaymentMethod = _paymentMethod;
 
+    final ingredientUncertainty =
+        ingredientRecipes == null
+            ? null
+            : ref.read(ingredientCashierUncertainProvider.notifier);
     if (_paymentMethod == 'cash') {
       // Mixed-currency tender only makes sense for cash - a card charges
       // one currency and there's no "change" to hand back.
@@ -1809,6 +1813,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
         backToBill();
         return;
       }
+      // Cash acceptance is already an ambiguous external outcome even if a
+      // session/table guard or disposal prevents the subsequent durable prepare.
+      // Capture the notifier before the dialog so a disposed route cannot lose it.
+      ingredientUncertainty?.state = true;
       if (!mounted) return;
       paidAmount = tenderResult.paidAmountInBase;
       tenderLines = tenderResult.tenders;
@@ -2986,443 +2994,516 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   // RIGHT: Cart
                   Expanded(
                     flex: 2,
-                    child: Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
+                    child: LayoutBuilder(
+                      builder:
+                          (context, constraints) => Column(
                             children: [
-                              const Icon(Icons.shopping_cart),
-                              const SizedBox(width: 8),
-                              Text(
-                                '${t.tr('cart')} (${cart.length})',
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.bold),
+                              Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.shopping_cart),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '${t.tr('cart')} (${cart.length})',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleMedium?.copyWith(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    TextButton(
+                                      onPressed:
+                                          cart.isEmpty
+                                              ? null
+                                              : _splitRest != null
+                                              ? null
+                                              : () => cartNotifier.clear(),
+                                      child: Text(t.tr('delete')),
+                                    ),
+                                  ],
+                                ),
                               ),
-                              const Spacer(),
-                              TextButton(
-                                onPressed:
+                              // Cart items
+                              Expanded(
+                                child:
                                     cart.isEmpty
-                                        ? null
-                                        : _splitRest != null
-                                        ? null
-                                        : () => cartNotifier.clear(),
-                                child: Text(t.tr('delete')),
-                              ),
-                            ],
-                          ),
-                        ),
-                        // Cart items
-                        Expanded(
-                          child:
-                              cart.isEmpty
-                                  ? CaveEmptyState(
-                                    icon: Icons.inbox_outlined,
-                                    title: t.tr('cartEmpty'),
-                                  )
-                                  : ListView.builder(
-                                    itemCount: cart.length,
-                                    itemBuilder: (_, i) {
-                                      final item = cart[i];
-                                      final isWeight =
-                                          item.product.isWeightBased;
-                                      return AbsorbPointer(
-                                        absorbing: _splitRest != null,
-                                        child: ListTile(
-                                          dense: true,
-                                          title: Text(
-                                            item.product.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          subtitle: Text(
-                                            [
-                                              '${displayMoney(amount: item.unitPrice, baseCode: baseCurrency, displayCode: effectiveDisplayCurrency, currencies: currencies)} × ${_formatCartQty(item)}',
-                                              if (item.note != null)
-                                                '✎ ${item.note}',
-                                            ].join('\n'),
-                                          ),
-                                          // Tap a line to add a note for
-                                          // the kitchen ("no onions").
-                                          onTap: () => _editNote(item),
-                                          trailing: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text(
-                                                displayMoney(
-                                                  amount: item.lineTotal,
-                                                  baseCode: baseCurrency,
-                                                  displayCode:
-                                                      effectiveDisplayCurrency,
-                                                  currencies: currencies,
+                                        ? CaveEmptyState(
+                                          icon: Icons.inbox_outlined,
+                                          title: t.tr('cartEmpty'),
+                                        )
+                                        : ListView.builder(
+                                          itemCount: cart.length,
+                                          itemBuilder: (_, i) {
+                                            final item = cart[i];
+                                            final isWeight =
+                                                item.product.isWeightBased;
+                                            return AbsorbPointer(
+                                              absorbing: _splitRest != null,
+                                              child: ListTile(
+                                                dense: true,
+                                                title: Text(
+                                                  item.product.name,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
                                                 ),
-                                                style: const TextStyle(
-                                                  fontWeight: FontWeight.bold,
+                                                subtitle: Text(
+                                                  [
+                                                    '${displayMoney(amount: item.unitPrice, baseCode: baseCurrency, displayCode: effectiveDisplayCurrency, currencies: currencies)} × ${_formatCartQty(item)}',
+                                                    if (item.note != null)
+                                                      '✎ ${item.note}',
+                                                  ].join('\n'),
+                                                ),
+                                                // Tap a line to add a note for
+                                                // the kitchen ("no onions").
+                                                onTap: () => _editNote(item),
+                                                trailing: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Text(
+                                                      displayMoney(
+                                                        amount: item.lineTotal,
+                                                        baseCode: baseCurrency,
+                                                        displayCode:
+                                                            effectiveDisplayCurrency,
+                                                        currencies: currencies,
+                                                      ),
+                                                      style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                    if (isWeight)
+                                                      InkWell(
+                                                        onTap:
+                                                            () =>
+                                                                _editWeightQty(
+                                                                  item,
+                                                                ),
+                                                        child: Padding(
+                                                          padding:
+                                                              const EdgeInsets.symmetric(
+                                                                horizontal: 4,
+                                                              ),
+                                                          child: Row(
+                                                            mainAxisSize:
+                                                                MainAxisSize
+                                                                    .min,
+                                                            children: [
+                                                              Text(
+                                                                _formatCartQty(
+                                                                  item,
+                                                                ),
+                                                                style: const TextStyle(
+                                                                  decoration:
+                                                                      TextDecoration
+                                                                          .underline,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w600,
+                                                                ),
+                                                              ),
+                                                              const SizedBox(
+                                                                width: 2,
+                                                              ),
+                                                              const Icon(
+                                                                Icons.edit,
+                                                                size: 14,
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      )
+                                                    else ...[
+                                                      IconButton(
+                                                        icon: const Icon(
+                                                          Icons.remove_circle,
+                                                          size: 18,
+                                                        ),
+                                                        onPressed:
+                                                            () => cartNotifier
+                                                                .updateQty(
+                                                                  item
+                                                                      .product
+                                                                      .id,
+                                                                  item.qty - 1,
+                                                                ),
+                                                      ),
+                                                      IconButton(
+                                                        icon: const Icon(
+                                                          Icons.add_circle,
+                                                          size: 18,
+                                                        ),
+                                                        onPressed:
+                                                            () => cartNotifier.updateQty(
+                                                              item.product.id,
+                                                              item.qty + 1,
+                                                              maxQty:
+                                                                  validateStock
+                                                                      ? item
+                                                                          .product
+                                                                          .stockQty
+                                                                      : null,
+                                                            ),
+                                                      ),
+                                                    ],
+                                                    IconButton(
+                                                      icon: const Icon(
+                                                        Icons.delete,
+                                                        size: 18,
+                                                      ),
+                                                      onPressed:
+                                                          () => cartNotifier
+                                                              .removeItem(
+                                                                item.product.id,
+                                                              ),
+                                                    ),
+                                                  ],
                                                 ),
                                               ),
-                                              const SizedBox(width: 8),
-                                              if (isWeight)
-                                                InkWell(
-                                                  onTap:
-                                                      () =>
-                                                          _editWeightQty(item),
-                                                  child: Padding(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 4,
+                                            );
+                                          },
+                                        ),
+                              ),
+                              const Divider(height: 1),
+
+                              // Keep split/table controls reachable without collapsing
+                              // the cart or overflowing shorter desktop windows.
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxHeight: constraints.maxHeight * 0.7,
+                                ),
+                                child: SingleChildScrollView(
+                                  primary: false,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
+                                      children: [
+                                        // Customer selector
+                                        if (shiftEnabled) ...[
+                                          Card(
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(10),
+                                              child: shiftAsync.when(
+                                                loading:
+                                                    () => const SizedBox(
+                                                      height: 24,
+                                                      child: Center(
+                                                        child: SizedBox(
+                                                          width: 18,
+                                                          height: 18,
+                                                          child:
+                                                              CircularProgressIndicator(
+                                                                strokeWidth: 2,
+                                                              ),
                                                         ),
-                                                    child: Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
+                                                      ),
+                                                    ),
+                                                error:
+                                                    (_, __) =>
+                                                        Text(t.tr('error')),
+                                                data: (shift) {
+                                                  if (shift == null) {
+                                                    return Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
                                                       children: [
                                                         Text(
-                                                          _formatCartQty(item),
-                                                          style: const TextStyle(
-                                                            decoration:
-                                                                TextDecoration
-                                                                    .underline,
-                                                            fontWeight:
-                                                                FontWeight.w600,
+                                                          t.tr(
+                                                            'shiftOpenRequired',
                                                           ),
+                                                          style:
+                                                              const TextStyle(
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w600,
+                                                              ),
                                                         ),
                                                         const SizedBox(
-                                                          width: 2,
+                                                          height: 8,
                                                         ),
-                                                        const Icon(
-                                                          Icons.edit,
-                                                          size: 14,
+                                                        SizedBox(
+                                                          width:
+                                                              double.infinity,
+                                                          child: FilledButton.icon(
+                                                            onPressed:
+                                                                (_isShiftWorking ||
+                                                                        currentUser ==
+                                                                            null)
+                                                                    ? null
+                                                                    : _openShift,
+                                                            icon: const Icon(
+                                                              Icons
+                                                                  .play_circle_outline,
+                                                            ),
+                                                            label: Text(
+                                                              t.tr('openShift'),
+                                                            ),
+                                                          ),
                                                         ),
                                                       ],
-                                                    ),
-                                                  ),
-                                                )
-                                              else ...[
-                                                IconButton(
-                                                  icon: const Icon(
-                                                    Icons.remove_circle,
-                                                    size: 18,
-                                                  ),
-                                                  onPressed:
-                                                      () => cartNotifier
-                                                          .updateQty(
-                                                            item.product.id,
-                                                            item.qty - 1,
-                                                          ),
-                                                ),
-                                                IconButton(
-                                                  icon: const Icon(
-                                                    Icons.add_circle,
-                                                    size: 18,
-                                                  ),
-                                                  onPressed:
-                                                      () => cartNotifier
-                                                          .updateQty(
-                                                            item.product.id,
-                                                            item.qty + 1,
-                                                            maxQty:
-                                                                validateStock
-                                                                    ? item
-                                                                        .product
-                                                                        .stockQty
-                                                                    : null,
-                                                          ),
-                                                ),
-                                              ],
-                                              IconButton(
-                                                icon: const Icon(
-                                                  Icons.delete,
-                                                  size: 18,
-                                                ),
-                                                onPressed:
-                                                    () =>
-                                                        cartNotifier.removeItem(
-                                                          item.product.id,
-                                                        ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                        ),
-                        const Divider(height: 1),
+                                                    );
+                                                  }
 
-                        // Totals + checkout
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            children: [
-                              // Customer selector
-                              if (shiftEnabled) ...[
-                                Card(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(10),
-                                    child: shiftAsync.when(
-                                      loading:
-                                          () => const SizedBox(
-                                            height: 24,
-                                            child: Center(
-                                              child: SizedBox(
-                                                width: 18,
-                                                height: 18,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                      strokeWidth: 2,
-                                                    ),
+                                                  return Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Row(
+                                                        children: [
+                                                          const Icon(
+                                                            Icons.badge,
+                                                            size: 18,
+                                                          ),
+                                                          const SizedBox(
+                                                            width: 6,
+                                                          ),
+                                                          Expanded(
+                                                            child: Text(
+                                                              '${t.tr('shift')}: #${shift.id}',
+                                                              style: const TextStyle(
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .bold,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                          Chip(
+                                                            visualDensity:
+                                                                VisualDensity
+                                                                    .compact,
+                                                            label: Text(
+                                                              t.tr(
+                                                                'shiftStatusOpen',
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                      const SizedBox(height: 6),
+                                                      Text(
+                                                        '${t.tr('openingCash')}: ${ref.watch(moneyFormatterProvider)(shift.openingCash)}',
+                                                      ),
+                                                      Text(
+                                                        '${t.tr('shiftOpenedAt')}: ${shift.openedAt}',
+                                                      ),
+                                                      const SizedBox(height: 8),
+                                                      SizedBox(
+                                                        width: double.infinity,
+                                                        child: OutlinedButton.icon(
+                                                          onPressed:
+                                                              (_isShiftWorking ||
+                                                                      currentUser ==
+                                                                          null)
+                                                                  ? null
+                                                                  : () =>
+                                                                      _closeShift(
+                                                                        shift,
+                                                                      ),
+                                                          icon: const Icon(
+                                                            Icons
+                                                                .stop_circle_outlined,
+                                                          ),
+                                                          label: Text(
+                                                            t.tr('closeShift'),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  );
+                                                },
                                               ),
                                             ),
                                           ),
-                                      error: (_, __) => Text(t.tr('error')),
-                                      data: (shift) {
-                                        if (shift == null) {
-                                          return Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                t.tr('shiftOpenRequired'),
-                                                style: const TextStyle(
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 8),
-                                              SizedBox(
-                                                width: double.infinity,
-                                                child: FilledButton.icon(
-                                                  onPressed:
-                                                      (_isShiftWorking ||
-                                                              currentUser ==
-                                                                  null)
-                                                          ? null
-                                                          : _openShift,
-                                                  icon: const Icon(
-                                                    Icons.play_circle_outline,
-                                                  ),
-                                                  label: Text(
-                                                    t.tr('openShift'),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          );
-                                        }
+                                          const SizedBox(height: 8),
+                                        ],
 
-                                        return Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              children: [
-                                                const Icon(
-                                                  Icons.badge,
-                                                  size: 18,
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Expanded(
-                                                  child: Text(
-                                                    '${t.tr('shift')}: #${shift.id}',
-                                                    style: const TextStyle(
-                                                      fontWeight:
-                                                          FontWeight.bold,
+                                        if (widget.table != null) _tableBar(t),
+                                        customersAsync.when(
+                                          data:
+                                              (customers) => Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: _customerPicker(
+                                                      customers,
+                                                      t,
                                                     ),
                                                   ),
-                                                ),
-                                                Chip(
+                                                  const SizedBox(width: 4),
+                                                  IconButton.filledTonal(
+                                                    tooltip: t.tr(
+                                                      'addCustomer',
+                                                    ),
+                                                    icon: const Icon(
+                                                      Icons.person_add,
+                                                    ),
+                                                    onPressed:
+                                                        _addCustomerFromPos,
+                                                  ),
+                                                ],
+                                              ),
+                                          loading:
+                                              () => const SizedBox.shrink(),
+                                          error:
+                                              (_, __) =>
+                                                  const SizedBox.shrink(),
+                                        ),
+                                        _loyaltyTile(t),
+                                        const SizedBox(height: 8),
+                                        // Payment method
+                                        if (activeCurrencies.length > 1) ...[
+                                          Text(
+                                            t.tr('displayCurrency'),
+                                            style:
+                                                Theme.of(
+                                                  context,
+                                                ).textTheme.labelMedium,
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 4,
+                                            children: [
+                                              for (final c in activeCurrencies)
+                                                ChoiceChip(
+                                                  label: Text(c.code),
                                                   visualDensity:
                                                       VisualDensity.compact,
-                                                  label: Text(
-                                                    t.tr('shiftStatusOpen'),
-                                                  ),
+                                                  selected:
+                                                      c.code ==
+                                                      effectiveDisplayCurrency,
+                                                  onSelected:
+                                                      (_) =>
+                                                          _setDisplayCurrency(
+                                                            c.code,
+                                                            baseCurrency,
+                                                          ),
                                                 ),
-                                              ],
+                                            ],
+                                          ),
+                                          const SizedBox(height: 8),
+                                        ],
+                                        DropdownButtonFormField<String>(
+                                          initialValue: _paymentMethod,
+                                          decoration: InputDecoration(
+                                            labelText: t.tr('paymentMethod'),
+                                          ),
+                                          items: [
+                                            DropdownMenuItem(
+                                              value: 'cash',
+                                              child: Text(t.tr('cash')),
                                             ),
-                                            const SizedBox(height: 6),
-                                            Text(
-                                              '${t.tr('openingCash')}: ${ref.watch(moneyFormatterProvider)(shift.openingCash)}',
+                                            DropdownMenuItem(
+                                              value: 'card',
+                                              child: Text(t.tr('card')),
                                             ),
-                                            Text(
-                                              '${t.tr('shiftOpenedAt')}: ${shift.openedAt}',
-                                            ),
-                                            const SizedBox(height: 8),
-                                            SizedBox(
-                                              width: double.infinity,
-                                              child: OutlinedButton.icon(
-                                                onPressed:
-                                                    (_isShiftWorking ||
-                                                            currentUser == null)
-                                                        ? null
-                                                        : () =>
-                                                            _closeShift(shift),
-                                                icon: const Icon(
-                                                  Icons.stop_circle_outlined,
-                                                ),
-                                                label: Text(t.tr('closeShift')),
+                                            if (whishAtTill)
+                                              DropdownMenuItem(
+                                                value: 'whish',
+                                                child: Text(t.tr('whish')),
                                               ),
+                                            DropdownMenuItem(
+                                              value: 'due',
+                                              child: Text(t.tr('due')),
                                             ),
                                           ],
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                              ],
-
-                              if (widget.table != null) _tableBar(t),
-                              customersAsync.when(
-                                data:
-                                    (customers) => Row(
-                                      children: [
-                                        Expanded(
-                                          child: _customerPicker(customers, t),
+                                          onChanged: (v) {
+                                            final selected = v ?? 'cash';
+                                            if (selected == 'due' &&
+                                                _selectedCustomerId == null) {
+                                              CaveToast.show(
+                                                context,
+                                                t.tr('guestDueNotAllowed'),
+                                              );
+                                              return;
+                                            }
+                                            setState(
+                                              () => _paymentMethod = selected,
+                                            );
+                                          },
                                         ),
-                                        const SizedBox(width: 4),
-                                        IconButton.filledTonal(
-                                          tooltip: t.tr('addCustomer'),
-                                          icon: const Icon(Icons.person_add),
-                                          onPressed: _addCustomerFromPos,
+                                        const SizedBox(height: 12),
+                                        _totalRow(
+                                          t.tr('subtotal'),
+                                          displayMoney(
+                                            amount: subtotal,
+                                            baseCode: baseCurrency,
+                                            displayCode:
+                                                effectiveDisplayCurrency,
+                                            currencies: currencies,
+                                          ),
+                                        ),
+                                        _totalRow(
+                                          t.tr('discount'),
+                                          displayMoney(
+                                            amount: -_discountAmount,
+                                            baseCode: baseCurrency,
+                                            displayCode:
+                                                effectiveDisplayCurrency,
+                                            currencies: currencies,
+                                          ),
+                                        ),
+                                        _totalRow(
+                                          t.tr('tax'),
+                                          displayMoney(
+                                            amount: _taxAmount,
+                                            baseCode: baseCurrency,
+                                            displayCode:
+                                                effectiveDisplayCurrency,
+                                            currencies: currencies,
+                                          ),
+                                        ),
+                                        if (serviceCharge > 0)
+                                          _totalRow(
+                                            '${t.tr('serviceCharge')} (${_serviceChargePercent == _serviceChargePercent.roundToDouble() ? _serviceChargePercent.toInt() : _serviceChargePercent}%)',
+                                            displayMoney(
+                                              amount: serviceCharge,
+                                              baseCode: baseCurrency,
+                                              displayCode:
+                                                  effectiveDisplayCurrency,
+                                              currencies: currencies,
+                                            ),
+                                          ),
+                                        const Divider(),
+                                        _totalRow(
+                                          t.tr('grandTotal'),
+                                          displayMoney(
+                                            amount: total,
+                                            baseCode: baseCurrency,
+                                            displayCode:
+                                                effectiveDisplayCurrency,
+                                            currencies: currencies,
+                                          ),
+                                          bold: true,
+                                        ),
+                                        const SizedBox(height: 12),
+                                        SizedBox(
+                                          width: double.infinity,
+                                          height: 48,
+                                          child: FilledButton.icon(
+                                            onPressed:
+                                                (cart.isEmpty ||
+                                                        _isShiftWorking ||
+                                                        _checkoutBusy)
+                                                    ? null
+                                                    : _checkout,
+                                            icon: const Icon(Icons.payment),
+                                            label: Text(t.tr('checkout')),
+                                          ),
                                         ),
                                       ],
                                     ),
-                                loading: () => const SizedBox.shrink(),
-                                error: (_, __) => const SizedBox.shrink(),
-                              ),
-                              _loyaltyTile(t),
-                              const SizedBox(height: 8),
-                              // Payment method
-                              if (activeCurrencies.length > 1) ...[
-                                Text(
-                                  t.tr('displayCurrency'),
-                                  style:
-                                      Theme.of(context).textTheme.labelMedium,
-                                ),
-                                const SizedBox(height: 4),
-                                Wrap(
-                                  spacing: 6,
-                                  runSpacing: 4,
-                                  children: [
-                                    for (final c in activeCurrencies)
-                                      ChoiceChip(
-                                        label: Text(c.code),
-                                        visualDensity: VisualDensity.compact,
-                                        selected:
-                                            c.code == effectiveDisplayCurrency,
-                                        onSelected:
-                                            (_) => _setDisplayCurrency(
-                                              c.code,
-                                              baseCurrency,
-                                            ),
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                              ],
-                              DropdownButtonFormField<String>(
-                                initialValue: _paymentMethod,
-                                decoration: InputDecoration(
-                                  labelText: t.tr('paymentMethod'),
-                                ),
-                                items: [
-                                  DropdownMenuItem(
-                                    value: 'cash',
-                                    child: Text(t.tr('cash')),
                                   ),
-                                  DropdownMenuItem(
-                                    value: 'card',
-                                    child: Text(t.tr('card')),
-                                  ),
-                                  if (whishAtTill)
-                                    DropdownMenuItem(
-                                      value: 'whish',
-                                      child: Text(t.tr('whish')),
-                                    ),
-                                  DropdownMenuItem(
-                                    value: 'due',
-                                    child: Text(t.tr('due')),
-                                  ),
-                                ],
-                                onChanged: (v) {
-                                  final selected = v ?? 'cash';
-                                  if (selected == 'due' &&
-                                      _selectedCustomerId == null) {
-                                    CaveToast.show(
-                                      context,
-                                      t.tr('guestDueNotAllowed'),
-                                    );
-                                    return;
-                                  }
-                                  setState(() => _paymentMethod = selected);
-                                },
-                              ),
-                              const SizedBox(height: 12),
-                              _totalRow(
-                                t.tr('subtotal'),
-                                displayMoney(
-                                  amount: subtotal,
-                                  baseCode: baseCurrency,
-                                  displayCode: effectiveDisplayCurrency,
-                                  currencies: currencies,
-                                ),
-                              ),
-                              _totalRow(
-                                t.tr('discount'),
-                                displayMoney(
-                                  amount: -_discountAmount,
-                                  baseCode: baseCurrency,
-                                  displayCode: effectiveDisplayCurrency,
-                                  currencies: currencies,
-                                ),
-                              ),
-                              _totalRow(
-                                t.tr('tax'),
-                                displayMoney(
-                                  amount: _taxAmount,
-                                  baseCode: baseCurrency,
-                                  displayCode: effectiveDisplayCurrency,
-                                  currencies: currencies,
-                                ),
-                              ),
-                              if (serviceCharge > 0)
-                                _totalRow(
-                                  '${t.tr('serviceCharge')} (${_serviceChargePercent == _serviceChargePercent.roundToDouble() ? _serviceChargePercent.toInt() : _serviceChargePercent}%)',
-                                  displayMoney(
-                                    amount: serviceCharge,
-                                    baseCode: baseCurrency,
-                                    displayCode: effectiveDisplayCurrency,
-                                    currencies: currencies,
-                                  ),
-                                ),
-                              const Divider(),
-                              _totalRow(
-                                t.tr('grandTotal'),
-                                displayMoney(
-                                  amount: total,
-                                  baseCode: baseCurrency,
-                                  displayCode: effectiveDisplayCurrency,
-                                  currencies: currencies,
-                                ),
-                                bold: true,
-                              ),
-                              const SizedBox(height: 12),
-                              SizedBox(
-                                width: double.infinity,
-                                height: 48,
-                                child: FilledButton.icon(
-                                  onPressed:
-                                      (cart.isEmpty ||
-                                              _isShiftWorking ||
-                                              _checkoutBusy)
-                                          ? null
-                                          : _checkout,
-                                  icon: const Icon(Icons.payment),
-                                  label: Text(t.tr('checkout')),
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                      ],
                     ),
                   ),
                 ],
