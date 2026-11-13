@@ -20,14 +20,22 @@ import 'package:cave_restaurants/core/services/exact_wire_intent.dart';
 class OrderService {
   OrderService()
     : _ingredientConsumptionEnabled = false,
-      _beforeIngredientTransaction = null;
+      _beforeIngredientTransaction = null,
+      _expectedIngredientCurrency = null,
+      _expectedIngredientPlaces = null;
 
   /// Qualification only. The customer app never opts in until separately reviewed.
   @visibleForTesting
   OrderService.forIngredientQualification({
     Future<void> Function()? beforeIngredientTransaction,
+    String? expectedBaseCurrency,
+    int? expectedDecimalPlaces,
   }) : _ingredientConsumptionEnabled = true,
-       _beforeIngredientTransaction = beforeIngredientTransaction;
+       _beforeIngredientTransaction = beforeIngredientTransaction,
+       _expectedIngredientCurrency = expectedBaseCurrency,
+       _expectedIngredientPlaces = expectedDecimalPlaces;
+  final String? _expectedIngredientCurrency;
+  final int? _expectedIngredientPlaces;
   final bool _ingredientConsumptionEnabled;
   final Future<void> Function()? _beforeIngredientTransaction;
   final _db = AppDatabase.instance;
@@ -264,6 +272,30 @@ class OrderService {
           ingredientManifest,
         );
         if (previous != null) return previous;
+        if (_expectedIngredientCurrency != null) {
+          final moneyProfile = await txn.query(
+            'shop_profile',
+            columns: ['base_currency'],
+            where: 'id = 1',
+          );
+          final code = moneyProfile.single['base_currency'] as String? ?? 'USD';
+          final currency = await txn.query(
+            'currencies',
+            columns: ['decimal_places'],
+            where: 'code = ?',
+            whereArgs: [code],
+          );
+          final currentPlaces =
+              currency.firstOrNull?['decimal_places'] as int? ??
+              currencyPreset(code)?.decimalPlaces ??
+              2;
+          if (code != _expectedIngredientCurrency ||
+              currentPlaces != _expectedIngredientPlaces ||
+              baseCurrency != code ||
+              places != currentPlaces) {
+            throw StateError('CHECKOUT_MONETARY_CONTEXT_CHANGED');
+          }
+        }
         // Mixed finished/raw stock semantics are not qualified. Never double deduct.
         final currentPolicy = await txn.query(
           'shop_profile',
