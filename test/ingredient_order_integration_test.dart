@@ -1,3 +1,4 @@
+import 'package:cave_restaurants/core/services/sale_return_service.dart';
 import 'package:cave_restaurants/core/services/restaurant_ingredient_service.dart';
 import 'package:cave_restaurants/core/models/restaurant_ingredient.dart';
 import 'package:cave_restaurants/core/services/order_service.dart';
@@ -577,6 +578,172 @@ void main() {
       expect(await TableTabService().load('policy'), isEmpty);
       expect(await ingredients.balanceMicroUnits(flour), 950000000);
       expect(await productStock(), 20);
+    },
+  );
+  test(
+    'unprepared local cancellation does not create consumption or inventory movement',
+    () async {
+      final tabs = TableTabService();
+      final before = await AppDatabase.instance.db.query(
+        'restaurant_ingredient_ledger_v1',
+      );
+      await tabs.save('fake-unprepared', [
+        CartItem(product: tea, qty: 2, unitPrice: 2),
+      ]);
+      await tabs.close('fake-unprepared');
+      expect(await tabs.load('fake-unprepared'), isEmpty);
+      expect(await AppDatabase.instance.db.query('orders'), isEmpty);
+      expect(
+        await AppDatabase.instance.db.query('restaurant_ingredient_ledger_v1'),
+        before,
+      );
+      expect(await ingredients.balanceMicroUnits(flour), 1000000000);
+      expect(await productStock(), 20);
+    },
+  );
+
+  test(
+    'prepared unsold discard needs one explicit waste entry and cannot silently restock',
+    () async {
+      final tabs = TableTabService();
+      await tabs.save('fake-prepared', [
+        CartItem(product: tea, qty: 2, unitPrice: 2),
+      ]);
+      await tabs.close('fake-prepared');
+      // No sale was recorded: operator explicitly audits physically discarded 50g.
+      Future<IngredientLedgerEntry> waste() => ingredients.recordMovement(
+        ingredientId: flour,
+        delta: IngredientQuantity.parse('-50', IngredientUnit.gram),
+        reason: IngredientMovementReason.waste,
+        sourceReference: 'Fake prepared meal discarded before sale',
+        idempotencyKey: 'fake-discard-event-1',
+      );
+      final results = await Future.wait([waste(), waste()]);
+      expect(results[0].id, results[1].id);
+      await AppDatabase.instance.close();
+      await AppDatabase.instance.init();
+      ingredients = RestaurantIngredientService(AppDatabase.instance.db);
+      expect((await waste()).id, results[0].id);
+      expect(await ingredients.balanceMicroUnits(flour), 950000000);
+      await expectLater(
+        ingredients.reverseMovement(
+          originalEntryId: results[0].id,
+          sourceReference: 'Refund does not undo physical discard',
+          idempotencyKey: 'fake-waste-reversal',
+          restockApproved: true,
+        ),
+        throwsArgumentError,
+      );
+      expect(await ingredients.balanceMicroUnits(flour), 950000000);
+      expect(await AppDatabase.instance.db.query('orders'), isEmpty);
+      expect(
+        await AppDatabase.instance.db.query('restaurant_ingredient_ledger_v1'),
+        hasLength(2),
+      );
+    },
+  );
+
+  test(
+    'partial then full manual credits never restore consumed ingredients or duplicate on replay',
+    () async {
+      final sale = await sell();
+      final item = (await OrderService().getItems(sale.id)).single;
+      final actor =
+          (await AppDatabase.instance.db.query('users', limit: 1)).single['id']
+              as int;
+      final returns = SaleReturnService();
+      final lines = [ReturnLine(item.id, 1, restock: false)];
+      final firstQuote = await returns.quote(
+        actorId: actor,
+        orderId: sale.id,
+        lines: lines,
+      );
+      Future<Map<String, Object?>> credit(String key, double amount) =>
+          returns.record(
+            operationId: key,
+            actorId: actor,
+            orderId: sale.id,
+            lines: lines,
+            reason: 'Fake prepared meal discarded; financial credit only',
+            method: 'manual',
+            expectedAmount: amount,
+          );
+      final before = await AppDatabase.instance.db.query(
+        'ingredient_sale_consumption_v1',
+      );
+      final duplicate = await Future.wait([
+        credit('fake-partial-1', firstQuote.amount),
+        credit('fake-partial-1', firstQuote.amount),
+      ]);
+      expect(duplicate[0]['id'], duplicate[1]['id']);
+      expect(await ingredients.balanceMicroUnits(flour), 950000000);
+      expect(await productStock(), 20);
+      await expectLater(
+        returns.quote(
+          actorId: actor,
+          orderId: sale.id,
+          lines: [ReturnLine(item.id, 1, restock: true)],
+        ),
+        throwsStateError,
+      );
+      await AppDatabase.instance.db.update('shop_profile', {
+        'track_stock': 1,
+      }, where: 'id=1');
+      await expectLater(
+        returns.quote(
+          actorId: actor,
+          orderId: sale.id,
+          lines: [ReturnLine(item.id, 1, restock: true)],
+        ),
+        throwsStateError,
+      );
+      await expectLater(
+        returns.record(
+          operationId: 'fake-partial-1',
+          actorId: actor,
+          orderId: sale.id,
+          lines: lines,
+          reason: 'Changed replay',
+          method: 'manual',
+          expectedAmount: firstQuote.amount,
+        ),
+        throwsStateError,
+      );
+
+      final second = await returns.quote(
+        actorId: actor,
+        orderId: sale.id,
+        lines: lines,
+      );
+      await credit('fake-partial-2', second.amount);
+      await expectLater(
+        returns.quote(actorId: actor, orderId: sale.id, lines: lines),
+        throwsStateError,
+      );
+      await AppDatabase.instance.close();
+      await AppDatabase.instance.init();
+      ingredients = RestaurantIngredientService(AppDatabase.instance.db);
+      await credit('fake-partial-1', firstQuote.amount);
+      await credit('fake-partial-2', second.amount);
+      expect(await AppDatabase.instance.db.query('sale_returns'), hasLength(2));
+      expect((await returns.returnedQuantities(sale.id))[item.id], 2);
+      final credits = await AppDatabase.instance.db.query('sale_returns');
+      expect(
+        credits.fold<num>(0, (sum, row) => sum + (row['amount'] as num)),
+        4,
+      );
+      expect(
+        await AppDatabase.instance.db.query('ingredient_sale_consumption_v1'),
+        before,
+      );
+      expect(
+        await AppDatabase.instance.db.query('restaurant_ingredient_ledger_v1'),
+        hasLength(1),
+      );
+      expect(await ingredients.balanceMicroUnits(flour), 950000000);
+      expect(await productStock(), 20);
+      expect((await sell()).id, sale.id);
+      expect(await ingredients.balanceMicroUnits(flour), 950000000);
     },
   );
 }
