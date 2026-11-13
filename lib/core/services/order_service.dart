@@ -1,3 +1,4 @@
+import 'table_settlement.dart';
 import 'inventory_ledger.dart';
 import 'package:cave_restaurants/core/database/app_database.dart';
 import 'package:cave_restaurants/core/models/entities.dart';
@@ -65,10 +66,28 @@ class OrderService {
     /// The restaurant table this sale was for (a table's bill).
     String? tableNumber,
 
+    /// Opt-in atomic settlement of the persisted full table bill.
+    List<CartItem>? expectedTableItems,
+    List<CartItem>? tableRemainingItems,
+
     /// Dine-in service charge, added to the total, and its rate.
     double serviceCharge = 0,
     double serviceChargePercent = 0,
   }) async {
+    if ((expectedTableItems == null) != (tableRemainingItems == null) ||
+        (expectedTableItems != null && tableNumber == null)) {
+      throw ArgumentError('Table settlement requires table and both snapshots');
+    }
+    // Freeze inputs before asynchronous work; callers cannot alter settlement.
+    items = List<CartItem>.unmodifiable(items);
+    expectedTableItems =
+        expectedTableItems == null
+            ? null
+            : List<CartItem>.unmodifiable(expectedTableItems);
+    tableRemainingItems =
+        tableRemainingItems == null
+            ? null
+            : List<CartItem>.unmodifiable(tableRemainingItems);
     if (paymentMethod == 'due' && customerId == null) {
       throw ArgumentError('Guest customer cannot use due payment.');
     }
@@ -137,7 +156,7 @@ class OrderService {
 
     final cloudContext = await _captureCloudContext();
 
-    final orderId = await _db.db.transaction<int>((txn) async {
+    final order = await _db.db.transaction<OrderEntity>((txn) async {
       for (final item in items) {
         final missing = await txn.query(
           'app_settings',
@@ -224,19 +243,24 @@ class OrderService {
         });
       }
 
+      if (expectedTableItems != null) {
+        await TableSettlement.settle(
+          txn,
+          table: tableNumber!,
+          expected: expectedTableItems,
+          paid: items,
+          remaining: tableRemainingItems!,
+        );
+      }
       await InventoryLedger.end(txn);
-      return id;
+      // Build the result before commit: decoding/read errors roll back too.
+      final rows = await txn.query('orders', where: 'id = ?', whereArgs: [id]);
+      return OrderEntity.fromMap(rows.single);
     });
 
     ProductService.invalidateGlobalCache();
 
-    // Return the entity directly — no second round-trip needed.
-    final rows = await _db.db.query(
-      'orders',
-      where: 'id = ?',
-      whereArgs: [orderId],
-    );
-    return OrderEntity.fromMap(rows.first);
+    return order;
   }
 
   Future<List<OrderEntity>> listOrders({

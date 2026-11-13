@@ -83,6 +83,58 @@ void main() {
     },
   );
 
+  test(
+    'rapid autosaves followed by close cannot resurrect a paid table',
+    () async {
+      final svc = TableTabService();
+      final first = svc.save('Race', [
+        CartItem(product: tea, qty: 1, unitPrice: 2),
+      ]);
+      final second = svc.save('Race', [
+        CartItem(product: tea, qty: 2, unitPrice: 2),
+      ]);
+      final closed = svc.close('Race');
+      final late = svc.save('Race', [
+        CartItem(product: tea, qty: 3, unitPrice: 2),
+      ]);
+      await Future.wait([first, second, closed, late]);
+      expect(await svc.load('Race'), isEmpty);
+      await svc.save('Race', [CartItem(product: tea, qty: 4, unitPrice: 2)]);
+      expect((await svc.load('Race')).single.qty, 4);
+    },
+  );
+
+  test('mark sent preserves edits made after the printed snapshot', () async {
+    final svc = TableTabService();
+    final printed = [CartItem(product: tea, qty: 1, unitPrice: 2)];
+    await svc.save('Kitchen', printed);
+    final generation = svc.generation('Kitchen');
+    final edited = [CartItem(product: tea, qty: 3, unitPrice: 2)];
+    await svc.save('Kitchen', edited);
+    await svc.markSent('Kitchen', printed, expectedGeneration: generation);
+    expect((await svc.load('Kitchen')).single.qty, 3);
+    expect((await svc.unsent('Kitchen', edited)).single.qty, 2);
+    await svc.close('Kitchen');
+    await svc.markSent('Kitchen', printed, expectedGeneration: generation);
+    expect(await svc.load('Kitchen'), isEmpty);
+  });
+
+  test(
+    'unavailable product fails load without silently truncating bill',
+    () async {
+      final svc = TableTabService();
+      await svc.save('Missing', [CartItem(product: tea, qty: 1, unitPrice: 2)]);
+      final before = await AppDatabase.instance.db.query('table_tabs');
+      await AppDatabase.instance.db.delete(
+        'products',
+        where: 'id = ?',
+        whereArgs: [tea.id],
+      );
+      await expectLater(svc.load('Missing'), throwsStateError);
+      expect(await AppDatabase.instance.db.query('table_tabs'), before);
+    },
+  );
+
   test('a bill is kept, and kitchen tickets only carry what is new', () async {
     final svc = TableTabService();
     await svc.save('5', [

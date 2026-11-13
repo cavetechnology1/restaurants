@@ -1,3 +1,4 @@
+import 'table_operation_queue.dart';
 import 'dart:convert';
 
 import 'package:cave_restaurants/core/database/app_database.dart';
@@ -133,6 +134,25 @@ class KitchenLine {
 /// went to the kitchen, so a kitchen ticket only has what's new.
 class TableTabService {
   final _db = AppDatabase.instance;
+  static final _operations = TableOperationQueue();
+
+  Future<T> exclusive<T>(String table, Future<T> Function() operation) =>
+      _operations.run(table, operation);
+  int generation(String table) => _operations.epoch(table);
+  Future<void> flush(String table) => _operations.flush(table);
+  void invalidatePendingWrites(String table) =>
+      _operations.invalidatePendingWrites(table);
+
+  Future<List<CartItem>> load(String table) =>
+      exclusive(table, () => _loadNow(table));
+  Future<void> save(String table, List<CartItem> items) {
+    final snapshot = List<CartItem>.unmodifiable(items);
+    final epoch = _operations.epoch(table);
+    return exclusive(table, () async {
+      if (epoch != _operations.epoch(table)) return;
+      await _saveNow(table, snapshot);
+    });
+  }
 
   Future<Map<String, TableTabSummary>> openTabs() async {
     final rows = await _db.db.query('table_tabs');
@@ -173,7 +193,7 @@ class TableTabService {
   }
 
   /// The bill's lines with today's products (missing products are dropped).
-  Future<List<CartItem>> load(String table) async {
+  Future<List<CartItem>> _loadNow(String table) async {
     final rows = await _db.db.query(
       'table_tabs',
       where: 'table_name = ?',
@@ -188,7 +208,9 @@ class TableTabService {
         where: 'id = ?',
         whereArgs: [s.productId],
       );
-      if (p.isEmpty) continue;
+      if (p.isEmpty) {
+        throw StateError('Table bill contains an unavailable product');
+      }
       out.add(
         CartItem(
           product: ProductEntity.fromMap(p.first),
@@ -202,7 +224,7 @@ class TableTabService {
     return out;
   }
 
-  Future<void> save(String table, List<CartItem> items) async {
+  Future<void> _saveNow(String table, List<CartItem> items) async {
     if (items.isEmpty) {
       // Keep nothing for an empty bill (but remember what was sent until
       // the table is paid or cleared).
@@ -258,54 +280,70 @@ class TableTabService {
   Future<List<KitchenLine>> unsent(String table, List<CartItem> items) async =>
       newSince(items, await _sent(table));
 
-  Future<void> markSent(String table, List<CartItem> items) async {
-    await save(table, items);
-    await _db.db.update(
-      'table_tabs',
-      {
-        'sent': jsonEncode({for (final i in items) '${i.product.id}': i.qty}),
-      },
-      where: 'table_name = ?',
-      whereArgs: [table],
-    );
+  Future<void> markSent(
+    String table,
+    List<CartItem> items, {
+    int? expectedGeneration,
+  }) {
+    final snapshot = List<CartItem>.unmodifiable(items);
+    final epoch = expectedGeneration ?? _operations.epoch(table);
+    return exclusive(table, () async {
+      if (epoch != _operations.epoch(table)) return;
+      final current = await _loadNow(table);
+      if (current.isEmpty) {
+        if (expectedGeneration != null) return;
+        await _saveNow(table, snapshot);
+      }
+      final items = snapshot;
+      await _db.db.update(
+        'table_tabs',
+        {
+          'sent': jsonEncode({for (final i in items) '${i.product.id}': i.qty}),
+        },
+        where: 'table_name = ?',
+        whereArgs: [table],
+      );
+    });
   }
 
   /// Adds lines to a table's bill that already went to the kitchen (e.g. a
   /// QR order printed as it was added), keeping the rest of the bill's
   /// "not sent yet" lines as they are.
-  Future<void> addSentLines(String table, List<CartItem> add) async {
-    final items = [...await load(table)];
-    final sent = Map<String, double>.of(await _sent(table));
-    for (final a in add) {
-      final i = items.indexWhere((x) => x.product.id == a.product.id);
-      if (i >= 0) {
-        items[i] = items[i].copyWith(qty: items[i].qty + a.qty);
-      } else {
-        items.add(a);
-      }
-      sent['${a.product.id}'] = (sent['${a.product.id}'] ?? 0) + a.qty;
-    }
-    await save(table, items);
-    await _db.db.update(
-      'table_tabs',
-      {'sent': jsonEncode(sent)},
-      where: 'table_name = ?',
-      whereArgs: [table],
-    );
-  }
+  Future<void> addSentLines(String table, List<CartItem> add) =>
+      exclusive(table, () async {
+        final items = [...await _loadNow(table)];
+        final sent = Map<String, double>.of(await _sent(table));
+        for (final a in add) {
+          final i = items.indexWhere((x) => x.product.id == a.product.id);
+          if (i >= 0) {
+            items[i] = items[i].copyWith(qty: items[i].qty + a.qty);
+          } else {
+            items.add(a);
+          }
+          sent['${a.product.id}'] = (sent['${a.product.id}'] ?? 0) + a.qty;
+        }
+        await _saveNow(table, items);
+        await _db.db.update(
+          'table_tabs',
+          {'sent': jsonEncode(sent)},
+          where: 'table_name = ?',
+          whereArgs: [table],
+        );
+      });
 
   /// Part of the bill was paid (split by items): [rest] stays on the
   /// table, and what went to the kitchen is kept for what's left.
-  Future<void> keepRest(String table, List<CartItem> rest) async {
-    final sent = await _sent(table);
-    await save(table, rest);
-    await _db.db.update(
-      'table_tabs',
-      {'sent': jsonEncode(restSent(sent, rest))},
-      where: 'table_name = ?',
-      whereArgs: [table],
-    );
-  }
+  Future<void> keepRest(String table, List<CartItem> rest) =>
+      exclusive(table, () async {
+        final sent = await _sent(table);
+        await _saveNow(table, rest);
+        await _db.db.update(
+          'table_tabs',
+          {'sent': jsonEncode(restSent(sent, rest))},
+          where: 'table_name = ?',
+          whereArgs: [table],
+        );
+      });
 
   /// What still counts as sent to the kitchen once only [rest] is left on
   /// the bill (pure, for tests).
@@ -342,8 +380,14 @@ class TableTabService {
   }
 
   /// The table is paid (or cleared): its bill is gone.
-  Future<void> close(String table) =>
-      _db.db.delete('table_tabs', where: 'table_name = ?', whereArgs: [table]);
+  Future<void> close(String table) => exclusive(table, () async {
+    await _db.db.delete(
+      'table_tabs',
+      where: 'table_name = ?',
+      whereArgs: [table],
+    );
+    invalidatePendingWrites(table);
+  });
 
   Future<Map<String, double>> _sent(String table) async {
     final rows = await _db.db.query(

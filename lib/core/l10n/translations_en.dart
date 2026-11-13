@@ -1,4 +1,11 @@
 const translationsEn = <String, String>{
+  'tableCheckoutReview': 'Could not confirm checkout completion. Reload the table before taking payment again.',
+  'tableSplitFrozen': 'Split selected: pay or cancel the split before editing items.',
+  'tableLoadFailed': 'Could not open this table. Your previous bill is still preserved. Retry before editing.',
+  'tableSaveFailed': 'This bill is not saved yet. Keep this screen open and retry.',
+  'tableSaving': 'Saving table bill…',
+  'tableRetry': 'Retry',
+  'tableChanged': 'This table changed. No new sale was recorded. Review the bill before retrying.',
   'floorPlanTitle': 'Floor plan',
   'floorPlanEdit': 'Arrange tables',
   'floorPlanHint': 'Drag tables to match your room, then save. This changes layout only, not bills.',

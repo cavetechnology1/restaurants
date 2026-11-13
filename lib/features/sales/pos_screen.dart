@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:cave_restaurants/features/restaurant/table_session.dart';
+import 'package:cave_restaurants/core/services/table_settlement.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -103,15 +105,82 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     _loadRestaurant();
     _barcodeService = BarcodeService(onBarcodeScanned: _onBarcode);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _searchFieldFocus.requestFocus();
+      if (!mounted) return;
+      _searchFieldFocus.requestFocus();
       _enterTable();
     });
   }
 
   final _tabs = TableTabService();
+  bool _tableReady = false;
+  bool _tableLoading = false;
+  bool _tableLoadFailed = false;
+  bool _tableSaveFailed = false;
+  bool _leavingTable = false;
+  bool _settlingTable = false;
+  bool _sendingKitchen = false;
+  int _tableLoadGeneration = 0;
+  int _tablePendingSaves = 0;
+
+  List<CartItem> _wholeTableBill(List<CartItem> now) =>
+      wholeTableBill(now, _splitRest);
+
+  Future<void> _persistTable(String table, List<CartItem> items) async {
+    _tablePendingSaves++;
+    try {
+      await _tabs.save(table, items);
+      if (mounted) setState(() => _tableSaveFailed = false);
+    } catch (_) {
+      if (mounted) setState(() => _tableSaveFailed = true);
+      rethrow;
+    } finally {
+      _tablePendingSaves--;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<bool> _flushCurrentTable() async {
+    final table = ref.read(activeTableProvider);
+    if (_tableConflict) return false;
+    if (table == null) return true;
+    try {
+      await _persistTable(table, _wholeTableBill(ref.read(cartProvider)));
+      await _tabs.flush(table);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _leaveTable() async {
+    if (_leavingTable ||
+        _tableLoading ||
+        !_tableReady ||
+        _checkoutBusy ||
+        _sendingKitchen) {
+      return;
+    }
+    setState(() => _leavingTable = true);
+    final saved = await _flushCurrentTable();
+    if (!mounted) return;
+    if (!saved) {
+      setState(() => _leavingTable = false);
+      return;
+    }
+    _settlingTable = true;
+    _splitRest = null;
+    ref.read(activeTableProvider.notifier).state = null;
+    ref.read(cartProvider.notifier).clear();
+    Navigator.pushReplacementNamed(context, Routes.tables);
+  }
 
   // Split bill by items: what stays on the table while a part is paid.
-  List<CartItem>? _splitRest;
+  List<CartItem>? get _splitRest => ref.read(tableSplitRestProvider);
+  set _splitRest(List<CartItem>? value) =>
+      ref.read(tableSplitRestProvider.notifier).state = value;
+  bool get _tableConflict => ref.read(tableConflictProvider);
+  bool get _checkoutBusy =>
+      _checkoutFlight.busy || ref.read(tableCheckoutBusyProvider);
 
   // Restaurants: the service charge on a table's bill and one-tap notes.
   double _serviceChargePercent = 0;
@@ -143,18 +212,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final rest = _splitRest;
     if (rest == null) return;
     final now = ref.read(cartProvider);
-    final merged = <CartItem>[...rest];
-    for (final i in now) {
-      final k = merged.indexWhere((x) => x.product.id == i.product.id);
-      if (k >= 0) {
-        merged[k] = merged[k].copyWith(
-          qty: merged[k].qty + i.qty,
-          discount: merged[k].discount + i.discount,
-        );
-      } else {
-        merged.add(i);
-      }
-    }
+    final merged = wholeTableBill(now, rest);
     setState(() => _splitRest = null);
     ref.read(cartProvider.notifier).replaceAll(merged);
   }
@@ -163,6 +221,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   /// table), or see each person's share when splitting equally.
   Future<void> _splitBill() async {
     final t = AppLocalizations.of(context);
+    if (!_tableReady || _leavingTable || _checkoutBusy) return;
+    if (!await _flushCurrentTable() || !mounted) return;
     final items = ref.read(cartProvider);
     if (items.isEmpty) return;
     final money = ref.read(moneyFormatterProvider);
@@ -356,6 +416,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
   /// A note for the kitchen on a line ("no onions").
   Future<void> _editNote(CartItem item) async {
+    if (_splitRest != null) return;
     final t = AppLocalizations.of(context);
     final controller = TextEditingController(text: item.note ?? '');
     final note = await showDialog<String>(
@@ -424,104 +485,169 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           ),
     );
     controller.dispose();
-    if (note == null || !mounted) return;
+    if (note == null || !mounted || _checkoutBusy || _splitRest != null) return;
     ref.read(cartProvider.notifier).setNote(item.product.id, note);
   }
 
   /// Loads the table's bill into the cart (or leaves a table's bill when
   /// opening the till normally), so bills never mix.
   Future<void> _enterTable() async {
+    if (!mounted || _tableLoading || ref.read(tableCheckoutBusyProvider)) {
+      return;
+    }
+    final generation = ++_tableLoadGeneration;
     final active = ref.read(activeTableProvider);
-    if (active == widget.table) return;
-    final cart = ref.read(cartProvider.notifier);
-    if (active != null) cart.clear();
-    ref.read(activeTableProvider.notifier).state = widget.table;
-    if (widget.table != null) {
-      cart.replaceAll(await _tabs.load(widget.table!));
+    if (active == widget.table && !_tableConflict) {
+      setState(() {
+        _tableReady = true;
+        _tableLoadFailed = false;
+      });
+      return;
+    }
+    setState(() {
+      _tableLoading = true;
+      _tableLoadFailed = false;
+    });
+    try {
+      // Do not clear the old cart until its last edit is durable and the new
+      // table loads successfully. A failed load remains explicitly retryable.
+      if (active != null && !_tableConflict && !await _flushCurrentTable()) {
+        throw StateError('Save failed');
+      }
+      final loaded =
+          widget.table == null ? <CartItem>[] : await _tabs.load(widget.table!);
+      if (!mounted || generation != _tableLoadGeneration) return;
+      if (ref.read(activeTableProvider) != active) {
+        setState(() => _tableLoadFailed = true);
+        return;
+      }
+      _settlingTable = true;
+      ref.read(activeTableProvider.notifier).state = widget.table;
+      _splitRest = null;
+      ref.read(tableConflictProvider.notifier).state = false;
+      ref.read(cartProvider.notifier).replaceAll(loaded);
+      _settlingTable = false;
+      setState(() {
+        _tableReady = true;
+        _tableLoadFailed = false;
+      });
+    } catch (_) {
+      if (mounted && generation == _tableLoadGeneration) {
+        setState(() => _tableLoadFailed = true);
+      }
+    } finally {
+      if (mounted && generation == _tableLoadGeneration) {
+        setState(() => _tableLoading = false);
+      }
     }
   }
 
   /// Prints a kitchen ticket with what's new on this table's bill.
   Future<void> _sendToKitchen() async {
-    final t = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    final table = widget.table;
-    if (table == null) return;
-    final items = ref.read(cartProvider);
-    final lines = await _tabs.unsent(table, items);
-    if (!mounted) return;
-    if (lines.isEmpty) {
-      CaveToast.showOn(messenger, t.tr('kitchenNothingNew'));
+    if (_sendingKitchen || !_tableReady || _leavingTable || _checkoutBusy) {
       return;
     }
-    final noteCtrl = TextEditingController();
-    final note = await showDialog<String>(
-      context: context,
-      builder:
-          (ctx) => AlertDialog(
-            title: Text('${t.tr('tableLabel')} $table'),
-            content: SizedBox(
-              width: 360,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final l in lines) ...[
-                    Text(
-                      '${l.qty == l.qty.roundToDouble() ? l.qty.toInt() : l.qty}× ${l.name}',
-                      style: const TextStyle(fontSize: 16),
-                    ),
-                    if (l.note != null)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(start: 16),
-                        child: Text(
-                          l.note!,
-                          style: TextStyle(
-                            fontStyle: FontStyle.italic,
-                            color: CaveStatus.warning,
+    final operationLease = ref.read(tableCheckoutBusyProvider.notifier);
+    operationLease.state = true;
+    setState(() => _sendingKitchen = true);
+    try {
+      if (!await _flushCurrentTable() || !mounted) return;
+      final t = AppLocalizations.of(context);
+      final messenger = ScaffoldMessenger.of(context);
+      final table = widget.table;
+      if (table == null) return;
+      final items = List<CartItem>.unmodifiable(ref.read(cartProvider));
+      final tableGeneration = _tabs.generation(table);
+      final lines = await _tabs.unsent(table, items);
+      if (!mounted) return;
+      if (lines.isEmpty) {
+        CaveToast.showOn(messenger, t.tr('kitchenNothingNew'));
+        return;
+      }
+      final noteCtrl = TextEditingController();
+      final note = await showDialog<String>(
+        context: context,
+        builder:
+            (ctx) => AlertDialog(
+              title: Text('${t.tr('tableLabel')} $table'),
+              content: SizedBox(
+                width: 360,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final l in lines) ...[
+                      Text(
+                        '${l.qty == l.qty.roundToDouble() ? l.qty.toInt() : l.qty}× ${l.name}',
+                        style: const TextStyle(fontSize: 16),
+                      ),
+                      if (l.note != null)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 16),
+                          child: Text(
+                            l.note!,
+                            style: TextStyle(
+                              fontStyle: FontStyle.italic,
+                              color: CaveStatus.warning,
+                            ),
                           ),
                         ),
+                    ],
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: noteCtrl,
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        labelText: t.tr('kitchenNote'),
+                        hintText: t.tr('kitchenNoteHint'),
+                        border: const OutlineInputBorder(),
                       ),
-                  ],
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: noteCtrl,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      labelText: t.tr('kitchenNote'),
-                      hintText: t.tr('kitchenNoteHint'),
-                      border: const OutlineInputBorder(),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text(t.tr('cancel')),
+                ),
+                FilledButton.icon(
+                  onPressed: () => Navigator.pop(ctx, noteCtrl.text),
+                  icon: const Icon(Icons.print, size: 18),
+                  label: Text(t.tr('kitchenSend')),
+                ),
+              ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(t.tr('cancel')),
-              ),
-              FilledButton.icon(
-                onPressed: () => Navigator.pop(ctx, noteCtrl.text),
-                icon: const Icon(Icons.print, size: 18),
-                label: Text(t.tr('kitchenSend')),
-              ),
-            ],
-          ),
-    );
-    if (note == null || !mounted) return;
-    await KitchenTickets(
-      ref.read(printServiceProvider),
-      ref.read(preferencesServiceProvider),
-    ).printAll(
-      title: '${t.tr('tableLabel')} $table',
-      lines: lines,
-      note: note,
-      rtl: t.locale.languageCode == 'ar',
-      preferredPrinterName: ref.read(preferredPrinterNameProvider).valueOrNull,
-    );
-    await _tabs.markSent(table, ref.read(cartProvider));
-    CaveToast.showOn(messenger, t.tr('kitchenSent'));
+      );
+      noteCtrl.dispose();
+      if (note == null || !mounted || ref.read(activeTableProvider) != table) {
+        return;
+      }
+      final printed = await KitchenTickets(
+        ref.read(printServiceProvider),
+        ref.read(preferencesServiceProvider),
+      ).printAll(
+        title: '${t.tr('tableLabel')} $table',
+        lines: lines,
+        note: note,
+        rtl: t.locale.languageCode == 'ar',
+        preferredPrinterName:
+            ref.read(preferredPrinterNameProvider).valueOrNull,
+      );
+      if (!printed) return;
+      await _tabs.markSent(table, items, expectedGeneration: tableGeneration);
+      if (mounted) CaveToast.showOn(messenger, t.tr('kitchenSent'));
+    } catch (_) {
+      if (mounted) {
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr('tableSaveFailed'),
+        );
+      }
+    } finally {
+      operationLease.state = false;
+      if (mounted) setState(() => _sendingKitchen = false);
+    }
   }
 
   Widget _tableBar(AppLocalizations t) {
@@ -539,7 +665,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '${t.tr('tableLabel')} ${widget.table}',
+              '${t.tr('tableLabel')} ${widget.table}${_splitRest == null ? '' : '\n${t.tr('tableSplitFrozen')}'}',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
@@ -563,19 +689,18 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             const SizedBox(width: 6),
           ],
           FilledButton.tonalIcon(
-            onPressed: _splitRest != null ? null : _sendToKitchen,
+            onPressed:
+                _splitRest != null || _sendingKitchen ? null : _sendToKitchen,
             icon: const Icon(Icons.soup_kitchen, size: 18),
             label: Text(t.tr('kitchenSend')),
           ),
           const SizedBox(width: 6),
           TextButton(
             style: TextButton.styleFrom(foregroundColor: cs.onPrimary),
-            onPressed: () {
-              // The bill is saved as it changes; leave it on the table.
-              ref.read(activeTableProvider.notifier).state = null;
-              ref.read(cartProvider.notifier).clear();
-              Navigator.pushReplacementNamed(context, Routes.tables);
-            },
+            onPressed:
+                _leavingTable || _checkoutBusy || _sendingKitchen
+                    ? null
+                    : _leaveTable,
             child: Text(t.tr('navTables')),
           ),
         ],
@@ -588,14 +713,24 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     double qty = 1,
     required bool validateStock,
   }) async {
+    if (!_tableReady || _leavingTable || _checkoutBusy || _splitRest != null) {
+      return null;
+    }
     final profile = ref.read(shopProfileProvider).valueOrNull;
     final currencies = ref.read(currencyListProvider).valueOrNull;
     try {
       if (profile == null || currencies == null) {
         throw ArgumentError('Currency not loaded');
       }
+      final activeTable = ref.read(activeTableProvider);
       await ref.read(productServiceProvider).assertCatalogPricing(product);
-      if (!mounted) return null;
+      if (!mounted ||
+          !_tableReady ||
+          _checkoutBusy ||
+          _splitRest != null ||
+          ref.read(activeTableProvider) != activeTable) {
+        return null;
+      }
       final canonical = productForBaseCurrency(
         product: product,
         baseCurrency: profile.baseCurrency,
@@ -662,6 +797,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   // clear "check your connection" error instead of the field just
   // silently failing.
   Future<void> _applyDiscountQuick() async {
+    if (_splitRest != null) return;
     final t = AppLocalizations.of(context);
     final cloudSync = ref.read(cloudSyncServiceProvider);
     final isOnline = await cloudSync.isSyncEnabled();
@@ -851,6 +987,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   }
 
   Future<void> _cancelSaleShortcut() async {
+    if (_splitRest != null) return;
     final cart = ref.read(cartProvider);
     if (cart.isEmpty) {
       _searchCtrl.clear();
@@ -1097,6 +1234,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   }
 
   Future<void> _editWeightQty(CartItem item) async {
+    if (_splitRest != null) return;
     final t = AppLocalizations.of(context);
     final unit = item.product.unit ?? 'kg';
     final ctrl = TextEditingController(text: item.qty.toStringAsFixed(3));
@@ -1130,7 +1268,13 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           ),
     );
 
-    if (result == null || result <= 0 || !mounted) return;
+    if (result == null ||
+        result <= 0 ||
+        !mounted ||
+        _checkoutBusy ||
+        _splitRest != null) {
+      return;
+    }
     final validateStock =
         ref.read(stockValidationEnabledProvider).value ?? true;
     ref
@@ -1234,9 +1378,22 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     _ => DisplayPayment.cash,
   };
 
-  Future<void> _checkout() => _checkoutFlight.run(_completeCheckout);
+  Future<void> _checkout() async {
+    final lease = ref.read(tableCheckoutBusyProvider.notifier);
+    if (lease.state || _checkoutBusy) return;
+    lease.state = true;
+    try {
+      await _checkoutFlight.run(_completeCheckout);
+    } finally {
+      lease.state = false;
+    }
+  }
 
   Future<void> _completeCheckout() async {
+    if (!_tableReady || _leavingTable || _sendingKitchen) return;
+    if (widget.table != null && (!await _flushCurrentTable() || !mounted)) {
+      return;
+    }
     final t = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final shiftEnabled = ref.read(shiftFeatureEnabledProvider).value ?? false;
@@ -1478,38 +1635,98 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     }
 
     late final OrderEntity sale;
+    final table = widget.table;
+    final settlementGeneration = table == null ? null : _tabs.generation(table);
+    final expectedTable = table == null ? null : _wholeTableBill(cart);
+    final remainingTable =
+        table == null
+            ? null
+            : List<CartItem>.unmodifiable(_splitRest ?? const []);
+    final orderService = ref.read(orderServiceProvider);
+    final cartState = ref.read(cartProvider.notifier);
+    final tableState = ref.read(activeTableProvider.notifier);
+    final splitState = ref.read(tableSplitRestProvider.notifier);
+    final conflictState = ref.read(tableConflictProvider.notifier);
+    _settlingTable = table != null;
     try {
-      sale = await ref
-          .read(orderServiceProvider)
-          .createOrder(
-            items: cart,
-            userId: user.id,
-            customerId: _selectedCustomerId,
-            discountAmount: _discountAmount,
-            taxAmount: _taxAmount,
-            paidAmount: paidAmount,
-            paymentMethod: effectivePaymentMethod,
-            currencyCode: baseCurrency,
-            exchangeRate: 1.0,
-            tenderRows: buildTenderRows(
-              orderId: 0,
-              tenders: tenderLines,
-              change: changeLines,
-              currencies: currencies,
-              baseCurrencyCode: baseCurrency,
-            ),
-            loyaltyRedeemed: _useReward && _rewardReady,
-            tableNumber: widget.table,
-            serviceCharge: serviceCharge,
-            serviceChargePercent: serviceCharge > 0 ? _serviceChargePercent : 0,
-          );
+      Future<OrderEntity> commitSale() async {
+        if (table != null && _tabs.generation(table) != settlementGeneration) {
+          throw TableSettlementConflict();
+        }
+        final committed = await orderService.createOrder(
+          items: cart,
+          userId: user.id,
+          customerId: _selectedCustomerId,
+          discountAmount: _discountAmount,
+          taxAmount: _taxAmount,
+          paidAmount: paidAmount,
+          paymentMethod: effectivePaymentMethod,
+          currencyCode: baseCurrency,
+          exchangeRate: 1.0,
+          tenderRows: buildTenderRows(
+            orderId: 0,
+            tenders: tenderLines,
+            change: changeLines,
+            currencies: currencies,
+            baseCurrencyCode: baseCurrency,
+          ),
+          loyaltyRedeemed: _useReward && _rewardReady,
+          tableNumber: widget.table,
+          expectedTableItems: expectedTable,
+          tableRemainingItems: remainingTable,
+          serviceCharge: serviceCharge,
+          serviceChargePercent: serviceCharge > 0 ? _serviceChargePercent : 0,
+        );
+        // Durable table settlement is inside createOrder. Rotate the queue
+        // generation before releasing its lock so old saves cannot reopen it.
+        if (table != null) {
+          _tabs.invalidatePendingWrites(table);
+          if (tableState.state == table) {
+            splitState.state = null;
+            cartState.replaceAll(remainingTable!);
+          }
+        }
+        return committed;
+      }
+
+      sale =
+          table == null
+              ? await commitSale()
+              : await _tabs.exclusive(table, commitSale);
+    } on TableSettlementConflict {
+      conflictState.state = true;
+      if (mounted) {
+        setState(() {
+          _tableReady = false;
+          _tableLoadFailed = true;
+        });
+      }
+      backToBill();
+      if (mounted) CaveToast.showOn(messenger, t.tr('tableChanged'));
+      return;
     } on ArgumentError {
       backToBill();
       if (mounted) {
         CaveToast.showOn(messenger, t.tr('invalidOrderAmounts'));
       }
       return;
+    } catch (_) {
+      if (table == null) rethrow;
+      // Never re-save a possibly settled snapshot after an ambiguous storage
+      // or post-commit UI failure. Reload the authoritative table first.
+      conflictState.state = true;
+      if (mounted) {
+        setState(() {
+          _tableReady = false;
+          _tableLoadFailed = true;
+        });
+        CaveToast.showOn(messenger, t.tr('tableCheckoutReview'));
+      }
+      return;
+    } finally {
+      _settlingTable = false;
     }
+    if (!mounted) return;
 
     // Best-effort, matching CloudSyncService's own stance elsewhere: never
     // blocks or undoes an already-completed sale if this fails.
@@ -1540,7 +1757,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             );
     if (!mounted) return;
 
-    ref.read(cartProvider.notifier).clear();
+    if (table == null) ref.read(cartProvider.notifier).clear();
     if (displayFlow != null) {
       // Thank the customer: the change, the receipt number, loyalty points and,
       // when the sale will reach the cloud, a QR code to rate the visit.
@@ -1565,17 +1782,6 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           reviewUrl: review,
         ),
       );
-    }
-    final rest = _splitRest;
-    if (widget.table != null && rest != null && rest.isNotEmpty) {
-      // Part of the bill is paid: the rest stays on the table.
-      await _tabs.keepRest(widget.table!, rest);
-      _splitRest = null;
-      ref.read(cartProvider.notifier).replaceAll(rest);
-    } else {
-      _splitRest = null;
-      // The table is paid: its bill is closed.
-      if (widget.table != null) unawaited(_tabs.close(widget.table!));
     }
     setState(() {
       _discountAmount = 0;
@@ -1854,6 +2060,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
   @override
   void dispose() {
+    _tableLoadGeneration++;
     _searchCtrl.dispose();
     _searchFieldFocus.dispose();
     _focusNode.dispose();
@@ -1862,14 +2069,24 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(tableCheckoutBusyProvider);
+    ref.listen<bool>(tableCheckoutBusyProvider, (previous, next) {
+      if (previous == true && !next && !_tableReady && mounted) {
+        _enterTable();
+      }
+    });
     // A table's bill is saved as it changes (works offline) - not while
     // a split part is being paid.
     ref.listen<List<CartItem>>(cartProvider, (_, next) {
       final table = widget.table;
       if (table != null &&
-          _splitRest == null &&
+          _tableReady &&
+          !_tableConflict &&
+          !_settlingTable &&
           ref.read(activeTableProvider) == table) {
-        _tabs.save(table, next);
+        unawaited(
+          _persistTable(table, _wholeTableBill(next)).catchError((_) {}),
+        );
       }
     });
     final cart = ref.watch(cartProvider);
@@ -2327,6 +2544,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                 onPressed:
                                     cart.isEmpty
                                         ? null
+                                        : _splitRest != null
+                                        ? null
                                         : () => cartNotifier.clear(),
                                 child: Text(t.tr('delete')),
                               ),
@@ -2347,114 +2566,121 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                       final item = cart[i];
                                       final isWeight =
                                           item.product.isWeightBased;
-                                      return ListTile(
-                                        dense: true,
-                                        title: Text(
-                                          item.product.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        subtitle: Text(
-                                          [
-                                            '${displayMoney(amount: item.unitPrice, baseCode: baseCurrency, displayCode: effectiveDisplayCurrency, currencies: currencies)} × ${_formatCartQty(item)}',
-                                            if (item.note != null)
-                                              '✎ ${item.note}',
-                                          ].join('\n'),
-                                        ),
-                                        // Tap a line to add a note for
-                                        // the kitchen ("no onions").
-                                        onTap: () => _editNote(item),
-                                        trailing: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              displayMoney(
-                                                amount: item.lineTotal,
-                                                baseCode: baseCurrency,
-                                                displayCode:
-                                                    effectiveDisplayCurrency,
-                                                currencies: currencies,
+                                      return AbsorbPointer(
+                                        absorbing: _splitRest != null,
+                                        child: ListTile(
+                                          dense: true,
+                                          title: Text(
+                                            item.product.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          subtitle: Text(
+                                            [
+                                              '${displayMoney(amount: item.unitPrice, baseCode: baseCurrency, displayCode: effectiveDisplayCurrency, currencies: currencies)} × ${_formatCartQty(item)}',
+                                              if (item.note != null)
+                                                '✎ ${item.note}',
+                                            ].join('\n'),
+                                          ),
+                                          // Tap a line to add a note for
+                                          // the kitchen ("no onions").
+                                          onTap: () => _editNote(item),
+                                          trailing: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                displayMoney(
+                                                  amount: item.lineTotal,
+                                                  baseCode: baseCurrency,
+                                                  displayCode:
+                                                      effectiveDisplayCurrency,
+                                                  currencies: currencies,
+                                                ),
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                ),
                                               ),
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            if (isWeight)
-                                              InkWell(
-                                                onTap:
-                                                    () => _editWeightQty(item),
-                                                child: Padding(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 4,
-                                                      ),
-                                                  child: Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      Text(
-                                                        _formatCartQty(item),
-                                                        style: const TextStyle(
-                                                          decoration:
-                                                              TextDecoration
-                                                                  .underline,
-                                                          fontWeight:
-                                                              FontWeight.w600,
+                                              const SizedBox(width: 8),
+                                              if (isWeight)
+                                                InkWell(
+                                                  onTap:
+                                                      () =>
+                                                          _editWeightQty(item),
+                                                  child: Padding(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 4,
                                                         ),
-                                                      ),
-                                                      const SizedBox(width: 2),
-                                                      const Icon(
-                                                        Icons.edit,
-                                                        size: 14,
-                                                      ),
-                                                    ],
+                                                    child: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Text(
+                                                          _formatCartQty(item),
+                                                          style: const TextStyle(
+                                                            decoration:
+                                                                TextDecoration
+                                                                    .underline,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 2,
+                                                        ),
+                                                        const Icon(
+                                                          Icons.edit,
+                                                          size: 14,
+                                                        ),
+                                                      ],
+                                                    ),
                                                   ),
+                                                )
+                                              else ...[
+                                                IconButton(
+                                                  icon: const Icon(
+                                                    Icons.remove_circle,
+                                                    size: 18,
+                                                  ),
+                                                  onPressed:
+                                                      () => cartNotifier
+                                                          .updateQty(
+                                                            item.product.id,
+                                                            item.qty - 1,
+                                                          ),
                                                 ),
-                                              )
-                                            else ...[
+                                                IconButton(
+                                                  icon: const Icon(
+                                                    Icons.add_circle,
+                                                    size: 18,
+                                                  ),
+                                                  onPressed:
+                                                      () => cartNotifier
+                                                          .updateQty(
+                                                            item.product.id,
+                                                            item.qty + 1,
+                                                            maxQty:
+                                                                validateStock
+                                                                    ? item
+                                                                        .product
+                                                                        .stockQty
+                                                                    : null,
+                                                          ),
+                                                ),
+                                              ],
                                               IconButton(
                                                 icon: const Icon(
-                                                  Icons.remove_circle,
+                                                  Icons.delete,
                                                   size: 18,
                                                 ),
                                                 onPressed:
                                                     () =>
-                                                        cartNotifier.updateQty(
+                                                        cartNotifier.removeItem(
                                                           item.product.id,
-                                                          item.qty - 1,
-                                                        ),
-                                              ),
-                                              IconButton(
-                                                icon: const Icon(
-                                                  Icons.add_circle,
-                                                  size: 18,
-                                                ),
-                                                onPressed:
-                                                    () =>
-                                                        cartNotifier.updateQty(
-                                                          item.product.id,
-                                                          item.qty + 1,
-                                                          maxQty:
-                                                              validateStock
-                                                                  ? item
-                                                                      .product
-                                                                      .stockQty
-                                                                  : null,
                                                         ),
                                               ),
                                             ],
-                                            IconButton(
-                                              icon: const Icon(
-                                                Icons.delete,
-                                                size: 18,
-                                              ),
-                                              onPressed:
-                                                  () => cartNotifier.removeItem(
-                                                    item.product.id,
-                                                  ),
-                                            ),
-                                          ],
+                                          ),
                                         ),
                                       );
                                     },
@@ -2726,7 +2952,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                   onPressed:
                                       (cart.isEmpty ||
                                               _isShiftWorking ||
-                                              _checkoutFlight.busy)
+                                              _checkoutBusy)
                                           ? null
                                           : _checkout,
                                   icon: const Icon(Icons.payment),
@@ -2768,6 +2994,64 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       ),
                     ),
                   ),
+                ),
+              ),
+            ),
+          if (!_tableReady || _leavingTable || _checkoutBusy)
+            Positioned.fill(
+              child: Material(
+                color: Theme.of(
+                  context,
+                ).colorScheme.surface.withValues(alpha: .96),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!_tableLoadFailed) const CircularProgressIndicator(),
+                      const SizedBox(height: 12),
+                      Text(
+                        t.tr(
+                          _tableConflict
+                              ? 'tableChanged'
+                              : (_tableLoadFailed
+                                  ? 'tableLoadFailed'
+                                  : 'tableSaving'),
+                        ),
+                      ),
+                      if (_tableLoadFailed)
+                        TextButton(
+                          onPressed: _enterTable,
+                          child: Text(t.tr('tableRetry')),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          if (_tableReady && (_tableSaveFailed || _tablePendingSaves > 0))
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 12,
+              child: Material(
+                elevation: 6,
+                color: Theme.of(context).colorScheme.errorContainer,
+                borderRadius: BorderRadius.circular(12),
+                child: ListTile(
+                  title: Text(
+                    t.tr(_tableSaveFailed ? 'tableSaveFailed' : 'tableSaving'),
+                  ),
+                  trailing:
+                      _tableSaveFailed
+                          ? TextButton(
+                            onPressed: _flushCurrentTable,
+                            child: Text(t.tr('tableRetry')),
+                          )
+                          : const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
                 ),
               ),
             ),
