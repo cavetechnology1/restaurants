@@ -45,6 +45,12 @@ const posNavMenu = <NavMenuGroup>[
     ),
   ]),
   NavMenuGroup('catalog', 'navSectionCatalog', [
+    NavMenuItem(
+      'ingredients',
+      Routes.ingredients,
+      'navIngredients',
+      Icons.eco_outlined,
+    ),
     NavMenuItem('products', Routes.products, 'navProducts', Icons.inventory_2),
     NavMenuItem(
       'categories',

@@ -2,8 +2,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:uuid/uuid.dart';
 import 'package:cave_restaurants/core/models/restaurant_ingredient.dart';
 
-/// Local-only foundation with explicitly supplied database. No startup, sale,
-/// return, or UI wiring. Tables are created only when a caller uses this service.
+/// Local-only foundation with explicitly supplied database. Manual inventory UI
+/// uses this service; automatic sales and returns remain disabled in normal use.
+/// Tables are created only when an authorized caller uses this service.
 class RestaurantIngredientService {
   RestaurantIngredientService(this.database);
   final Database database;

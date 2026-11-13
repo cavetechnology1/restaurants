@@ -1,4 +1,5 @@
 const translationsEn = <String, String>{
+  'navIngredients': 'Ingredients & recipes',
   'tableCheckoutReview': 'Could not confirm checkout completion. Reload the table before taking payment again.',
   'tableSplitFrozen': 'Split selected: pay or cancel the split before editing items.',
   'tableLoadFailed': 'Could not open this table. Your previous bill is still preserved. Retry before editing.',

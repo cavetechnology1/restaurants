@@ -1,4 +1,4 @@
-/// Inactive foundation: no sales, returns, or stock hooks may call this yet.
+/// Normal app sales and returns must not consume ingredients until qualified.
 abstract final class RestaurantIngredientsCapability {
   static const automaticConsumptionEnabled = false;
 }

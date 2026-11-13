@@ -1,3 +1,5 @@
+import 'package:cave_restaurants/features/restaurant/ingredient_inventory_screen.dart';
+import 'package:cave_restaurants/features/shared/app_shell.dart';
 import 'desktop_workspace.dart';
 import 'package:flutter/material.dart';
 import 'package:cave_restaurants/features/shared/premium_feature.dart';
@@ -54,6 +56,7 @@ class Routes {
   static const restock = '/restock';
   static const tables = '/tables';
   static const kitchen = '/kitchen';
+  static const ingredients = '/ingredients';
 
   /// Where a fresh sign-in should land. A cashier's nav has no Dashboard
   /// item (it leads with revenue, which is not their business), so they
@@ -121,6 +124,11 @@ Widget buildRoutePage(RouteSettings settings) {
       return PurchasesScreen(draft: settings.arguments as List<PurchaseItem>?);
     case Routes.restock:
       return (const RestockScreen());
+    case Routes.ingredients:
+      return const AppShell(
+        currentRoute: Routes.ingredients,
+        body: IngredientInventoryScreen(),
+      );
     case Routes.tables:
       return (const TablesScreen());
     case Routes.kitchen:

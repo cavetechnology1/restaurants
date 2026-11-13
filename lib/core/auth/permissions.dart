@@ -84,6 +84,7 @@ const Map<String, Permission?> routePermissions = {
   '/dues': Permission.sell,
   '/': Permission.viewAnalytics, // dashboard
   '/products': Permission.manageCatalog,
+  '/ingredients': Permission.manageCatalog,
   '/categories': Permission.manageCatalog,
   '/brands': Permission.manageCatalog,
   '/analytics': Permission.viewAnalytics,

@@ -26,6 +26,7 @@ const workspaceRoutes = <String>{
   Routes.restock,
   Routes.tables,
   Routes.kitchen,
+  Routes.ingredients,
 };
 
 class WorkspaceScope extends InheritedWidget {
