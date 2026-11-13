@@ -16,7 +16,7 @@
 
 ---
 
-> In development. Website reachability does not establish a current application release or completed Accounts rollout.
+> **Independent Restaurants development snapshot, not a customer release.** Local tables and bills use the existing offline checkout. Live providers, cloud integration, updates and deployment targets are disabled. Restaurant branding/screenshots inherited from POS are placeholders. See [bootstrap provenance and limits](RESTAURANTS_BOOTSTRAP.md).
 
 <img src="docs/readme-assets/dashboard-sample.webp" alt="Cave Restaurants dashboard using synthetic sample shop data" width="860">
 
@@ -29,7 +29,7 @@
 | **Offline checkout** | Local SQLite data, staff access and point-of-sale workflows. |
 | **Branded startup** | English/Arabic splash during local startup, with recoverable errors and the existing fullscreen preference. See [startup presentation](docs/startup-splash.md). |
 | **Inventory controls** | Guided counts, local movement history, sync review and owner-recorded local returns. See [scope and backend limits](docs/inventory-management.md). |
-| **Connected when useful** | Optional shop linking and cloud sync with the shared Shops backend. |
+| **Isolated development** | No configured cloud backend or Shops integration. Local table ordering is core; other premium entitlements remain unchanged. |
 | **Desktop workflow** | Receipts, backups and release tooling for macOS, Windows and Linux. |
 
 ## Get started

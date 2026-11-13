@@ -1,4 +1,9 @@
 const translationsEn = <String, String>{
+  'floorPlanTitle': 'Floor plan',
+  'floorPlanEdit': 'Arrange tables',
+  'floorPlanHint': 'Drag tables to match your room, then save. This changes layout only, not bills.',
+  'floorPlanOpenHint': 'Select a table to open its bill. Scroll sideways on smaller screens.',
+  'floorPlanSaveFailed': 'Could not save the layout. Your changes are still here; try again.',
   'posServicesTitle': 'POS account and plans',
   'posOfflineTitle': 'Free offline POS',
   'posOfflineBody': 'Use your local POS without a Cave account or a Cave Shop. Your local owner and employees remain managed on this device.',

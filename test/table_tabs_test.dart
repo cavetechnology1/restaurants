@@ -2,6 +2,7 @@
 // only carry what's new, QR orders added to a bill count as sent, and
 // paying closes the bill. Real database (same setup as the migration tests).
 import 'dart:io';
+import 'package:cave_restaurants/core/services/restaurant_floor_plan.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -55,6 +56,32 @@ void main() {
     await AppDatabase.instance.close();
     await temp.delete(recursive: true);
   });
+
+  test(
+    'floor-plan persistence never changes bills, sales or product stock',
+    () async {
+      final svc = TableTabService();
+      await svc.save('Old open table', [
+        CartItem(product: tea, qty: 2, unitPrice: 2),
+      ]);
+      final db = AppDatabase.instance.db;
+      final tabsBefore = await db.query('table_tabs');
+      final ordersBefore = await db.query('orders');
+      final productsBefore = await db.query('products');
+      await RestaurantFloorPlan.save({
+        'Old open table': const TablePosition(.2, .7),
+        'Unlisted table': const TablePosition(.4, .3),
+      });
+      final reloaded = await RestaurantFloorPlan.load();
+      expect(reloaded['Old open table']!.x, .2);
+      expect(reloaded['Old open table']!.y, .7);
+      expect(reloaded.containsKey('Unlisted table'), isTrue);
+      expect(await db.query('table_tabs'), tabsBefore);
+      expect(await db.query('orders'), ordersBefore);
+      expect(await db.query('products'), productsBefore);
+      expect((await svc.openTabs())['Old open table']!.total, 4);
+    },
+  );
 
   test('a bill is kept, and kitchen tickets only carry what is new', () async {
     final svc = TableTabService();

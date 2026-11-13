@@ -1,14 +1,15 @@
+import "package:cave_restaurants/core/services/restaurant_product.dart";
 import 'package:cave_restaurants/core/services/pos_product_boundary.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:io';
-import 'package:cave_restaurants/core/constants/feature_catalog.dart' as catalog;
+import 'package:cave_restaurants/core/constants/feature_catalog.dart'
+    as catalog;
 import 'dart:async';
 import 'dart:convert';
 import 'package:cave_restaurants/core/database/app_database.dart';
 import 'package:flutter/material.dart';
 import 'package:cave_restaurants/app/theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:cave_restaurants/core/services/table_tab_service.dart';
 import 'package:cave_restaurants/core/models/entities.dart';
 import 'package:cave_restaurants/core/utils/shop_notifications.dart';
 import 'package:cave_restaurants/core/utils/currency_utils.dart';
@@ -120,6 +121,7 @@ final premiumFeatureAvailableProvider = Provider.family<bool, String>((
   ref,
   feature,
 ) {
+  if (RestaurantProduct.includesCoreFeature(feature)) return true;
   if (catalog.featureCatalog[feature]?.baselinePlatforms.contains('desktop') ==
       true) {
     return true;
@@ -616,29 +618,13 @@ final shopNotificationsProvider = StreamProvider<List<ShopNotification>>((
 /// The table whose bill the till's cart is (restaurants), or null.
 final activeTableProvider = StateProvider<String?>((ref) => null);
 
-/// The shop's plan includes Restaurant (TABLE_ORDERING): tables, the
-/// kitchen, table QR orders and kitchen printing.
-final restaurantPlanProvider = FutureProvider<bool>((ref) async {
-  final status = await LicenseService().status();
-  return !status.softLocked &&
-      (status.license?.hasFeature('TABLE_ORDERING') ?? false);
-});
+/// Tables and kitchen are core local capabilities in Cave Restaurants.
+/// No legacy Shops license or network connection is required.
+final restaurantPlanProvider = FutureProvider<bool>((ref) async => true);
 
-/// Whether this shop works with tables: on a plan with Restaurant, and
-/// table ordering is on in the cloud, the shop is a restaurant/café, or
-/// this computer has its own tables. Without the plan, only while bills
-/// are still open on tables, so they can be closed.
-final restaurantModeProvider = FutureProvider<bool>((ref) async {
-  if (!await ref.watch(restaurantPlanProvider.future)) {
-    return (await TableTabService().openTabs()).isNotEmpty;
-  }
-  if (await RestaurantSettings.cloudEnabled()) return true;
-  if ((await RestaurantSettings.localTables()).isNotEmpty) return true;
-  final type = await ref
-      .read(preferencesServiceProvider)
-      .getString('business_type');
-  return type == 'restaurant' || type == 'cafe';
-});
+/// This standalone product is always a restaurant, including first setup
+/// before any tables exist. Other premium entitlements remain unchanged.
+final restaurantModeProvider = FutureProvider<bool>((ref) async => true);
 
 final cartProvider = StateNotifierProvider<CartNotifier, List<CartItem>>((ref) {
   return CartNotifier(

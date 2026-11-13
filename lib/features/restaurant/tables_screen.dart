@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'package:cave_restaurants/core/auth/permissions.dart';
+import 'package:cave_restaurants/core/services/restaurant_floor_plan.dart';
+import 'package:cave_restaurants/features/restaurant/table_floor_plan.dart';
 
 import 'package:flutter/material.dart';
 import 'package:cave_restaurants/features/shared/premium_feature.dart';
@@ -29,6 +32,7 @@ class TablesScreen extends ConsumerStatefulWidget {
 class _TablesScreenState extends ConsumerState<TablesScreen> {
   final _svc = TableTabService();
   List<String>? _tables;
+  Map<String, TablePosition> _positions = {};
   Map<String, TableTabSummary> _open = const {};
   List<TableOrder> _qrOrders = const [];
   bool _qrLoading = false;
@@ -71,10 +75,12 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
   Future<void> _load() async {
     final tables = await RestaurantSettings.tables();
     final open = await _svc.openTabs();
+    final positions = await RestaurantFloorPlan.load();
     if (!mounted) return;
     setState(() {
       _tables = tables;
       _open = open;
+      _positions = positions;
     });
     _loadQr();
   }
@@ -179,6 +185,10 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
     final t = AppLocalizations.of(context);
     final money = ref.watch(moneyFormatterProvider);
     final tables = _tables;
+    final canEditLayout = roleCan(
+      ref.watch(currentUserProvider)?.role,
+      Permission.manageShopSettings,
+    );
     final cs = Theme.of(context).colorScheme;
     final unlocked = ref.watch(
       premiumFeatureAvailableProvider('TABLE_ORDERING'),
@@ -276,6 +286,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                     const SizedBox(height: 16),
                   ],
                   if (all.isEmpty &&
+                      canEditLayout &&
                       (ref.watch(restaurantPlanProvider).valueOrNull ?? false))
                     Card(
                       child: Padding(
@@ -285,7 +296,9 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                           children: [
                             Text(t.tr('tablesNone')),
                             const SizedBox(height: 12),
-                            Row(
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
                               children: [
                                 SizedBox(
                                   width: 220,
@@ -301,6 +314,12 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                                 const SizedBox(width: 8),
                                 FilledButton(
                                   onPressed: () async {
+                                    if (!roleCan(
+                                      ref.read(currentUserProvider)?.role,
+                                      Permission.manageShopSettings,
+                                    )) {
+                                      return;
+                                    }
                                     final list = expandTableRange(
                                       _localCtrl.text,
                                     );
@@ -318,63 +337,38 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                       ),
                     )
                   else
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
-                      children: [
-                        for (final table in all)
-                          () {
-                            final tab = _open[table];
-                            final busy = tab != null;
-                            return SizedBox(
-                              width: 150,
-                              height: 120,
-                              child: Material(
-                                // A table with an open bill stands out.
-                                color:
-                                    busy ? cs.primary : cs.surfaceContainerHigh,
-                                borderRadius: BorderRadius.circular(16),
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(16),
-                                  onTap: () => _openTable(table),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(12),
-                                    child: DefaultTextStyle.merge(
-                                      style: TextStyle(
-                                        color:
-                                            busy ? cs.onPrimary : cs.onSurface,
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            table,
-                                            style: const TextStyle(
-                                              fontSize: 22,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                          const Spacer(),
-                                          if (busy) ...[
-                                            Text(
-                                              money(tab.total),
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                            Text(_ago(tab.openedAt, t)),
-                                          ] else
-                                            Text(t.tr('tablesFree')),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          }(),
-                      ],
+                    TableFloorPlan(
+                      tables: all,
+                      canEdit: canEditLayout,
+                      positions: _positions,
+                      onSave: (positions) async {
+                        if (!roleCan(
+                          ref.read(currentUserProvider)?.role,
+                          Permission.manageShopSettings,
+                        )) {
+                          throw StateError('Layout permission required');
+                        }
+                        await RestaurantFloorPlan.save(positions);
+                        if (mounted) setState(() => _positions = positions);
+                      },
+                      onOpen: _openTable,
+                      busyTables: _open.keys.toSet(),
+                      tableDetails: (table) {
+                        final tab = _open[table];
+                        return tab == null
+                            ? t.tr('tablesFree')
+                            : '${money(tab.total)} · ${_ago(tab.openedAt, t)}';
+                      },
+                      labels: {
+                        'title': t.tr('floorPlanTitle'),
+                        'edit': t.tr('floorPlanEdit'),
+                        'save': t.tr('save'),
+                        'cancel': t.tr('cancel'),
+                        'hint': t.tr('floorPlanHint'),
+                        'openHint': t.tr('floorPlanOpenHint'),
+                        'failed': t.tr('floorPlanSaveFailed'),
+                        'table': t.tr('tableLabel'),
+                      },
                     ),
                 ],
               ),
