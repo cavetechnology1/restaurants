@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Opt-in fake-data SIGKILL/reopen QA. Not a packaged-app lifecycle test."""
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+import uuid
+
+REPO = Path(__file__).resolve().parents[1]
+WORKER = 'test/support/ingredient_process_restart_worker.dart'
+FLUTTER = shutil.which('flutter')
+if not FLUTTER:
+    raise SystemExit('Flutter already installed is required; nothing will be installed.')
+if shutil.disk_usage(REPO).free < 2 * 1024**3:
+    raise SystemExit('Refusing QA below the 2 GiB reserve.')
+
+def descendant_of(pid, parent):
+    for _ in range(20):
+        if pid == parent:
+            return True
+        raw = subprocess.check_output(['ps', '-p', str(pid), '-o', 'ppid='], text=True).strip()
+        if not raw or int(raw) <= 1:
+            return False
+        pid = int(raw)
+    return False
+
+def stop_owned_group(process):
+    if process is None or process.poll() is not None:
+        return
+    # Every runner child starts a new session; only its owned process group is touched.
+    os.killpg(process.pid, signal.SIGTERM)
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait(timeout=10)
+
+for boundary in ['prepared', 'sale', 'ack', 'abandoned']:
+    if shutil.disk_usage(REPO).free < 2 * 1024**3:
+        raise SystemExit('Stopping QA to preserve the 2 GiB reserve.')
+    root = Path(tempfile.mkdtemp(prefix='restaurants-checkout-crash-')).resolve()
+    token = uuid.uuid4().hex
+    (root / 'qa-only').write_text(token)
+    env = dict(os.environ, CAVE_QA_CRASH_ROOT=str(root), CAVE_QA_CRASH_TOKEN=token,
+               CAVE_QA_CRASH_CASE=boundary, CAVE_QA_CRASH_MODE='seed')
+    process = None
+    verifier = None
+    try:
+        with (root / 'seed.log').open('w') as log:
+            process = subprocess.Popen([FLUTTER, 'test', '--no-pub', WORKER], cwd=REPO, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            deadline = time.monotonic() + 75
+            marker = root / 'ready.json'
+            while not marker.exists():
+                if process.poll() is not None or time.monotonic() > deadline:
+                    raise RuntimeError(f'{boundary}: boundary not reached; inspect {root}/seed.log')
+                time.sleep(0.05)
+            ready = json.loads(marker.read_text())
+            pid = ready['pid']
+            command = subprocess.check_output(['ps', '-p', str(pid), '-o', 'comm='], text=True).strip()
+            if ready['token'] != token or ready['boundary'] != boundary or Path(command).name != 'flutter_tester' or not descendant_of(pid, process.pid):
+                raise RuntimeError('Refusing to signal an unverified process')
+            os.kill(pid, signal.SIGKILL)
+            if process.wait(timeout=25) == 0:
+                raise RuntimeError('Killed worker unexpectedly reported success')
+        env['CAVE_QA_CRASH_MODE'] = 'verify'
+        verifier = subprocess.Popen([FLUTTER, 'test', '--no-pub', WORKER], cwd=REPO, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+        output, _ = verifier.communicate(timeout=90)
+        (root / 'verify.log').write_text(output)
+        if verifier.returncode or f'QA_RESTART_VERIFIED:{boundary}' not in output:
+            raise RuntimeError(f'{boundary}: verification failed; inspect {root}/verify.log')
+        print(f'PASS {boundary}: SIGKILL + separate-process SQLite reopen', flush=True)
+        # Delete only this runner-created successful fake fixture.
+        shutil.rmtree(root)
+    finally:
+        stop_owned_group(process)
+        stop_owned_group(verifier)
+print('Four fake-data boundaries verified; native product UI remains unqualified.')
