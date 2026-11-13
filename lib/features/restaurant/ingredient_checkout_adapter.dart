@@ -12,11 +12,16 @@ import 'ingredient_inventory_provider.dart' show ingredientDecimal;
 /// Dormant local UI bridge. No production provider selects the qualification
 /// constructor. Never gives a new actor another actor's pending sale details.
 class LocalIngredientCheckoutAdapter implements IngredientCheckoutUiAdapter {
-  LocalIngredientCheckoutAdapter({required this.currentUser}) : enabled = false;
+  LocalIngredientCheckoutAdapter({required this.currentUser})
+    : enabled = false,
+      onCommitted = null;
   @visibleForTesting
-  LocalIngredientCheckoutAdapter.forQualification({required this.currentUser})
-    : enabled = true;
+  LocalIngredientCheckoutAdapter.forQualification({
+    required this.currentUser,
+    this.onCommitted,
+  }) : enabled = true;
   final UserSession? Function() currentUser;
+  final void Function(OrderEntity receipt, String requestKey)? onCommitted;
   @override
   final bool enabled;
   UserSession _actor() {
@@ -150,6 +155,7 @@ class LocalIngredientCheckoutAdapter implements IngredientCheckoutUiAdapter {
     final receipt = await _coordinator.resume(
       expectedRequestKey: expectedRequestKey,
     );
+    onCommitted?.call(receipt, expectedRequestKey);
     _same(actor);
     return receipt;
   }

@@ -1,4 +1,8 @@
 import 'dart:async';
+import '../restaurant/ingredient_cashier_bridge.dart';
+import '../restaurant/ingredient_checkout_ui.dart';
+import '../../core/services/ingredient_checkout_coordinator.dart';
+import '../restaurant/ingredient_inventory_screen.dart' show ingredientText;
 import 'package:cave_restaurants/features/restaurant/table_session.dart';
 import 'package:cave_restaurants/core/services/table_settlement.dart';
 import 'dart:io';
@@ -45,7 +49,8 @@ class PosScreen extends ConsumerStatefulWidget {
   ConsumerState<PosScreen> createState() => _PosScreenState();
 }
 
-class _PosScreenState extends ConsumerState<PosScreen> {
+class _PosScreenState extends ConsumerState<PosScreen>
+    with WidgetsBindingObserver {
   final _searchCtrl = TextEditingController();
   final _searchFieldFocus = FocusNode();
   final _focusNode = FocusNode();
@@ -102,16 +107,209 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadRestaurant();
     _barcodeService = BarcodeService(onBarcodeScanned: _onBarcode);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _searchFieldFocus.requestFocus();
-      _enterTable();
+      if (_ingredientEnabled) {
+        _checkIngredientRecovery();
+      } else {
+        _enterTable();
+      }
     });
   }
 
-  final _tabs = TableTabService();
+  late final _tabs = ref.read(ingredientCashierTableServiceProvider);
+  bool get _ingredientEnabled => ref.read(ingredientCashierEnabledProvider);
+  bool _ingredientChecked = false,
+      _ingredientBlocked = true,
+      _ingredientChecking = false;
+  bool _ingredientFinishing = false;
+  bool get _ingredientRecovered =>
+      ref.read(ingredientCashierReviewProvider) != null;
+  IngredientCashierBridge get _ingredientBridge {
+    final review = ref.read(ingredientCashierReviewProvider.notifier);
+    final lease = ref.read(tableCheckoutBusyProvider.notifier);
+    final uncertain = ref.read(ingredientCashierUncertainProvider.notifier);
+    return IngredientCashierBridge(
+      ref.read(ingredientCashierAdapterProvider),
+      _tabs,
+      onRecovered: (attempt) {
+        review.state = attempt;
+        uncertain.state = false;
+      },
+      onAbandoned: () => uncertain.state = false,
+      acquireLease: () {
+        if (lease.state) return false;
+        lease.state = true;
+        return true;
+      },
+      releaseLease: () => lease.state = false,
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_ingredientEnabled) return;
+    _tableLoadGeneration++;
+    _tableLoading = false; // Invalidated load no longer owns the loading slot.
+    _ingredientChecked = false;
+    _ingredientBlocked = true;
+    if (mounted) setState(() {});
+    if (state == AppLifecycleState.resumed) _checkIngredientRecovery();
+  }
+
+  bool get _ingredientLocked =>
+      _ingredientEnabled && (!_ingredientChecked || _ingredientBlocked);
+  Future<void> _checkIngredientRecovery({
+    bool allowDuringCheckout = false,
+  }) async {
+    if (!mounted || _ingredientChecking || !_ingredientEnabled) return;
+    if (!allowDuringCheckout && ref.read(tableCheckoutBusyProvider)) return;
+    final actor = ref.read(currentUserProvider);
+    setState(() {
+      _ingredientChecking = true;
+      _ingredientBlocked = true;
+    });
+    try {
+      final pending = await _ingredientBridge.pending();
+      if (!mounted || !identical(actor, ref.read(currentUserProvider))) return;
+      setState(() {
+        _ingredientChecked = true;
+        _ingredientBlocked =
+            pending != null ||
+            _ingredientRecovered ||
+            ref.read(ingredientCashierUncertainProvider);
+      });
+      if (!_ingredientBlocked) await _enterTable();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _ingredientBlocked = true;
+          _ingredientChecked = true;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _ingredientChecking = false);
+    }
+  }
+
+  void _ingredientResolved(OrderEntity receipt) {
+    if (!mounted) return;
+    setState(() => _ingredientBlocked = true);
+    unawaited(_finishIngredientRecovery());
+  }
+
+  Future<void> _finishIngredientRecovery() async {
+    final lease = ref.read(tableCheckoutBusyProvider.notifier);
+    if (_ingredientFinishing || lease.state) return;
+    _ingredientFinishing = true;
+    lease.state = true;
+    try {
+      final recovered = ref.read(ingredientCashierReviewProvider);
+      if (recovered == null) return;
+      final table = recovered.tableNumber;
+      if (table == null) {
+        return; // An untabled cart requires explicit operator review.
+      }
+      final actor = ref.read(currentUserProvider);
+      if (actor?.id != recovered.userId) return;
+      final active = ref.read(activeTableProvider);
+      if (active == table) {
+        final originalCart = ref.read(cartProvider);
+        final tableGeneration = _tabs.generation(table);
+        ref.read(tableConflictProvider.notifier).state = true;
+        _tableReady = false;
+        try {
+          final authoritative = await _tabs.load(table);
+          if (!mounted ||
+              !identical(actor, ref.read(currentUserProvider)) ||
+              ref.read(activeTableProvider) != active ||
+              !identical(originalCart, ref.read(cartProvider)) ||
+              tableGeneration != _tabs.generation(table) ||
+              ref.read(ingredientCashierReviewProvider)?.requestKey !=
+                  recovered.requestKey) {
+            return;
+          }
+          _settlingTable = true;
+          ref.read(cartProvider.notifier).replaceAll(authoritative);
+          _splitRest = null;
+          ref.read(tableConflictProvider.notifier).state = false;
+          _settlingTable = false;
+        } catch (_) {
+          return;
+        }
+      }
+      // A different current cart stays untouched. Only the original table was recovered.
+      ref.read(ingredientCashierReviewProvider.notifier).state = null;
+    } finally {
+      _ingredientFinishing = false;
+      lease.state = false;
+    }
+    if (mounted) await _checkIngredientRecovery();
+  }
+
+  Future<void> _newCartAfterIngredientRecovery() async {
+    final recovered = ref.read(ingredientCashierReviewProvider);
+    final actor = ref.read(currentUserProvider);
+    if (recovered == null ||
+        actor?.id != recovered.userId ||
+        ref.read(activeTableProvider) != null) {
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(
+              ingredientText(
+                ctx,
+                'Start a new empty cart?',
+                'بدء سلة فارغة جديدة؟',
+              ),
+            ),
+            content: Text(
+              ingredientText(
+                ctx,
+                'The recovered sale is already recorded. This clears the current unsaved cart, which may contain different items. Cancel to keep it for review.',
+                'عملية البيع المستعادة مسجلة بالفعل. سيؤدي هذا إلى مسح السلة الحالية غير المحفوظة، وقد تحتوي عناصر أخرى. ألغِ للاحتفاظ بها للمراجعة.',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(
+                  ingredientText(ctx, 'Keep for review', 'الاحتفاظ للمراجعة'),
+                ),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(
+                  ingredientText(
+                    ctx,
+                    'Clear current cart',
+                    'مسح السلة الحالية',
+                  ),
+                ),
+              ),
+            ],
+          ),
+    );
+    if (confirmed != true ||
+        !mounted ||
+        !identical(actor, ref.read(currentUserProvider)) ||
+        ref.read(ingredientCashierReviewProvider)?.requestKey !=
+            recovered.requestKey ||
+        ref.read(activeTableProvider) != null) {
+      return;
+    }
+    ref.read(cartProvider.notifier).clear();
+    ref.read(ingredientCashierReviewProvider.notifier).state = null;
+    await _checkIngredientRecovery();
+  }
+
   bool _tableReady = false;
   bool _tableLoading = false;
   bool _tableLoadFailed = false;
@@ -140,6 +338,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   }
 
   Future<bool> _flushCurrentTable() async {
+    if (_ingredientLocked) return false;
     final table = ref.read(activeTableProvider);
     if (_tableConflict) return false;
     if (table == null) return true;
@@ -492,9 +691,13 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   /// Loads the table's bill into the cart (or leaves a table's bill when
   /// opening the till normally), so bills never mix.
   Future<void> _enterTable() async {
-    if (!mounted || _tableLoading || ref.read(tableCheckoutBusyProvider)) {
+    if (!mounted ||
+        _ingredientLocked ||
+        _tableLoading ||
+        ref.read(tableCheckoutBusyProvider)) {
       return;
     }
+    final entryActor = ref.read(currentUserProvider);
     final generation = ++_tableLoadGeneration;
     final active = ref.read(activeTableProvider);
     if (active == widget.table && !_tableConflict) {
@@ -517,6 +720,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       final loaded =
           widget.table == null ? <CartItem>[] : await _tabs.load(widget.table!);
       if (!mounted || generation != _tableLoadGeneration) return;
+      if (_ingredientEnabled &&
+          (_ingredientLocked ||
+              !identical(entryActor, ref.read(currentUserProvider)))) {
+        return;
+      }
       if (ref.read(activeTableProvider) != active) {
         setState(() => _tableLoadFailed = true);
         return;
@@ -1390,6 +1598,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   }
 
   Future<void> _completeCheckout() async {
+    if (_ingredientEnabled) {
+      // Runs before table flush and even an empty-cart early return.
+      await _checkIngredientRecovery(allowDuringCheckout: true);
+      if (!mounted || _ingredientLocked) return;
+    }
     if (!_tableReady || _leavingTable || _sendingKitchen) return;
     if (widget.table != null && (!await _flushCurrentTable() || !mounted)) {
       return;
@@ -1434,6 +1647,20 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final activeCurrencies = await ref.read(activeCurrencyListProvider.future);
     final shopProfile = await ref.read(shopServiceProvider).getProfile();
     if (!mounted) return;
+    if (_ingredientEnabled &&
+        (shopProfile.trackStock ||
+            _paymentMethod != 'cash' ||
+            !identical(user, ref.read(currentUserProvider)))) {
+      CaveToast.showOn(
+        messenger,
+        ingredientText(
+          context,
+          'Ingredient qualification requires ingredient-only stock mode, cash payment, and the original operator.',
+          'يتطلب دفع المكونات وضع مخزون المكونات فقط ودفعة مكتملة والمستخدم الأصلي.',
+        ),
+      );
+      return;
+    }
     final baseCurrency = shopProfile.baseCurrency;
     final paymentCurrency =
         (selectedDisplayCurrency == null ||
@@ -1454,6 +1681,46 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     double paidAmount = total;
     if (_paymentMethod == 'due') paidAmount = 0;
 
+    final frozenPrecision = ref.read(cartProvider.notifier).precision.places;
+    final frozenGeneration =
+        widget.table == null ? null : _tabs.generation(widget.table!);
+    final frozenExpected =
+        widget.table == null
+            ? null
+            : List<CartItem>.unmodifiable(_wholeTableBill(cart));
+    final frozenRemaining =
+        widget.table == null
+            ? null
+            : List<CartItem>.unmodifiable(_splitRest ?? const []);
+    // Freeze all mutable screen fields before asking for payment.
+    final frozenCustomer = _selectedCustomerId,
+        frozenDiscount = _discountAmount,
+        frozenTax = _taxAmount;
+    final frozenReward = _useReward && _rewardReady;
+    final frozenServicePercent =
+        serviceCharge > 0 ? _serviceChargePercent : 0.0;
+    Map<int, String>? ingredientRecipes;
+    if (_ingredientEnabled) {
+      ingredientRecipes = await showDialog<Map<int, String>>(
+        context: context,
+        builder:
+            (_) => ProviderScope(
+              overrides: [
+                ingredientCheckoutUiAdapterProvider.overrideWithValue(
+                  _ingredientBridge,
+                ),
+              ],
+              child: IngredientRecipeSelectionDialog(
+                products: cart.map((i) => i.product).toList(),
+              ),
+            ),
+      );
+      if (ingredientRecipes == null ||
+          !mounted ||
+          !identical(user, ref.read(currentUserProvider))) {
+        return;
+      }
+    }
     // The customer screen: what they are paying, until the sale is done or
     // cancelled.
     String payMoney(double amount) => displayMoney(
@@ -1636,10 +1903,18 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
     late final OrderEntity sale;
     final table = widget.table;
-    final settlementGeneration = table == null ? null : _tabs.generation(table);
-    final expectedTable = table == null ? null : _wholeTableBill(cart);
+    final settlementGeneration =
+        ingredientRecipes != null
+            ? frozenGeneration
+            : (table == null ? null : _tabs.generation(table));
+    final expectedTable =
+        ingredientRecipes != null
+            ? frozenExpected
+            : (table == null ? null : _wholeTableBill(cart));
     final remainingTable =
-        table == null
+        ingredientRecipes != null
+            ? frozenRemaining
+            : table == null
             ? null
             : List<CartItem>.unmodifiable(_splitRest ?? const []);
     final orderService = ref.read(orderServiceProvider);
@@ -1653,30 +1928,75 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         if (table != null && _tabs.generation(table) != settlementGeneration) {
           throw TableSettlementConflict();
         }
-        final committed = await orderService.createOrder(
-          items: cart,
-          userId: user.id,
-          customerId: _selectedCustomerId,
-          discountAmount: _discountAmount,
-          taxAmount: _taxAmount,
-          paidAmount: paidAmount,
-          paymentMethod: effectivePaymentMethod,
-          currencyCode: baseCurrency,
-          exchangeRate: 1.0,
-          tenderRows: buildTenderRows(
-            orderId: 0,
-            tenders: tenderLines,
-            change: changeLines,
-            currencies: currencies,
-            baseCurrencyCode: baseCurrency,
-          ),
-          loyaltyRedeemed: _useReward && _rewardReady,
-          tableNumber: widget.table,
-          expectedTableItems: expectedTable,
-          tableRemainingItems: remainingTable,
-          serviceCharge: serviceCharge,
-          serviceChargePercent: serviceCharge > 0 ? _serviceChargePercent : 0,
-        );
+        if (_ingredientEnabled &&
+            (!mounted || !identical(user, ref.read(currentUserProvider)))) {
+          throw StateError('CHECKOUT_ACTOR_CHANGED');
+        }
+        final committed =
+            ingredientRecipes != null
+                ? await (() async {
+                  final adapter = ref.read(ingredientCashierAdapterProvider);
+                  final draft = IngredientCheckoutPayload(
+                    items: cart,
+                    userId: user.id,
+                    customerId: frozenCustomer,
+                    discountAmount: frozenDiscount,
+                    taxAmount: frozenTax,
+                    paidAmount: paidAmount,
+                    paymentMethod: effectivePaymentMethod,
+                    currencyCode: baseCurrency,
+                    exchangeRate: 1,
+                    decimalPlaces: frozenPrecision,
+                    tenderRows: buildTenderRows(
+                      orderId: 0,
+                      tenders: tenderLines,
+                      change: changeLines,
+                      currencies: currencies,
+                      baseCurrencyCode: baseCurrency,
+                    ),
+                    loyaltyRedeemed: frozenReward,
+                    tableNumber: table,
+                    expectedTableItems: expectedTable,
+                    tableRemainingItems: remainingTable,
+                    serviceCharge: serviceCharge,
+                    serviceChargePercent: frozenServicePercent,
+                    ingredientRecipeVersions: ingredientRecipes!,
+                  );
+                  // Persist before sale, and block all new cart writes until outcome is known.
+                  ref.read(ingredientCashierUncertainProvider.notifier).state =
+                      true;
+                  setState(() => _ingredientBlocked = true);
+                  final attempt = await adapter.prepare(
+                    draft,
+                    ingredientRecipes,
+                  );
+                  return adapter.resume(expectedRequestKey: attempt.requestKey);
+                })()
+                : await orderService.createOrder(
+                  items: cart,
+                  userId: user.id,
+                  customerId: _selectedCustomerId,
+                  discountAmount: _discountAmount,
+                  taxAmount: _taxAmount,
+                  paidAmount: paidAmount,
+                  paymentMethod: effectivePaymentMethod,
+                  currencyCode: baseCurrency,
+                  exchangeRate: 1.0,
+                  tenderRows: buildTenderRows(
+                    orderId: 0,
+                    tenders: tenderLines,
+                    change: changeLines,
+                    currencies: currencies,
+                    baseCurrencyCode: baseCurrency,
+                  ),
+                  loyaltyRedeemed: _useReward && _rewardReady,
+                  tableNumber: widget.table,
+                  expectedTableItems: expectedTable,
+                  tableRemainingItems: remainingTable,
+                  serviceCharge: serviceCharge,
+                  serviceChargePercent:
+                      serviceCharge > 0 ? _serviceChargePercent : 0,
+                );
         // Durable table settlement is inside createOrder. Rotate the queue
         // generation before releasing its lock so old saves cannot reopen it.
         if (table != null) {
@@ -1711,6 +2031,20 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       }
       return;
     } catch (_) {
+      if (ingredientRecipes != null) {
+        if (table != null) {
+          _tabs.invalidatePendingWrites(table);
+          conflictState.state = true;
+        }
+        if (mounted) {
+          setState(() {
+            _ingredientBlocked = true;
+            _tableReady = false;
+          });
+          unawaited(_checkIngredientRecovery());
+        }
+        return;
+      }
       if (table == null) rethrow;
       // Never re-save a possibly settled snapshot after an ambiguous storage
       // or post-commit UI failure. Reload the authoritative table first.
@@ -1727,6 +2061,46 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       _settlingTable = false;
     }
     if (!mounted) return;
+    if (ingredientRecipes != null) {
+      // Qualification path: no implicit printing or remote/loyalty side effects.
+      final sameActor = identical(user, ref.read(currentUserProvider));
+      final safeTill =
+          table == null &&
+          sameActor &&
+          identical(ref.read(cartProvider), cart) &&
+          ref.read(activeTableProvider) == null;
+      final safeTable =
+          table != null && sameActor && ref.read(activeTableProvider) == table;
+      if (safeTill) cartState.clear();
+      if (safeTill || safeTable) {
+        ref.read(ingredientCashierReviewProvider.notifier).state = null;
+      }
+      if (!safeTill && !safeTable) {
+        ref
+            .read(ingredientCashierReviewProvider.notifier)
+            .state = IngredientCheckoutRecovery(
+          requestKey: 'receipt:${sale.id}',
+          userId: user.id,
+          amount: sale.totalAmount.toString(),
+          currencyCode: sale.currencyCode,
+          itemsSummary: cart.map((i) => i.product.name).join(', '),
+          tableNumber: table,
+        );
+      }
+      setState(() {
+        _ingredientBlocked = !safeTill && !safeTable;
+        _ingredientChecked = true;
+        if (safeTill || safeTable) {
+          _discountAmount = 0;
+          _taxAmount = 0;
+          _selectedCustomerId = null;
+          _useReward = false;
+          _paymentMethod = 'cash';
+        }
+      });
+      CaveToast.showOn(messenger, '${t.tr('receipt')}: ${sale.receiptNumber}');
+      return;
+    }
 
     // Best-effort, matching CloudSyncService's own stance elsewhere: never
     // blocks or undoes an already-completed sale if this fails.
@@ -2060,6 +2434,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tableLoadGeneration++;
     _searchCtrl.dispose();
     _searchFieldFocus.dispose();
@@ -2069,6 +2444,89 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(ingredientCashierEnabledProvider);
+    ref.watch(ingredientCashierReviewProvider);
+    ref.watch(ingredientCashierUncertainProvider);
+    ref.listen(currentUserProvider, (_, next) {
+      if (_ingredientEnabled) {
+        _tableLoadGeneration++;
+        _tableLoading =
+            false; // A new actor may start a fresh authoritative load.
+        _ingredientChecked = false;
+        _ingredientBlocked = true;
+        Future.microtask(_checkIngredientRecovery);
+      }
+    });
+    if (_ingredientLocked) {
+      return AppShell(
+        currentRoute: Routes.pos,
+        body: Center(
+          child: SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ProviderScope(
+                    overrides: [
+                      ingredientCheckoutUiAdapterProvider.overrideWithValue(
+                        _ingredientBridge,
+                      ),
+                    ],
+                    child: IngredientCheckoutRecoveryPanel(
+                      onResolved: _ingredientResolved,
+                    ),
+                  ),
+                  Text(
+                    ingredientText(
+                      context,
+                      'Checkout is blocked until the original request is reviewed. No new payment will be collected.',
+                      'الدفع محظور حتى مراجعة الطلب الأصلي. لن يتم تحصيل دفعة جديدة.',
+                    ),
+                  ),
+                  if (ref.read(ingredientCashierUncertainProvider))
+                    Text(
+                      ingredientText(
+                        context,
+                        'Payment outcome needs manual review. Do not collect again.',
+                        'تحتاج نتيجة الدفع إلى مراجعة يدوية. لا تحصّل المبلغ مجدداً.',
+                      ),
+                    ),
+                  if (_ingredientRecovered)
+                    TextButton(
+                      onPressed:
+                          ref
+                                      .read(ingredientCashierReviewProvider)
+                                      ?.tableNumber !=
+                                  null
+                              ? _finishIngredientRecovery
+                              : _newCartAfterIngredientRecovery,
+                      child: Text(
+                        ingredientText(
+                          context,
+                          'Review recovered checkout',
+                          'مراجعة الدفع المستعاد',
+                        ),
+                      ),
+                    ),
+                  TextButton(
+                    onPressed:
+                        _ingredientChecking ? null : _checkIngredientRecovery,
+                    child: Text(
+                      ingredientText(
+                        context,
+                        'Check recovery state',
+                        'التحقق من حالة الاستعادة',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     ref.watch(tableCheckoutBusyProvider);
     ref.listen<bool>(tableCheckoutBusyProvider, (previous, next) {
       if (previous == true && !next && !_tableReady && mounted) {
@@ -2081,6 +2539,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       final table = widget.table;
       if (table != null &&
           _tableReady &&
+          !_ingredientLocked &&
+          (!_ingredientEnabled || !_checkoutBusy) &&
           !_tableConflict &&
           !_settlingTable &&
           ref.read(activeTableProvider) == table) {

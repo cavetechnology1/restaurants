@@ -124,6 +124,37 @@ void main() {
 
   LocalIngredientCheckoutAdapter adapter() =>
       LocalIngredientCheckoutAdapter.forQualification(currentUser: () => actor);
+  test(
+    'committed observer records outcome before actor-change rejection',
+    () async {
+      final originalActor = actor;
+      final events = <String>[];
+      final a = LocalIngredientCheckoutAdapter.forQualification(
+        currentUser: () => actor,
+        onCommitted: (receipt, key) {
+          events.add('$key:${receipt.id}');
+          actor = null;
+        },
+      );
+      final attempt = await a.prepare(payload(), {tea.id: recipe});
+      await expectLater(
+        a.resume(expectedRequestKey: attempt.requestKey),
+        throwsStateError,
+      );
+      expect(events, hasLength(1));
+      expect(events.single.startsWith('${attempt.requestKey}:'), true);
+      expect(await AppDatabase.instance.db.query('orders'), hasLength(1));
+      expect(await ingredients.balanceMicroUnits(flour), 950000000);
+      actor = originalActor;
+      expect(await adapter().pending(), isNull);
+      await expectLater(
+        a.resume(expectedRequestKey: attempt.requestKey),
+        throwsStateError,
+      );
+      expect(await AppDatabase.instance.db.query('orders'), hasLength(1));
+      expect(events, hasLength(1));
+    },
+  );
   test('abandoned key stays unusable after reopen and new checkout', () async {
     final p = payload();
     final first = await adapter().prepare(p, {tea.id: recipe});
