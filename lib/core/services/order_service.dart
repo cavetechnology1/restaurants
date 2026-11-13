@@ -266,6 +266,21 @@ class OrderService {
     if (ingredientMode) await _beforeIngredientTransaction?.call();
     final order = await _db.db.transaction<OrderEntity>((txn) async {
       if (ingredientMode) {
+        final attemptTables = await txn.rawQuery(
+          "SELECT name FROM sqlite_master WHERE name='ingredient_checkout_attempts_v1'",
+        );
+        if (attemptTables.isNotEmpty) {
+          final tombstones = await txn.query(
+            'ingredient_checkout_attempts_v1',
+            columns: ['abandoned_at'],
+            where: 'request_key=?',
+            whereArgs: [ingredientSaleRequestKey],
+          );
+          if (tombstones.isNotEmpty &&
+              tombstones.single['abandoned_at'] != null) {
+            throw StateError('CHECKOUT_ATTEMPT_ABANDONED');
+          }
+        }
         final previous = await IngredientSaleRequestStore.replay(
           txn,
           ingredientSaleRequestKey!,

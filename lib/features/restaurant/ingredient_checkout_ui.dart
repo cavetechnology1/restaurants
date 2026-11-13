@@ -35,6 +35,10 @@ abstract class IngredientCheckoutUiAdapter {
   Future<List<IngredientRecipeChoice>> recipes(Set<int> productIds);
   Future<IngredientCheckoutRecovery?> pending();
   Future<OrderEntity> resume({required String expectedRequestKey});
+  Future<void> abandon({
+    required String expectedRequestKey,
+    required String reason,
+  });
 }
 
 class DisabledIngredientCheckoutUiAdapter
@@ -47,6 +51,11 @@ class DisabledIngredientCheckoutUiAdapter
   @override
   Future<IngredientCheckoutRecovery?> pending() async =>
       throw StateError('Not qualified');
+  @override
+  Future<void> abandon({
+    required String expectedRequestKey,
+    required String reason,
+  }) async => throw StateError('Not qualified');
   @override
   Future<OrderEntity> resume({required String expectedRequestKey}) async =>
       throw StateError('Not qualified');
@@ -228,7 +237,8 @@ class _IngredientRecipeSelectionDialogState
   }
 }
 
-/// No discard/edit action. This panel never prepares a new key. Adapter resume
+/// No deletion/edit action. Explicit terminal review retains history. This panel
+/// never prepares a new key. Adapter resume
 /// must reauthorize the actor and reconcile the original durable request.
 class IngredientCheckoutRecoveryPanel extends ConsumerStatefulWidget {
   const IngredientCheckoutRecoveryPanel({super.key, this.onResolved});
@@ -241,7 +251,7 @@ class IngredientCheckoutRecoveryPanel extends ConsumerStatefulWidget {
 class _IngredientCheckoutRecoveryPanelState
     extends ConsumerState<IngredientCheckoutRecoveryPanel> {
   IngredientCheckoutRecovery? _attempt;
-  bool _loading = true, _busy = false;
+  bool _loading = true, _busy = false, _reviewing = false;
   String? _error;
   int _generation = 0;
   @override
@@ -287,8 +297,96 @@ class _IngredientCheckoutRecoveryPanelState
     }
   }
 
+  Future<void> _abandon() async {
+    if (_busy || _reviewing || !_owner) return;
+    final actor = ref.read(currentUserProvider);
+    final key = _attempt!.requestKey;
+    String reason = '';
+    setState(() => _reviewing = true);
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder:
+            (ctx) => AlertDialog(
+              title: Text(
+                ingredientText(
+                  ctx,
+                  'Release uncommitted request?',
+                  'تحرير الطلب غير المكتمل؟',
+                ),
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      ingredientText(
+                        ctx,
+                        'This preserves history and does not refund money or restore stock. If payment is uncertain, keep it pending and review.',
+                        'يحفظ هذا الإجراء السجل ولا يعيد الأموال أو المخزون. إذا كانت حالة الدفع غير مؤكدة، احتفظ بالطلب للمراجعة.',
+                      ),
+                    ),
+                    TextFormField(
+                      onChanged: (value) => reason = value,
+                      maxLength: 160,
+                      decoration: InputDecoration(
+                        labelText: ingredientText(ctx, 'Reason', 'السبب'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(
+                    ingredientText(ctx, 'Keep pending', 'إبقاء معلّقاً'),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(
+                    ingredientText(ctx, 'Release request', 'تحرير الطلب'),
+                  ),
+                ),
+              ],
+            ),
+      );
+      if (confirmed != true || !mounted) return;
+      if (!identical(actor, ref.read(currentUserProvider)) ||
+          !_owner ||
+          _attempt?.requestKey != key) {
+        return;
+      }
+      if (reason.trim().isEmpty) throw ArgumentError('Reason required');
+      setState(() => _busy = true);
+      await ref
+          .read(ingredientCheckoutUiAdapterProvider)
+          .abandon(expectedRequestKey: key, reason: reason.trim());
+      if (!mounted ||
+          !identical(actor, ref.read(currentUserProvider)) ||
+          _attempt?.requestKey != key) {
+        return;
+      }
+      setState(() {
+        _attempt = null;
+        _error = null;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _error = 'abandon');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _reviewing = false;
+        });
+      }
+    }
+  }
+
   Future<void> _resume() async {
-    if (_busy || !_owner) return;
+    if (_busy || _reviewing || !_owner) return;
     final actor = ref.read(currentUserProvider);
     final key = _attempt!.requestKey;
     setState(() {
@@ -355,7 +453,7 @@ class _IngredientCheckoutRecoveryPanelState
               Text(_attempt!.itemsSummary),
               const SizedBox(height: 12),
               FilledButton(
-                onPressed: _busy ? null : _resume,
+                onPressed: _busy || _reviewing ? null : _resume,
                 child: Text(
                   t(
                     'Retry / reconcile original checkout',
@@ -364,6 +462,13 @@ class _IngredientCheckoutRecoveryPanelState
                 ),
               ),
             ],
+            if (_owner)
+              TextButton(
+                onPressed: _busy || _reviewing ? null : _abandon,
+                child: Text(
+                  t('Review uncommitted request', 'مراجعة الطلب غير المكتمل'),
+                ),
+              ),
             if (_error != null)
               Text(
                 t(

@@ -1,3 +1,4 @@
+import 'package:cave_restaurants/core/services/order_service.dart';
 import 'package:cave_restaurants/features/restaurant/ingredient_checkout_adapter.dart';
 import 'package:cave_restaurants/core/services/ingredient_checkout_coordinator.dart';
 import 'package:cave_restaurants/core/services/restaurant_ingredient_service.dart';
@@ -123,6 +124,59 @@ void main() {
 
   LocalIngredientCheckoutAdapter adapter() =>
       LocalIngredientCheckoutAdapter.forQualification(currentUser: () => actor);
+  test('abandoned key stays unusable after reopen and new checkout', () async {
+    final p = payload();
+    final first = await adapter().prepare(p, {tea.id: recipe});
+    await adapter().abandon(
+      expectedRequestKey: first.requestKey,
+      reason: 'No sale completed',
+    );
+    expect(await adapter().pending(), isNull);
+    expect(await ingredients.balanceMicroUnits(flour), 1000000000);
+    await AppDatabase.instance.close();
+    await AppDatabase.instance.init();
+    ingredients = RestaurantIngredientService(AppDatabase.instance.db);
+    final second = await adapter().prepare(p, {tea.id: recipe});
+    await expectLater(
+      p.commit(OrderService.forIngredientQualification(), first.requestKey),
+      throwsStateError,
+    );
+    expect((await adapter().pending())!.requestKey, second.requestKey);
+    await adapter().resume(expectedRequestKey: second.requestKey);
+    expect(await AppDatabase.instance.db.query('orders'), hasLength(1));
+    expect(await ingredients.balanceMicroUnits(flour), 950000000);
+  });
+  test(
+    'sale versus abandon race has one terminal outcome and no extra movement',
+    () async {
+      final first = await adapter().prepare(payload(), {tea.id: recipe});
+      Future<bool> attempt(Future<Object?> action) async {
+        try {
+          await action;
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      final outcomes = await Future.wait([
+        attempt(
+          adapter().abandon(
+            expectedRequestKey: first.requestKey,
+            reason: 'Cancel before commit',
+          ),
+        ),
+        attempt(adapter().resume(expectedRequestKey: first.requestKey)),
+      ]);
+      expect(outcomes.where((v) => v), hasLength(1));
+      final orders = await AppDatabase.instance.db.query('orders');
+      expect(
+        await ingredients.balanceMicroUnits(flour),
+        orders.isEmpty ? 1000000000 : 950000000,
+      );
+      expect(await adapter().pending(), isNull);
+    },
+  );
   test(
     'real local adapter selects explicit recipe then recovers immutable checkout',
     () async {

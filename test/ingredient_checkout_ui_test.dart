@@ -73,6 +73,19 @@ class FakeAdapter implements IngredientCheckoutUiAdapter {
 
   @override
   Future<IngredientCheckoutRecovery?> pending() async => recovery;
+  int abandoned = 0;
+  @override
+  Future<void> abandon({
+    required String expectedRequestKey,
+    required String reason,
+  }) async {
+    if (recovery?.requestKey != expectedRequestKey || reason.isEmpty) {
+      throw StateError('Invalid abandonment');
+    }
+    abandoned++;
+    recovery = null;
+  }
+
   @override
   Future<OrderEntity> resume({required String expectedRequestKey}) async {
     if (recovery?.requestKey != expectedRequestKey) {
@@ -116,6 +129,27 @@ void main() {
     await t.pumpAndSettle();
     return c;
   }
+
+  testWidgets('terminal review cancels safely and requires explicit reason', (
+    t,
+  ) async {
+    final a = FakeAdapter();
+    await show(t, a, const IngredientCheckoutRecoveryPanel());
+    await t.tap(find.text('Review uncommitted request'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Keep pending'));
+    await t.pumpAndSettle();
+    expect(a.abandoned, 0);
+    expect(a.recovery, isNotNull);
+    await t.tap(find.text('Review uncommitted request'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'Cashier cancelled before sale');
+    await t.tap(find.text('Release request'));
+    await t.pumpAndSettle();
+    expect(a.abandoned, 1);
+    expect(a.recovery, isNull);
+    expect(find.text('No pending checkout'), findsOneWidget);
+  });
 
   testWidgets(
     'default disabled does not invoke adapter or expose recipe choice',

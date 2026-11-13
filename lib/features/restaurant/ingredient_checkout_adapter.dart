@@ -132,6 +132,19 @@ class LocalIngredientCheckoutAdapter implements IngredientCheckoutUiAdapter {
   }
 
   @override
+  Future<void> abandon({
+    required String expectedRequestKey,
+    required String reason,
+  }) async {
+    final actor = _actor();
+    await _coordinator.abandon(
+      expectedRequestKey: expectedRequestKey,
+      reason: reason,
+    );
+    _same(actor);
+  }
+
+  @override
   Future<OrderEntity> resume({required String expectedRequestKey}) async {
     final actor = _actor();
     final receipt = await _coordinator.resume(

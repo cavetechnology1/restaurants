@@ -158,4 +158,156 @@ void main() {
       );
     },
   );
+  const ownedPayload = '{"version":1,"userId":7,"items":[1]}';
+  Future<IngredientCheckoutAttempt> abandon(
+    IngredientCheckoutAttempt a, {
+    int actor = 7,
+    String reason = 'User canceled before payment',
+    String? expected,
+  }) => store.abandon(
+    expectedRequestKey: a.requestKey,
+    expectedPayload: expected ?? a.payload,
+    actorId: actor,
+    reason: reason,
+  );
+  test(
+    'abandon is immutable audited terminal state and does not affect newer slot',
+    () async {
+      final a = await store.prepare(
+        scope: 'local-register',
+        payload: ownedPayload,
+      );
+      final terminal = await abandon(a);
+      expect(terminal.abandonedBy, 7);
+      expect(terminal.abandonedReason, 'User canceled before payment');
+      expect(terminal.abandonedAt, isNotNull);
+      expect(terminal.payload, a.payload);
+      expect(await store.pending('local-register'), isNull);
+      final newer = await store.prepare(
+        scope: 'local-register',
+        payload: ownedPayload,
+      );
+      expect(newer.requestKey, isNot(a.requestKey));
+      await db.close();
+      db = await databaseFactoryFfi.openDatabase('${dir.path}/test.db');
+      store = IngredientCheckoutAttemptStore(db);
+      expect((await abandon(a)).abandonedAt, terminal.abandonedAt);
+      expect(
+        (await store.pending('local-register'))!.requestKey,
+        newer.requestKey,
+      );
+      await expectLater(
+        abandon(a, reason: 'different reason'),
+        throwsStateError,
+      );
+      await expectLater(
+        store.markCommitted(
+          requestKey: a.requestKey,
+          orderId: 1,
+          expectedManifest: 'x',
+        ),
+        throwsStateError,
+      );
+      for (final change in [
+        {'abandoned_at': null},
+        {'abandoned_reason': 'changed'},
+        {'order_id': 1},
+        {'payload': '{}'},
+      ]) {
+        await expectLater(
+          db.update(
+            'ingredient_checkout_attempts_v1',
+            change,
+            where: 'request_key=?',
+            whereArgs: [a.requestKey],
+          ),
+          throwsA(isA<DatabaseException>()),
+        );
+      }
+      await expectLater(
+        db.delete(
+          'ingredient_checkout_attempts_v1',
+          where: 'request_key=?',
+          whereArgs: [a.requestKey],
+        ),
+        throwsA(isA<DatabaseException>()),
+      );
+      expect(await db.query('orders'), isEmpty);
+    },
+  );
+  test('wrong actor payload and empty reason cannot release pending', () async {
+    final a = await store.prepare(scope: '1', payload: ownedPayload);
+    await expectLater(abandon(a, actor: 8), throwsStateError);
+    await expectLater(
+      abandon(a, expected: '{"version":1,"userId":7,"items":[2]}'),
+      throwsStateError,
+    );
+    await expectLater(abandon(a, reason: ' '), throwsArgumentError);
+    expect((await store.pending('1'))!.requestKey, a.requestKey);
+  });
+  test(
+    'sale-first and dangling receipt evidence prohibit abandonment',
+    () async {
+      final a = await store.prepare(scope: '1', payload: ownedPayload);
+      await db.transaction((t) async {
+        await t.insert('orders', {'id': 1});
+        await t.insert('restaurant_sale_requests_v1', {
+          'request_key': a.requestKey,
+          'order_id': 1,
+          'manifest': 'x',
+        });
+      });
+      await expectLater(abandon(a), throwsStateError);
+      await db.delete('orders'); // Fake dangling mapping still MUST block.
+      await expectLater(abandon(a), throwsStateError);
+      expect((await store.pending('1'))!.requestKey, a.requestKey);
+    },
+  );
+  test('abandon-first guarded sale transaction refuses old key', () async {
+    final a = await store.prepare(scope: '1', payload: ownedPayload);
+    await abandon(a);
+    await expectLater(
+      db.transaction((t) async {
+        final row =
+            (await t.query(
+              'ingredient_checkout_attempts_v1',
+              where: 'request_key=?',
+              whereArgs: [a.requestKey],
+            )).single;
+        if (row['abandoned_at'] != null) throw StateError('abandoned');
+        await t.insert('orders', {'id': 1});
+        await t.insert('restaurant_sale_requests_v1', {
+          'request_key': a.requestKey,
+          'order_id': 1,
+          'manifest': 'x',
+        });
+      }),
+      throwsStateError,
+    );
+    expect(await db.query('orders'), isEmpty);
+    expect(await db.query('restaurant_sale_requests_v1'), isEmpty);
+  });
+  test('legacy schema migrates without replacing unresolved payload', () async {
+    await db.execute(
+      'CREATE TABLE ingredient_checkout_attempts_v1(request_key TEXT PRIMARY KEY,scope TEXT NOT NULL,payload TEXT NOT NULL,order_id INTEGER UNIQUE,created_at TEXT NOT NULL)',
+    );
+    await db.execute(
+      'CREATE UNIQUE INDEX ingredient_checkout_pending_scope_v1 ON ingredient_checkout_attempts_v1(scope) WHERE order_id IS NULL',
+    );
+    final canonical = IngredientCheckoutAttemptStore.canonicalPayload(
+      ownedPayload,
+    );
+    await db.insert('ingredient_checkout_attempts_v1', {
+      'request_key': 'old-key',
+      'scope': '1',
+      'payload': canonical,
+      'created_at': 'old-time',
+    });
+    final a = (await store.pending('1'))!;
+    expect(a.requestKey, 'old-key');
+    expect(a.payload, canonical);
+    await abandon(a);
+    await store.prepare(scope: '1', payload: ownedPayload);
+    expect(await db.query('ingredient_checkout_attempts_v1'), hasLength(2));
+  });
 }

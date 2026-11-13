@@ -411,6 +411,24 @@ class IngredientCheckoutCoordinator {
     return attempt;
   }
 
+  Future<void> abandon({
+    required String expectedRequestKey,
+    required String reason,
+  }) async {
+    final attempt = await pending();
+    if (attempt == null || attempt.requestKey != expectedRequestKey) {
+      throw StateError('CHECKOUT_ATTEMPT_CHANGED');
+    }
+    final payload = IngredientCheckoutPayload.decode(attempt.payload);
+    _authorize(payload.userId);
+    await _store.abandon(
+      expectedRequestKey: expectedRequestKey,
+      expectedPayload: attempt.payload,
+      actorId: payload.userId,
+      reason: reason,
+    );
+  }
+
   Future<OrderEntity> resume({String? expectedRequestKey}) async {
     final attempt = await pending();
     if (attempt == null) throw StateError('NO_PENDING_CHECKOUT');
