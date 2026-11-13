@@ -1,3 +1,5 @@
+import 'dart:convert';
+import '../../core/services/ingredient_payment_journal.dart';
 import 'package:flutter/foundation.dart';
 import '../../core/auth/permissions.dart';
 import '../../core/database/app_database.dart';
@@ -8,6 +10,20 @@ import '../../core/services/restaurant_ingredient_service.dart';
 import '../../core/utils/money.dart';
 import 'ingredient_checkout_ui.dart';
 import 'ingredient_inventory_provider.dart' show ingredientDecimal;
+
+class IngredientPaymentRecovery {
+  const IngredientPaymentRecovery({
+    required this.entry,
+    required this.basis,
+    required this.summary,
+    this.receipt,
+  });
+  final IngredientPaymentJournalEntry entry;
+  final IngredientCheckoutPayload basis;
+  final IngredientCheckoutRecovery summary;
+  final OrderEntity? receipt;
+  bool get awaitingTender => entry.finalPayload == null;
+}
 
 /// Dormant local UI bridge. No production provider selects the qualification
 /// constructor. Never gives a new actor another actor's pending sale details.
@@ -91,6 +107,118 @@ class LocalIngredientCheckoutAdapter implements IngredientCheckoutUiAdapter {
     return List.unmodifiable(result);
   }
 
+  Future<IngredientPaymentJournalEntry> beginTender(
+    IngredientCheckoutPayload unpaidBasis,
+  ) async {
+    final actor = _actor();
+    if (unpaidBasis.userId != actor.id) {
+      throw StateError('CHECKOUT_ACTOR_CHANGED');
+    }
+    final entry = await _coordinator.beginTender(unpaidBasis);
+    _same(actor);
+    return entry;
+  }
+
+  Future<IngredientCheckoutAttempt> recordTender({
+    required String expectedRequestKey,
+    required IngredientCheckoutPayload payload,
+  }) async {
+    final actor = _actor();
+    if (payload.userId != actor.id) throw StateError('CHECKOUT_ACTOR_CHANGED');
+    final result = await _coordinator.recordTender(
+      expectedRequestKey: expectedRequestKey,
+      payload: payload,
+    );
+    _same(actor);
+    return result;
+  }
+
+  Future<IngredientPaymentRecovery?> paymentJournal() async {
+    final actor = _actor();
+    final entry = await _coordinator.unresolvedPayment();
+    _same(actor);
+    if (entry == null) return null;
+    final map = jsonDecode(entry.basis) as Map<String, dynamic>;
+    map['paidAmount'] = 0;
+    map['tenderRows'] = [];
+    final basis = IngredientCheckoutPayload.decode(jsonEncode(map));
+    final receipt =
+        entry.finalPayload == null
+            ? null
+            : await _coordinator.reconcilePaymentReceipt(
+              expectedRequestKey: entry.requestKey,
+            );
+    _same(actor);
+    return IngredientPaymentRecovery(
+      entry: entry,
+      basis: basis,
+      receipt: receipt,
+      summary: _summary(entry.requestKey, basis),
+    );
+  }
+
+  IngredientCheckoutRecovery _summary(
+    String key,
+    IngredientCheckoutPayload payload,
+  ) {
+    final precision = MoneyPrecision(payload.decimalPlaces);
+    final units =
+        payload.items.fold<int>(
+          0,
+          (sum, i) => sum + precision.units(i.lineTotal),
+        ) -
+        precision.units(payload.discountAmount) +
+        precision.units(payload.taxAmount) +
+        precision.units(payload.serviceCharge);
+    return IngredientCheckoutRecovery(
+      requestKey: key,
+      userId: payload.userId,
+      tableNumber: payload.tableNumber,
+      amount: precision.value(units).toStringAsFixed(payload.decimalPlaces),
+      currencyCode: payload.currencyCode,
+      itemsSummary: payload.items
+          .map((i) => '${i.product.name} × ${i.qty}')
+          .join('\n'),
+    );
+  }
+
+  Future<OrderEntity?> reconcilePaymentReceipt({
+    required String expectedRequestKey,
+  }) async {
+    final actor = _actor();
+    final receipt = await _coordinator.reconcilePaymentReceipt(
+      expectedRequestKey: expectedRequestKey,
+    );
+    _same(actor);
+    return receipt;
+  }
+
+  Future<void> declareNoCash({
+    required String expectedRequestKey,
+    required String reason,
+  }) async {
+    final actor = _actor();
+    await _coordinator.declareNoCash(
+      expectedRequestKey: expectedRequestKey,
+      reason: reason,
+    );
+    _same(actor);
+  }
+
+  Future<void> reviewReceipt({
+    required String expectedRequestKey,
+    required int orderId,
+    required String reason,
+  }) async {
+    final actor = _actor();
+    await _coordinator.acknowledgePaymentReceipt(
+      expectedRequestKey: expectedRequestKey,
+      orderId: orderId,
+      reason: reason,
+    );
+    _same(actor);
+  }
+
   Future<IngredientCheckoutAttempt> prepare(
     IngredientCheckoutPayload draft,
     Map<int, String> selectedRecipes,
@@ -152,9 +280,19 @@ class LocalIngredientCheckoutAdapter implements IngredientCheckoutUiAdapter {
   @override
   Future<OrderEntity> resume({required String expectedRequestKey}) async {
     final actor = _actor();
-    final receipt = await _coordinator.resume(
-      expectedRequestKey: expectedRequestKey,
-    );
+    final journal = await _coordinator.unresolvedPayment();
+    if (journal != null && journal.requestKey != expectedRequestKey) {
+      throw StateError('PAYMENT_CHANGED');
+    }
+    final existing =
+        journal == null
+            ? null
+            : await _coordinator.reconcilePaymentReceipt(
+              expectedRequestKey: expectedRequestKey,
+            );
+    final receipt =
+        existing ??
+        await _coordinator.resume(expectedRequestKey: expectedRequestKey);
     onCommitted?.call(receipt, expectedRequestKey);
     _same(actor);
     return receipt;

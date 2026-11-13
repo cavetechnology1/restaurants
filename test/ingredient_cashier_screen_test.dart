@@ -1,3 +1,6 @@
+import 'package:cave_restaurants/core/services/ingredient_checkout_coordinator.dart';
+import 'package:cave_restaurants/core/services/restaurant_ingredient_service.dart';
+import 'package:cave_restaurants/core/models/restaurant_ingredient.dart';
 import "package:cave_restaurants/features/restaurant/table_session.dart";
 
 import 'dart:io';
@@ -69,6 +72,10 @@ class _Adapter extends LocalIngredientCheckoutAdapter {
   @override
   bool get enabled => true;
   IngredientCheckoutRecovery? unresolved = _pending;
+  bool actualJournal = false;
+  @override
+  Future<IngredientPaymentRecovery?> paymentJournal() async =>
+      actualJournal ? await super.paymentJournal() : null;
   int reads = 0, resumes = 0;
   final keys = <String>[];
   @override
@@ -80,7 +87,8 @@ class _Adapter extends LocalIngredientCheckoutAdapter {
 
   @override
   Future<OrderEntity> resume({required String expectedRequestKey}) async {
-    if (currentUser()?.id != 1 || unresolved?.requestKey != expectedRequestKey) {
+    if (currentUser()?.id != 1 ||
+        unresolved?.requestKey != expectedRequestKey) {
       throw StateError('CHECKOUT_ATTEMPT_CHANGED');
     }
     resumes++;
@@ -426,6 +434,104 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });
       await tester.pump();
+    },
+  );
+  testWidgets(
+    'durable unpaid journal survives empty-cart fresh provider and SQLite reopen',
+    (tester) async {
+      late String key;
+      adapter.actualJournal = true;
+      await tester.runAsync(() async {
+        final db = AppDatabase.instance.db;
+        await db.update('shop_profile', {'track_stock': 0}, where: 'id=1');
+        final id = await db.insert('products', {
+          'name': 'Journal tea',
+          'sku': 'journal-tea',
+          'barcode': '',
+          'sell_price': 2,
+        });
+        final tea = ProductEntity.fromMap(
+          (await db.query('products', where: 'id=?', whereArgs: [id])).single,
+        );
+        final ingredients = RestaurantIngredientService(db);
+        final flour = await ingredients.createIngredient(
+          'Journal flour',
+          IngredientMeasure.mass,
+        );
+        await ingredients.recordMovement(
+          ingredientId: flour,
+          delta: IngredientQuantity.parse('1000', IngredientUnit.gram),
+          reason: IngredientMovementReason.opening,
+          sourceReference: 'fake opening',
+          idempotencyKey: 'journal-opening',
+        );
+        final recipe = await ingredients.createRecipeVersion(id, [
+          IngredientRecipeLine(
+            ingredientId: flour,
+            quantity: IngredientQuantity.parse('25', IngredientUnit.gram),
+          ),
+        ]);
+        final entry = await adapter.beginTender(
+          IngredientCheckoutPayload(
+            items: [CartItem(product: tea, qty: 2, unitPrice: 2)],
+            userId: 1,
+            discountAmount: 0,
+            taxAmount: 0,
+            paidAmount: 0,
+            paymentMethod: 'cash',
+            currencyCode: 'USD',
+            exchangeRate: 1,
+            decimalPlaces: 2,
+            ingredientRecipeVersions: {id: recipe},
+          ),
+        );
+        key = entry.requestKey;
+      });
+      await mount(tester, key: const ValueKey('durable-first'));
+      expect(find.text('Durable payment review'), findsOneWidget);
+      expect(find.textContaining('Journal tea'), findsOneWidget);
+      expect(find.widgetWithIcon(FilledButton, Icons.payment), findsNothing);
+      expect(adapter.resumes, 0);
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(() async {
+        await AppDatabase.instance.close();
+        await AppDatabase.instance.init();
+      });
+      container.dispose();
+      container = ProviderContainer(
+        overrides: [
+          ingredientCashierEnabledProvider.overrideWithValue(true),
+          ingredientCashierAdapterProvider.overrideWithValue(adapter),
+          ingredientCashierTableServiceProvider.overrideWith((ref) => tabs),
+        ],
+      );
+      container.read(currentUserProvider.notifier).state = _cashier;
+      await mount(tester, key: const ValueKey('durable-reopened'));
+      expect(container.read(ingredientCashierUncertainProvider), false);
+      expect(container.read(cartProvider), isEmpty);
+      expect(find.text('Durable payment review'), findsOneWidget);
+      expect(find.widgetWithIcon(FilledButton, Icons.payment), findsNothing);
+      await tester.runAsync(() async {
+        expect((await adapter.paymentJournal())!.entry.requestKey, key);
+      });
+      container.read(currentUserProvider.notifier).state = _other;
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Journal tea'), findsNothing);
+      expect(find.widgetWithIcon(FilledButton, Icons.payment), findsNothing);
+      container.read(currentUserProvider.notifier).state = _cashier;
+      // Alternate native SQLite completion and Flutter microtasks across both
+      // the stale actor read and its queued latest-actor refresh.
+      for (var i = 0; i < 10; i++) {
+        await tester.pump();
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 30));
+        });
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Durable payment review'), findsOneWidget);
+      expect(adapter.resumes, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
     },
   );
 }

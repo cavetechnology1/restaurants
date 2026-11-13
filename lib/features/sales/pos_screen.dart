@@ -1,3 +1,7 @@
+import '../../core/utils/money.dart';
+import 'dart:convert';
+import '../restaurant/ingredient_checkout_adapter.dart';
+import '../restaurant/ingredient_payment_recovery_panel.dart';
 import 'dart:async';
 import '../restaurant/ingredient_cashier_bridge.dart';
 import '../restaurant/ingredient_checkout_ui.dart';
@@ -127,6 +131,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
       _ingredientBlocked = true,
       _ingredientChecking = false;
   bool _ingredientFinishing = false;
+  bool _ingredientRefreshPending = false;
+  IngredientPaymentRecovery? _paymentJournal;
+  bool _paymentActionBusy = false;
   bool get _ingredientRecovered =>
       ref.read(ingredientCashierReviewProvider) != null;
   IngredientCashierBridge get _ingredientBridge {
@@ -166,7 +173,11 @@ class _PosScreenState extends ConsumerState<PosScreen>
   Future<void> _checkIngredientRecovery({
     bool allowDuringCheckout = false,
   }) async {
-    if (!mounted || _ingredientChecking || !_ingredientEnabled) return;
+    if (!mounted || !_ingredientEnabled) return;
+    if (_ingredientChecking) {
+      _ingredientRefreshPending = true;
+      return;
+    }
     if (!allowDuringCheckout && ref.read(tableCheckoutBusyProvider)) return;
     final actor = ref.read(currentUserProvider);
     setState(() {
@@ -174,25 +185,173 @@ class _PosScreenState extends ConsumerState<PosScreen>
       _ingredientBlocked = true;
     });
     try {
-      final pending = await _ingredientBridge.pending();
+      final journal =
+          await ref.read(ingredientCashierAdapterProvider).paymentJournal();
+      final pending =
+          journal == null ? await _ingredientBridge.pending() : null;
       if (!mounted || !identical(actor, ref.read(currentUserProvider))) return;
       setState(() {
+        _paymentJournal = journal;
         _ingredientChecked = true;
         _ingredientBlocked =
+            journal != null ||
             pending != null ||
             _ingredientRecovered ||
             ref.read(ingredientCashierUncertainProvider);
       });
       if (!_ingredientBlocked) await _enterTable();
     } catch (_) {
-      if (mounted) {
+      if (mounted && identical(actor, ref.read(currentUserProvider))) {
         setState(() {
+          _paymentJournal = null; // Never expose the prior actor's journal.
           _ingredientBlocked = true;
           _ingredientChecked = true;
         });
       }
     } finally {
-      if (mounted) setState(() => _ingredientChecking = false);
+      if (mounted) {
+        setState(() => _ingredientChecking = false);
+        if (_ingredientRefreshPending ||
+            !identical(actor, ref.read(currentUserProvider))) {
+          _ingredientRefreshPending = false;
+          Future.microtask(
+            () => _checkIngredientRecovery(
+              allowDuringCheckout: allowDuringCheckout,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _paymentAction(
+    String key,
+    Future<void> Function(LocalIngredientCheckoutAdapter adapter) action,
+  ) async {
+    final lease = ref.read(tableCheckoutBusyProvider.notifier);
+    if (_paymentActionBusy ||
+        lease.state ||
+        _paymentJournal?.entry.requestKey != key) {
+      return;
+    }
+    final actor = ref.read(currentUserProvider);
+    final adapter = ref.read(ingredientCashierAdapterProvider);
+    setState(() => _paymentActionBusy = true);
+    lease.state = true;
+    try {
+      final current = await adapter.paymentJournal();
+      if (!mounted ||
+          !identical(actor, ref.read(currentUserProvider)) ||
+          current?.entry.requestKey != key) {
+        throw StateError('PAYMENT_CHANGED');
+      }
+      await action(adapter);
+      if (mounted && identical(actor, ref.read(currentUserProvider))) {
+        final remaining = await adapter.paymentJournal();
+        if (mounted &&
+            identical(actor, ref.read(currentUserProvider)) &&
+            remaining == null) {
+          ref.read(ingredientCashierUncertainProvider.notifier).state = false;
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        CaveToast.show(
+          context,
+          ingredientText(
+            context,
+            'Payment remains blocked. Verify the original request and try again.',
+            'يبقى الدفع محظوراً. تحقق من الطلب الأصلي وحاول مجدداً.',
+          ),
+        );
+      }
+    } finally {
+      lease.state = false;
+      if (mounted) {
+        setState(() => _paymentActionBusy = false);
+        await _checkIngredientRecovery();
+      }
+    }
+  }
+
+  Future<void> _declareJournalNoCash(
+    IngredientPaymentRecovery payment,
+    String reason,
+  ) => _paymentAction(payment.entry.requestKey, (adapter) async {
+    await adapter.declareNoCash(
+      expectedRequestKey: payment.entry.requestKey,
+      reason: reason,
+    );
+    // Durable state is checked by the caller before any unlock.
+  });
+  Future<void> _recordJournalCash(
+    IngredientPaymentRecovery payment,
+    double received,
+    double change,
+  ) => _paymentAction(payment.entry.requestKey, (adapter) async {
+    final precision = MoneyPrecision(payment.basis.decimalPlaces);
+    if (precision.units(received) - precision.units(change) !=
+        precision.units(double.parse(payment.summary.amount))) {
+      throw ArgumentError(
+        'Recorded net cash must exactly equal the frozen total',
+      );
+    }
+    final map = jsonDecode(payment.basis.encode()) as Map<String, dynamic>;
+    map['paidAmount'] = received - change;
+    map['tenderRows'] = [
+      OrderTenderEntity(
+        id: 0,
+        orderId: 0,
+        kind: 'tender',
+        currencyCode: payment.basis.currencyCode,
+        amount: received,
+        amountInBase: received,
+      ).toMap(),
+      if (change > 0)
+        OrderTenderEntity(
+          id: 0,
+          orderId: 0,
+          kind: 'change',
+          currencyCode: payment.basis.currencyCode,
+          amount: change,
+          amountInBase: change,
+        ).toMap(),
+    ];
+    await adapter.recordTender(
+      expectedRequestKey: payment.entry.requestKey,
+      payload: IngredientCheckoutPayload.decode(jsonEncode(map)),
+    );
+    // Recording a declared prior tender never automatically executes a sale.
+  });
+  Future<void> _retryJournal(IngredientPaymentRecovery payment) =>
+      _paymentAction(payment.entry.requestKey, (adapter) async {
+        Future<void> run() async {
+          try {
+            await adapter.resume(expectedRequestKey: payment.entry.requestKey);
+          } finally {
+            if (payment.summary.tableNumber != null) {
+              _tabs.invalidatePendingWrites(payment.summary.tableNumber!);
+            }
+          }
+        }
+
+        if (payment.summary.tableNumber == null) {
+          await run();
+        } else {
+          await _tabs.exclusive(payment.summary.tableNumber!, run);
+        }
+      });
+  Future<void> _reviewJournal(IngredientPaymentRecovery payment) async {
+    if (payment.receipt == null ||
+        _paymentActionBusy ||
+        ref.read(tableCheckoutBusyProvider)) {
+      return;
+    }
+    ref.read(ingredientCashierReviewProvider.notifier).state = payment.summary;
+    if (payment.summary.tableNumber == null) {
+      await _newCartAfterIngredientRecovery();
+    } else {
+      await _finishIngredientRecovery();
     }
   }
 
@@ -200,6 +359,16 @@ class _PosScreenState extends ConsumerState<PosScreen>
     if (!mounted) return;
     setState(() => _ingredientBlocked = true);
     unawaited(_finishIngredientRecovery());
+  }
+
+  void _resetReviewedSaleFields() {
+    _discountAmount = 0;
+    _taxAmount = 0;
+    _selectedCustomerId = null;
+    _card = null;
+    _useReward = false;
+    _paymentMethod = 'cash';
+    _appliedDiscountCode = null;
   }
 
   Future<void> _finishIngredientRecovery() async {
@@ -242,8 +411,31 @@ class _PosScreenState extends ConsumerState<PosScreen>
           return;
         }
       }
+      // Keep journal durable until this explicit original receipt review.
+      if (_paymentJournal?.entry.requestKey == recovered.requestKey) {
+        final payment = _paymentJournal!;
+        if (payment.receipt == null) return;
+        await ref
+            .read(ingredientCashierAdapterProvider)
+            .reviewReceipt(
+              expectedRequestKey: recovered.requestKey,
+              orderId: payment.receipt!.id,
+              reason: 'Operator reviewed receipt and authoritative table',
+            );
+        if (!mounted ||
+            !identical(actor, ref.read(currentUserProvider)) ||
+            ref.read(ingredientCashierReviewProvider)?.requestKey !=
+                recovered.requestKey) {
+          return;
+        }
+      }
+      // Reset only the same original table, never unrelated cart fields.
+      if (active == table) _resetReviewedSaleFields();
       // A different current cart stays untouched. Only the original table was recovered.
+      ref.read(ingredientCashierUncertainProvider.notifier).state = false;
       ref.read(ingredientCashierReviewProvider.notifier).state = null;
+    } catch (_) {
+      return; // Durable journal remains blocked if acknowledgement failed.
     } finally {
       _ingredientFinishing = false;
       lease.state = false;
@@ -259,6 +451,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
         ref.read(activeTableProvider) != null) {
       return;
     }
+    final reviewedCart = ref.read(cartProvider);
     final confirmed = await showDialog<bool>(
       context: context,
       builder:
@@ -302,11 +495,43 @@ class _PosScreenState extends ConsumerState<PosScreen>
         !identical(actor, ref.read(currentUserProvider)) ||
         ref.read(ingredientCashierReviewProvider)?.requestKey !=
             recovered.requestKey ||
-        ref.read(activeTableProvider) != null) {
+        ref.read(activeTableProvider) != null ||
+        !identical(reviewedCart, ref.read(cartProvider))) {
       return;
     }
-    ref.read(cartProvider.notifier).clear();
-    ref.read(ingredientCashierReviewProvider.notifier).state = null;
+    final lease = ref.read(tableCheckoutBusyProvider.notifier);
+    if (lease.state) return;
+    lease.state = true;
+    try {
+      if (_paymentJournal?.entry.requestKey == recovered.requestKey) {
+        final payment = _paymentJournal!;
+        if (payment.receipt == null) return;
+        await ref
+            .read(ingredientCashierAdapterProvider)
+            .reviewReceipt(
+              expectedRequestKey: recovered.requestKey,
+              orderId: payment.receipt!.id,
+              reason:
+                  'Operator reviewed receipt and explicitly cleared current cart',
+            );
+      }
+      if (!mounted ||
+          !identical(actor, ref.read(currentUserProvider)) ||
+          ref.read(ingredientCashierReviewProvider)?.requestKey !=
+              recovered.requestKey ||
+          ref.read(activeTableProvider) != null ||
+          !identical(reviewedCart, ref.read(cartProvider))) {
+        return;
+      }
+      ref.read(cartProvider.notifier).clear();
+      _resetReviewedSaleFields();
+      ref.read(ingredientCashierUncertainProvider.notifier).state = false;
+      ref.read(ingredientCashierReviewProvider.notifier).state = null;
+    } catch (_) {
+      return;
+    } finally {
+      lease.state = false;
+    }
     await _checkIngredientRecovery();
   }
 
@@ -1594,6 +1819,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
       await _checkoutFlight.run(_completeCheckout);
     } finally {
       lease.state = false;
+      if (mounted && _ingredientEnabled && _ingredientLocked) {
+        await _checkIngredientRecovery();
+      }
     }
   }
 
@@ -1721,6 +1949,43 @@ class _PosScreenState extends ConsumerState<PosScreen>
         return;
       }
     }
+    String? ingredientJournalKey;
+    if (ingredientRecipes != null) {
+      try {
+        if (widget.table != null &&
+            _tabs.generation(widget.table!) != frozenGeneration) {
+          throw TableSettlementConflict();
+        }
+        final basis = IngredientCheckoutPayload(
+          items: cart,
+          userId: user.id,
+          customerId: frozenCustomer,
+          discountAmount: frozenDiscount,
+          taxAmount: frozenTax,
+          paidAmount: 0,
+          paymentMethod: 'cash',
+          currencyCode: baseCurrency,
+          exchangeRate: 1,
+          decimalPlaces: frozenPrecision,
+          loyaltyRedeemed: frozenReward,
+          tableNumber: widget.table,
+          expectedTableItems: frozenExpected,
+          tableRemainingItems: frozenRemaining,
+          serviceCharge: serviceCharge,
+          serviceChargePercent: frozenServicePercent,
+          ingredientRecipeVersions: ingredientRecipes,
+        );
+        final entry = await ref
+            .read(ingredientCashierAdapterProvider)
+            .beginTender(basis);
+        ingredientJournalKey = entry.requestKey;
+        if (!mounted || !identical(user, ref.read(currentUserProvider))) return;
+        setState(() => _ingredientBlocked = true);
+      } catch (_) {
+        if (mounted) await _checkIngredientRecovery(allowDuringCheckout: true);
+        return; // Existing or ambiguous intent never authorizes a new collection.
+      }
+    }
     // The customer screen: what they are paying, until the sale is done or
     // cancelled.
     String payMoney(double amount) => displayMoney(
@@ -1811,7 +2076,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
       );
       if (tenderResult == null) {
         backToBill();
-        return;
+        if (ingredientJournalKey != null && mounted) {
+          await _checkIngredientRecovery(allowDuringCheckout: true);
+        }
+        return; // No inference that cash was not collected.
       }
       // Cash acceptance is already an ambiguous external outcome even if a
       // session/table guard or disposal prevents the subsequent durable prepare.
@@ -1974,9 +2242,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   ref.read(ingredientCashierUncertainProvider.notifier).state =
                       true;
                   setState(() => _ingredientBlocked = true);
-                  final attempt = await adapter.prepare(
-                    draft,
-                    ingredientRecipes,
+                  final attempt = await adapter.recordTender(
+                    expectedRequestKey: ingredientJournalKey!,
+                    payload: draft,
                   );
                   return adapter.resume(expectedRequestKey: attempt.requestKey);
                 })()
@@ -2071,41 +2339,20 @@ class _PosScreenState extends ConsumerState<PosScreen>
     if (!mounted) return;
     if (ingredientRecipes != null) {
       // Qualification path: no implicit printing or remote/loyalty side effects.
-      final sameActor = identical(user, ref.read(currentUserProvider));
-      final safeTill =
-          table == null &&
-          sameActor &&
-          identical(ref.read(cartProvider), cart) &&
-          ref.read(activeTableProvider) == null;
-      final safeTable =
-          table != null && sameActor && ref.read(activeTableProvider) == table;
-      if (safeTill) cartState.clear();
-      if (safeTill || safeTable) {
-        ref.read(ingredientCashierReviewProvider.notifier).state = null;
-      }
-      if (!safeTill && !safeTable) {
-        ref
-            .read(ingredientCashierReviewProvider.notifier)
-            .state = IngredientCheckoutRecovery(
-          requestKey: 'receipt:${sale.id}',
-          userId: user.id,
-          amount: sale.totalAmount.toString(),
-          currencyCode: sale.currencyCode,
-          itemsSummary: cart.map((i) => i.product.name).join(', '),
-          tableNumber: table,
-        );
-      }
-      setState(() {
-        _ingredientBlocked = !safeTill && !safeTable;
-        _ingredientChecked = true;
-        if (safeTill || safeTable) {
-          _discountAmount = 0;
-          _taxAmount = 0;
-          _selectedCustomerId = null;
-          _useReward = false;
-          _paymentMethod = 'cash';
-        }
-      });
+      // Journal remains active even after sale acknowledgement. Fresh success
+      // also requires explicit receipt/cart review; never unlock automatically.
+      ref
+          .read(ingredientCashierReviewProvider.notifier)
+          .state = IngredientCheckoutRecovery(
+        requestKey: ingredientJournalKey!,
+        userId: user.id,
+        amount: sale.totalAmount.toString(),
+        currencyCode: sale.currencyCode,
+        itemsSummary: cart.map((i) => i.product.name).join(', '),
+        tableNumber: table,
+      );
+      setState(() => _ingredientBlocked = true);
+      await _checkIngredientRecovery(allowDuringCheckout: true);
       CaveToast.showOn(messenger, '${t.tr('receipt')}: ${sale.receiptNumber}');
       return;
     }
@@ -2460,11 +2707,16 @@ class _PosScreenState extends ConsumerState<PosScreen>
         _tableLoadGeneration++;
         _tableLoading =
             false; // A new actor may start a fresh authoritative load.
+        _paymentJournal = null;
         _ingredientChecked = false;
         _ingredientBlocked = true;
         Future.microtask(_checkIngredientRecovery);
       }
     });
+    final paymentJournal =
+        _paymentJournal?.entry.actorId == ref.watch(currentUserProvider)?.id
+            ? _paymentJournal
+            : null;
     if (_ingredientLocked) {
       return AppShell(
         currentRoute: Routes.pos,
@@ -2475,16 +2727,36 @@ class _PosScreenState extends ConsumerState<PosScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  ProviderScope(
-                    overrides: [
-                      ingredientCheckoutUiAdapterProvider.overrideWithValue(
-                        _ingredientBridge,
+                  if (paymentJournal != null)
+                    IngredientPaymentRecoveryPanel(
+                      payment: paymentJournal,
+                      busy:
+                          _paymentActionBusy ||
+                          _ingredientFinishing ||
+                          ref.watch(tableCheckoutBusyProvider),
+                      onNoCash:
+                          (reason) =>
+                              _declareJournalNoCash(paymentJournal, reason),
+                      onRecordReceived:
+                          (received, change) => _recordJournalCash(
+                            paymentJournal,
+                            received,
+                            change,
+                          ),
+                      onRetry: () => _retryJournal(paymentJournal),
+                      onReview: () => _reviewJournal(paymentJournal),
+                    )
+                  else
+                    ProviderScope(
+                      overrides: [
+                        ingredientCheckoutUiAdapterProvider.overrideWithValue(
+                          _ingredientBridge,
+                        ),
+                      ],
+                      child: IngredientCheckoutRecoveryPanel(
+                        onResolved: _ingredientResolved,
                       ),
-                    ],
-                    child: IngredientCheckoutRecoveryPanel(
-                      onResolved: _ingredientResolved,
                     ),
-                  ),
                   Text(
                     ingredientText(
                       context,
@@ -2500,7 +2772,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                         'تحتاج نتيجة الدفع إلى مراجعة يدوية. لا تحصّل المبلغ مجدداً.',
                       ),
                     ),
-                  if (_ingredientRecovered)
+                  if (_ingredientRecovered && _paymentJournal == null)
                     TextButton(
                       onPressed:
                           ref

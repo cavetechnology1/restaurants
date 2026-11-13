@@ -7,6 +7,7 @@ import 'package:cave_restaurants/core/models/restaurant_ingredient.dart';
 // only carry what's new, QR orders added to a bill count as sent, and
 // paying closes the bill. Real database (same setup as the migration tests).
 import 'dart:io';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -260,6 +261,131 @@ void main() {
         role: 'cashier',
       );
       await expectLater(adapter().pending(), throwsStateError);
+      expect(await AppDatabase.instance.db.query('orders'), isEmpty);
+    },
+  );
+  IngredientCheckoutPayload unpaid() {
+    final map = jsonDecode(payload().encode()) as Map<String, dynamic>;
+    map['paidAmount'] = 0;
+    return IngredientCheckoutPayload.decode(jsonEncode(map));
+  }
+
+  IngredientCheckoutPayload receivedTender() => payload(
+    tenderRows: [
+      const OrderTenderEntity(
+        id: 0,
+        orderId: 0,
+        kind: 'tender',
+        currencyCode: 'USD',
+        amount: 4,
+        amountInBase: 4,
+      ),
+    ],
+  );
+
+  test(
+    'adapter journal persists unpaid barrier through reopen and explicit no-cash review',
+    () async {
+      final entry = await adapter().beginTender(unpaid());
+      expect((await adapter().paymentJournal())!.awaitingTender, true);
+      await expectLater(adapter().beginTender(unpaid()), throwsStateError);
+      await AppDatabase.instance.close();
+      await AppDatabase.instance.init();
+      final recovered = (await adapter().paymentJournal())!;
+      expect(recovered.entry.requestKey, entry.requestKey);
+      expect(recovered.basis.paidAmount, 0);
+      expect(recovered.basis.tenderRows, isEmpty);
+      expect(recovered.receipt, isNull);
+      await adapter().declareNoCash(
+        expectedRequestKey: entry.requestKey,
+        reason: 'Operator confirms no cash received in fake test',
+      );
+      expect(await adapter().paymentJournal(), isNull);
+      expect(await AppDatabase.instance.db.query('orders'), isEmpty);
+      await expectLater(
+        adapter().recordTender(
+          expectedRequestKey: entry.requestKey,
+          payload: receivedTender(),
+        ),
+        throwsStateError,
+      );
+    },
+  );
+
+  test(
+    'adapter journal remains after receipt acknowledgement and reopen until explicit review',
+    () async {
+      final entry = await adapter().beginTender(unpaid());
+      await adapter().recordTender(
+        expectedRequestKey: entry.requestKey,
+        payload: receivedTender(),
+      );
+      final receipt = await adapter().resume(
+        expectedRequestKey: entry.requestKey,
+      );
+      expect(await adapter().pending(), isNull);
+      await AppDatabase.instance.close();
+      await AppDatabase.instance.init();
+      final recovered = (await adapter().paymentJournal())!;
+      expect(recovered.entry.requestKey, entry.requestKey);
+      expect(recovered.receipt!.id, receipt.id);
+      expect(recovered.awaitingTender, false);
+      await expectLater(adapter().beginTender(unpaid()), throwsStateError);
+      expect(
+        (await adapter().resume(expectedRequestKey: entry.requestKey)).id,
+        receipt.id,
+      );
+      await expectLater(
+        adapter().declareNoCash(
+          expectedRequestKey: entry.requestKey,
+          reason: 'Cannot discard received cash',
+        ),
+        throwsStateError,
+      );
+      await adapter().reviewReceipt(
+        expectedRequestKey: entry.requestKey,
+        orderId: receipt.id,
+        reason: 'Reviewed original fake receipt',
+      );
+      expect(await adapter().paymentJournal(), isNull);
+      expect(await AppDatabase.instance.db.query('orders'), hasLength(1));
+      expect(
+        await RestaurantIngredientService(
+          AppDatabase.instance.db,
+        ).balanceMicroUnits(flour),
+        950000000,
+      );
+      expect(
+        await AppDatabase.instance.db.query('ingredient_payment_events_v1'),
+        hasLength(3),
+      );
+    },
+  );
+
+  test(
+    'different actor cannot view or resolve durable payment journal',
+    () async {
+      final original = actor;
+      final entry = await adapter().beginTender(unpaid());
+      actor = const UserSession(
+        id: 999,
+        username: 'other',
+        displayName: 'Other',
+        role: 'owner',
+      );
+      await expectLater(adapter().paymentJournal(), throwsStateError);
+      await expectLater(
+        adapter().declareNoCash(
+          expectedRequestKey: entry.requestKey,
+          reason: 'Wrong operator',
+        ),
+        throwsStateError,
+      );
+      actor = original;
+      expect(
+        (await adapter().paymentJournal())!.entry.requestKey,
+        entry.requestKey,
+      );
       expect(await AppDatabase.instance.db.query('orders'), isEmpty);
     },
   );
