@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Opt-in fake-data SIGKILL/reopen QA. Not a packaged-app lifecycle test."""
 import json
+import argparse
 import os
 from pathlib import Path
 import shutil
@@ -11,7 +12,13 @@ import time
 import uuid
 
 REPO = Path(__file__).resolve().parents[1]
-WORKER = 'test/support/ingredient_process_restart_worker.dart'
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--journal', action='store_true', help='Qualify dormant durable payment-journal boundaries')
+args = parser.parse_args()
+WORKER = ('test/support/ingredient_journal_restart_worker.dart' if args.journal
+          else 'test/support/ingredient_process_restart_worker.dart')
+BOUNDARIES = (['begun', 'recorded', 'sale', 'ack', 'no_cash', 'reviewed'] if args.journal
+              else ['prepared', 'sale', 'ack', 'abandoned'])
 FLUTTER = shutil.which('flutter')
 if not FLUTTER:
     raise SystemExit('Flutter already installed is required; nothing will be installed.')
@@ -39,7 +46,7 @@ def stop_owned_group(process):
         os.killpg(process.pid, signal.SIGKILL)
         process.wait(timeout=10)
 
-for boundary in ['prepared', 'sale', 'ack', 'abandoned']:
+for boundary in BOUNDARIES:
     if shutil.disk_usage(REPO).free < 2 * 1024**3:
         raise SystemExit('Stopping QA to preserve the 2 GiB reserve.')
     root = Path(tempfile.mkdtemp(prefix='restaurants-checkout-crash-')).resolve()
@@ -78,4 +85,4 @@ for boundary in ['prepared', 'sale', 'ack', 'abandoned']:
     finally:
         stop_owned_group(process)
         stop_owned_group(verifier)
-print('Four fake-data boundaries verified; native product UI remains unqualified.')
+print(f'{len(BOUNDARIES)} fake-data boundaries verified; native product UI remains unqualified.')

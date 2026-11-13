@@ -281,6 +281,30 @@ class OrderService {
             throw StateError('CHECKOUT_ATTEMPT_ABANDONED');
           }
         }
+        final journals = await txn.rawQuery(
+          "SELECT name FROM sqlite_master WHERE name='ingredient_payment_journal_v1'",
+        );
+        if (journals.isNotEmpty) {
+          final journal = await txn.query(
+            'ingredient_payment_journal_v1',
+            where: 'request_key=?',
+            whereArgs: [ingredientSaleRequestKey],
+          );
+          if (journal.isNotEmpty &&
+              (journal.single['terminal_kind'] == 'no_cash' ||
+                  journal.single['final_payload'] == null ||
+                  journal.single['sale_manifest'] != ingredientManifest)) {
+            throw StateError('PAYMENT_JOURNAL_CONFLICT');
+          }
+          final active = await txn.query(
+            'ingredient_payment_journal_v1',
+            where: 'terminal_kind IS NULL',
+          );
+          if (active.isNotEmpty &&
+              active.single['request_key'] != ingredientSaleRequestKey) {
+            throw StateError('UNRESOLVED_PAYMENT_JOURNAL');
+          }
+        }
         final previous = await IngredientSaleRequestStore.replay(
           txn,
           ingredientSaleRequestKey!,

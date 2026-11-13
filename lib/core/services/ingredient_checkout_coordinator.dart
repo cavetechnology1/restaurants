@@ -1,3 +1,4 @@
+import 'ingredient_payment_journal.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../auth/permissions.dart';
@@ -261,7 +262,10 @@ class IngredientCheckoutCoordinator {
     }
   }
 
-  Future<void> _validateBeforePrepare(IngredientCheckoutPayload p) async {
+  Future<void> _validateBeforePrepare(
+    IngredientCheckoutPayload p, {
+    bool preTender = false,
+  }) async {
     if (p.userId <= 0 ||
         p.items.isEmpty ||
         p.currencyCode.isEmpty ||
@@ -309,7 +313,7 @@ class IngredientCheckoutCoordinator {
         precision.units(p.discountAmount) +
         precision.units(p.taxAmount) +
         precision.units(p.serviceCharge);
-    if (total < 0 || precision.units(p.paidAmount) < total) {
+    if (total < 0 || (!preTender && precision.units(p.paidAmount) < total)) {
       throw ArgumentError('Completed sale required');
     }
     if (p.tenderRows.any(
@@ -323,7 +327,8 @@ class IngredientCheckoutCoordinator {
     )) {
       throw ArgumentError('Invalid tenders');
     }
-    if (p.tenderRows.isNotEmpty &&
+    if (!preTender &&
+        p.tenderRows.isNotEmpty &&
         p.tenderRows.fold<int>(
               0,
               (sum, t) =>
@@ -386,6 +391,139 @@ class IngredientCheckoutCoordinator {
         }
       }
     }
+  }
+
+  IngredientPaymentJournal get _journal =>
+      IngredientPaymentJournal(AppDatabase.instance.db);
+  Future<IngredientPaymentJournalEntry> beginTender(
+    IngredientCheckoutPayload basis,
+  ) async {
+    _authorize(basis.userId);
+    if (basis.paidAmount != 0 || basis.tenderRows.isNotEmpty) {
+      throw ArgumentError('Pre-tender basis cannot include received tender');
+    }
+    // Validate economics without inventing any collected amount.
+    await _validateBeforePrepare(basis, preTender: true);
+    _authorize(basis.userId);
+    final result = await _journal.begin(
+      basis: IngredientPaymentJournal.basisOf(basis.encode()),
+      actorId: basis.userId,
+    );
+    _authorize(basis.userId);
+    return result;
+  }
+
+  Future<IngredientPaymentJournalEntry?> unresolvedPayment() async {
+    if (!_enabled) throw StateError('INGREDIENT_CHECKOUT_NOT_QUALIFIED');
+    final result = await _journal.active();
+    if (result != null) _authorize(result.actorId);
+    return result;
+  }
+
+  Future<IngredientCheckoutAttempt> recordTender({
+    required String expectedRequestKey,
+    required IngredientCheckoutPayload payload,
+  }) async {
+    _authorize(payload.userId);
+    if (payload.tenderRows.isEmpty) {
+      throw ArgumentError('Explicit recorded tender required');
+    }
+    await _validateBeforePrepare(payload);
+    _authorize(payload.userId);
+    final result = await _journal.recordTender(
+      expectedKey: expectedRequestKey,
+      expectedBasis: IngredientPaymentJournal.basisOf(payload.encode()),
+      finalPayload: payload.encode(),
+      saleManifest: payload.saleManifest(payload.currencyCode),
+      actorId: payload.userId,
+    );
+    _authorize(payload.userId);
+    return result;
+  }
+
+  Future<void> declareNoCash({
+    required String expectedRequestKey,
+    required String reason,
+  }) async {
+    final entry = await unresolvedPayment();
+    if (entry == null || entry.requestKey != expectedRequestKey) {
+      throw StateError('PAYMENT_CHANGED');
+    }
+    _authorize(entry.actorId);
+    await _journal.declareNoCash(
+      expectedKey: expectedRequestKey,
+      actorId: entry.actorId,
+      reason: reason,
+    );
+  }
+
+  Future<OrderEntity?> reconcilePaymentReceipt({
+    required String expectedRequestKey,
+  }) async {
+    final entry = await unresolvedPayment();
+    if (entry == null || entry.requestKey != expectedRequestKey) {
+      throw StateError('PAYMENT_CHANGED');
+    }
+    _authorize(entry.actorId);
+    final db = AppDatabase.instance.db;
+    final exists = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE name='restaurant_sale_requests_v1'",
+    );
+    if (exists.isEmpty) return null;
+    final mappings = await db.query(
+      'restaurant_sale_requests_v1',
+      where: 'request_key=?',
+      whereArgs: [expectedRequestKey],
+    );
+    if (mappings.isEmpty) return null;
+    if (mappings.length != 1 ||
+        entry.finalPayload == null ||
+        mappings.single['manifest'] != entry.saleManifest) {
+      throw StateError('PAYMENT_RECEIPT_CONFLICT');
+    }
+    final receipts = await db.query(
+      'orders',
+      where: 'id=?',
+      whereArgs: [mappings.single['order_id']],
+    );
+    if (receipts.length != 1) throw StateError('PAYMENT_RECEIPT_CONFLICT');
+    final payload = IngredientCheckoutPayload.decode(entry.finalPayload!);
+    if (payload.saleManifest(payload.currencyCode) != entry.saleManifest) {
+      throw StateError('PAYMENT_RECEIPT_CONFLICT');
+    }
+    final receipt = OrderEntity.fromMap(receipts.single);
+    if (receipt.userId != entry.actorId) {
+      throw StateError('PAYMENT_RECEIPT_CONFLICT');
+    }
+    _authorize(entry.actorId);
+    await _store.markCommitted(
+      requestKey: expectedRequestKey,
+      orderId: receipt.id,
+      expectedManifest: entry.saleManifest!,
+    );
+    _authorize(entry.actorId);
+    return receipt;
+  }
+
+  Future<void> acknowledgePaymentReceipt({
+    required String expectedRequestKey,
+    required int orderId,
+    required String reason,
+  }) async {
+    final entry = await unresolvedPayment();
+    if (entry == null ||
+        entry.requestKey != expectedRequestKey ||
+        entry.saleManifest == null) {
+      throw StateError('PAYMENT_CHANGED');
+    }
+    _authorize(entry.actorId);
+    await _journal.reviewReceipt(
+      expectedKey: expectedRequestKey,
+      actorId: entry.actorId,
+      orderId: orderId,
+      expectedManifest: entry.saleManifest!,
+      reason: reason,
+    );
   }
 
   Future<IngredientCheckoutAttempt> prepare(

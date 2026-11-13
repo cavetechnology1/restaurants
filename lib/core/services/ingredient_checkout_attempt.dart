@@ -119,6 +119,16 @@ class IngredientCheckoutAttemptStore {
     final canonical = canonicalPayload(payload);
     await ensureSchema();
     return database.transaction((txn) async {
+      final journalExists = await txn.rawQuery(
+        "SELECT name FROM sqlite_master WHERE name='ingredient_payment_journal_v1'",
+      );
+      if (journalExists.isNotEmpty &&
+          (await txn.query(
+            'ingredient_payment_journal_v1',
+            where: 'terminal_kind IS NULL',
+          )).isNotEmpty) {
+        throw StateError('UNRESOLVED_PAYMENT_JOURNAL');
+      }
       final pending = await txn.query(
         'ingredient_checkout_attempts_v1',
         where: 'scope=? AND order_id IS NULL AND abandoned_at IS NULL',
@@ -226,6 +236,18 @@ class IngredientCheckoutAttemptStore {
     }
     await ensureSchema();
     return database.transaction((txn) async {
+      final journalExists = await txn.rawQuery(
+        "SELECT name FROM sqlite_master WHERE name='ingredient_payment_journal_v1'",
+      );
+      if (journalExists.isNotEmpty &&
+          (await txn.query(
+            'ingredient_payment_journal_v1',
+            where: 'request_key=?',
+            whereArgs: [expectedRequestKey],
+          )).isNotEmpty) {
+        throw StateError('PAYMENT_JOURNAL_REVIEW_REQUIRED');
+      }
+
       final rows = await txn.query(
         'ingredient_checkout_attempts_v1',
         where: 'request_key=?',
@@ -249,7 +271,8 @@ class IngredientCheckoutAttemptStore {
         throw StateError('Checkout receipt exists or needs reconciliation');
       }
       if (attempt.abandonedAt != null) {
-        if (attempt.abandonedBy != actorId || attempt.abandonedReason != reason) {
+        if (attempt.abandonedBy != actorId ||
+            attempt.abandonedReason != reason) {
           throw StateError('Abandon metadata conflict');
         }
         return attempt;
