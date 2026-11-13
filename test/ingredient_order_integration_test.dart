@@ -92,14 +92,20 @@ void main() {
     double qty = 2,
     double paid = 4,
     bool enabled = true,
+    Future<void> Function()? beforeIngredientTransaction,
     String? selectedRecipe,
+    Map<int, String>? recipeSelection,
     String? table,
     List<CartItem>? expected,
     List<CartItem>? remaining,
   }) async {
     final users = await AppDatabase.instance.db.query('users', limit: 1);
     final service =
-        enabled ? OrderService.forIngredientQualification() : OrderService();
+        enabled
+            ? OrderService.forIngredientQualification(
+              beforeIngredientTransaction: beforeIngredientTransaction,
+            )
+            : OrderService();
     return service.createOrder(
       items: [CartItem(product: tea, qty: qty, unitPrice: 2)],
       userId: users.single['id'] as int,
@@ -109,7 +115,8 @@ void main() {
       paymentMethod: 'cash',
       currencyCode: 'USD',
       exchangeRate: 1,
-      ingredientRecipeVersions: {tea.id: selectedRecipe ?? recipe},
+      ingredientRecipeVersions:
+          recipeSelection ?? {tea.id: selectedRecipe ?? recipe},
       ingredientSaleRequestKey: key,
       tableNumber: table,
       expectedTableItems: expected,
@@ -293,6 +300,282 @@ void main() {
       expect(await AppDatabase.instance.db.query('orders'), isEmpty);
       expect(await AppDatabase.instance.db.query('order_items'), isEmpty);
       expect(await ingredients.balanceMicroUnits(flour), 1000000000);
+      expect(await productStock(), 20);
+    },
+  );
+  test(
+    'full table settlement survives reopen and exact retry without recharging',
+    () async {
+      final bill = [CartItem(product: tea, qty: 2, unitPrice: 2)];
+      await TableTabService().save('full', bill);
+      final first = await sell(
+        key: 'full',
+        table: 'full',
+        expected: bill,
+        remaining: [],
+      );
+      expect(await TableTabService().load('full'), isEmpty);
+      final before = await AppDatabase.instance.db.query(
+        'ingredient_sale_consumption_v1',
+      );
+      await AppDatabase.instance.close();
+      await AppDatabase.instance.init();
+      ingredients = RestaurantIngredientService(AppDatabase.instance.db);
+      final replay = await sell(
+        key: 'full',
+        table: 'full',
+        expected: bill,
+        remaining: [],
+      );
+      expect(replay.id, first.id);
+      expect(await AppDatabase.instance.db.query('orders'), hasLength(1));
+      expect(await ingredients.balanceMicroUnits(flour), 950000000);
+      expect(await productStock(), 20);
+      expect(
+        await AppDatabase.instance.db.query('ingredient_sale_consumption_v1'),
+        before,
+      );
+      expect(await TableTabService().load('full'), isEmpty);
+    },
+  );
+  test(
+    'partial table checkout preserves remainder across restart and sequential sale',
+    () async {
+      final full = [CartItem(product: tea, qty: 4, unitPrice: 2)];
+      final rest = [CartItem(product: tea, qty: 2, unitPrice: 2)];
+      await TableTabService().save('split', full);
+      final first = await sell(
+        key: 'split-1',
+        table: 'split',
+        expected: full,
+        remaining: rest,
+      );
+      expect((await TableTabService().load('split')).single.qty, 2);
+      expect(await ingredients.balanceMicroUnits(flour), 950000000);
+      final firstSnapshot = await AppDatabase.instance.db.query(
+        'ingredient_sale_consumption_v1',
+        where: 'order_id=?',
+        whereArgs: [first.id],
+      );
+      final newerRecipe = await ingredients.createRecipeVersion(tea.id, [
+        IngredientRecipeLine(
+          ingredientId: flour,
+          quantity: IngredientQuantity.parse('30', IngredientUnit.gram),
+        ),
+      ]);
+      await AppDatabase.instance.close();
+      await AppDatabase.instance.init();
+      ingredients = RestaurantIngredientService(AppDatabase.instance.db);
+      expect(
+        (await sell(
+          key: 'split-1',
+          table: 'split',
+          expected: full,
+          remaining: rest,
+        )).id,
+        first.id,
+      );
+      expect((await TableTabService().load('split')).single.qty, 2);
+      final second = await sell(
+        key: 'split-2',
+        table: 'split',
+        expected: rest,
+        remaining: [],
+        selectedRecipe: newerRecipe,
+      );
+      expect(second.id, isNot(first.id));
+      expect(await TableTabService().load('split'), isEmpty);
+      expect(await ingredients.balanceMicroUnits(flour), 890000000);
+      expect(await productStock(), 20);
+      expect(await AppDatabase.instance.db.query('orders'), hasLength(2));
+      expect(
+        await AppDatabase.instance.db.query(
+          'ingredient_sale_consumption_v1',
+          where: 'order_id=?',
+          whereArgs: [first.id],
+        ),
+        firstSnapshot,
+      );
+      final latest =
+          (await AppDatabase.instance.db.query(
+            'ingredient_sale_consumption_v1',
+            where: 'order_id=?',
+            whereArgs: [second.id],
+          )).single;
+      expect(latest['recipe_id'], newerRecipe);
+      expect(latest['consumed_micro'], 60000000);
+      expect(
+        (await sell(
+          key: 'split-2',
+          table: 'split',
+          expected: rest,
+          remaining: [],
+          selectedRecipe: newerRecipe,
+        )).id,
+        second.id,
+      );
+      expect(await ingredients.balanceMicroUnits(flour), 890000000);
+    },
+  );
+  test(
+    'failed partial ingredient sale keeps whole table and no partial accounting',
+    () async {
+      final full = [CartItem(product: tea, qty: 4, unitPrice: 2)];
+      final rest = [CartItem(product: tea, qty: 2, unitPrice: 2)];
+      await TableTabService().save('short', full);
+      await ingredients.recordMovement(
+        ingredientId: flour,
+        delta: IngredientQuantity.parse('-980', IngredientUnit.gram),
+        reason: IngredientMovementReason.waste,
+        sourceReference: 'test shortage',
+        idempotencyKey: 'shortage',
+      );
+      await expectLater(
+        sell(key: 'short', table: 'short', expected: full, remaining: rest),
+        throwsStateError,
+      );
+      expect((await TableTabService().load('short')).single.qty, 4);
+      expect(await AppDatabase.instance.db.query('orders'), isEmpty);
+      expect(await AppDatabase.instance.db.query('order_items'), isEmpty);
+      expect(
+        await AppDatabase.instance.db.query('restaurant_sale_requests_v1'),
+        isEmpty,
+      );
+      expect(
+        await AppDatabase.instance.db.query('ingredient_sale_consumption_v1'),
+        isEmpty,
+      );
+      expect(await ingredients.balanceMicroUnits(flour), 20000000);
+      expect(await productStock(), 20);
+    },
+  );
+  test(
+    'empty unknown and other-product recipe selections fail without sale',
+    () async {
+      await expectLater(sell(recipeSelection: {}), throwsArgumentError);
+      await expectLater(
+        sell(selectedRecipe: 'does-not-exist'),
+        throwsStateError,
+      );
+      final db = AppDatabase.instance.db;
+      final other = await db.insert('products', {
+        'name': 'Other',
+        'sku': 'other',
+        'barcode': '',
+        'sell_price': 1,
+      });
+      final wrong = await ingredients.createRecipeVersion(other, [
+        IngredientRecipeLine(
+          ingredientId: flour,
+          quantity: IngredientQuantity.parse('10', IngredientUnit.gram),
+        ),
+      ]);
+      await expectLater(sell(selectedRecipe: wrong), throwsStateError);
+      await expectLater(
+        sell(recipeSelection: {other: wrong}),
+        throwsArgumentError,
+      );
+      expect(await db.query('orders'), isEmpty);
+      expect(await db.query('order_items'), isEmpty);
+      expect(await ingredients.balanceMicroUnits(flour), 1000000000);
+      expect(await productStock(), 20);
+    },
+  );
+  test(
+    'subset recipe selection rejects mixed sale rather than omit stock',
+    () async {
+      final db = AppDatabase.instance.db;
+      final id = await db.insert('products', {
+        'name': 'Second',
+        'sku': 'second',
+        'barcode': '',
+        'sell_price': 1,
+      });
+      final other = ProductEntity.fromMap(
+        (await db.query('products', where: 'id=?', whereArgs: [id])).single,
+      );
+      final users = await db.query('users', limit: 1);
+      await expectLater(
+        OrderService.forIngredientQualification().createOrder(
+          items: [
+            CartItem(product: tea, qty: 1, unitPrice: 2),
+            CartItem(product: other, qty: 1, unitPrice: 1),
+          ],
+          userId: users.single['id'] as int,
+          discountAmount: 0,
+          taxAmount: 0,
+          paidAmount: 3,
+          paymentMethod: 'cash',
+          currencyCode: 'USD',
+          exchangeRate: 1,
+          ingredientRecipeVersions: {tea.id: recipe},
+          ingredientSaleRequestKey: 'subset',
+        ),
+        throwsArgumentError,
+      );
+      expect(await db.query('orders'), isEmpty);
+      expect(await db.query('order_items'), isEmpty);
+      expect(await ingredients.balanceMicroUnits(flour), 1000000000);
+      expect(await productStock(), 20);
+    },
+  );
+  test(
+    'policy changed before transaction rejects new sale but preserves prior replay',
+    () async {
+      final db = AppDatabase.instance.db;
+      final bill = [CartItem(product: tea, qty: 2, unitPrice: 2)];
+      await TableTabService().save('policy', bill);
+      Future<void> turnOn() async {
+        await db.update('shop_profile', {'track_stock': 1}, where: 'id=1');
+      }
+
+      await expectLater(
+        sell(
+          key: 'policy-new',
+          table: 'policy',
+          expected: bill,
+          remaining: [],
+          beforeIngredientTransaction: turnOn,
+        ),
+        throwsStateError,
+      );
+      expect(await db.query('orders'), isEmpty);
+      expect(await db.query('order_items'), isEmpty);
+      expect(await db.query('ingredient_sale_consumption_v1'), isEmpty);
+      expect(await db.query('restaurant_sale_requests_v1'), isEmpty);
+      expect((await TableTabService().load('policy')).single.qty, 2);
+      expect(await ingredients.balanceMicroUnits(flour), 1000000000);
+      expect(await productStock(), 20);
+      await db.update('shop_profile', {'track_stock': 0}, where: 'id=1');
+      final receipt = await sell(
+        key: 'policy-new',
+        table: 'policy',
+        expected: bill,
+        remaining: [],
+      );
+      final snapshots = await db.query('ingredient_sale_consumption_v1');
+      final replay = await sell(
+        key: 'policy-new',
+        table: 'policy',
+        expected: bill,
+        remaining: [],
+        beforeIngredientTransaction: turnOn,
+      );
+      expect(replay.id, receipt.id);
+      // Also replay when the initial cached setting is already ON.
+      expect(
+        (await sell(
+          key: 'policy-new',
+          table: 'policy',
+          expected: bill,
+          remaining: [],
+        )).id,
+        receipt.id,
+      );
+      expect(await db.query('orders'), hasLength(1));
+      expect(await db.query('ingredient_sale_consumption_v1'), snapshots);
+      expect(await TableTabService().load('policy'), isEmpty);
+      expect(await ingredients.balanceMicroUnits(flour), 950000000);
       expect(await productStock(), 20);
     },
   );

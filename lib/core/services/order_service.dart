@@ -18,13 +18,18 @@ import 'package:cave_restaurants/core/services/cloud_sync_service.dart';
 import 'package:cave_restaurants/core/services/exact_wire_intent.dart';
 
 class OrderService {
-  OrderService() : _ingredientConsumptionEnabled = false;
+  OrderService()
+    : _ingredientConsumptionEnabled = false,
+      _beforeIngredientTransaction = null;
 
   /// Qualification only. The customer app never opts in until separately reviewed.
   @visibleForTesting
-  OrderService.forIngredientQualification()
-    : _ingredientConsumptionEnabled = true;
+  OrderService.forIngredientQualification({
+    Future<void> Function()? beforeIngredientTransaction,
+  }) : _ingredientConsumptionEnabled = true,
+       _beforeIngredientTransaction = beforeIngredientTransaction;
   final bool _ingredientConsumptionEnabled;
+  final Future<void> Function()? _beforeIngredientTransaction;
   final _db = AppDatabase.instance;
   final _uuid = const Uuid();
 
@@ -109,7 +114,9 @@ class OrderService {
     final recipes = Map<int, String>.unmodifiable(
       ingredientRecipeVersions ?? const {},
     );
-    if (recipes.keys.any((id) => !items.any((item) => item.product.id == id)) ||
+    if ((ingredientMode &&
+            items.any((item) => !recipes.containsKey(item.product.id))) ||
+        recipes.keys.any((id) => !items.any((item) => item.product.id == id)) ||
         recipes.values.any((id) => id.trim().isEmpty)) {
       throw ArgumentError('Recipe selection does not match sale items');
     }
@@ -248,6 +255,7 @@ class OrderService {
 
     final cloudContext = await _captureCloudContext();
 
+    if (ingredientMode) await _beforeIngredientTransaction?.call();
     final order = await _db.db.transaction<OrderEntity>((txn) async {
       if (ingredientMode) {
         final previous = await IngredientSaleRequestStore.replay(
@@ -257,7 +265,14 @@ class OrderService {
         );
         if (previous != null) return previous;
         // Mixed finished/raw stock semantics are not qualified. Never double deduct.
-        if (trackStock) {
+        final currentPolicy = await txn.query(
+          'shop_profile',
+          columns: ['track_stock'],
+          where: 'id = 1',
+        );
+        if (trackStock ||
+            currentPolicy.isEmpty ||
+            currentPolicy.single['track_stock'] != 0) {
           throw StateError('INGREDIENT_MODE_REQUIRES_FINISHED_STOCK_OFF');
         }
       }
