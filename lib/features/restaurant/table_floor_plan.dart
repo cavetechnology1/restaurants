@@ -88,6 +88,10 @@ class _TableFloorPlanState extends State<TableFloorPlan> {
     }
   }
 
+  String phrase(String key, String en, String ar) =>
+      widget.labels[key] ??
+      (Directionality.of(context) == TextDirection.rtl ? ar : en);
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -96,11 +100,16 @@ class _TableFloorPlanState extends State<TableFloorPlan> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: 12,
+          runSpacing: 10,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text(label('title'), style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              label('title'),
+              style: Theme.of(
+                context,
+              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+            ),
             if (!_editing && widget.canEdit)
               OutlinedButton.icon(
                 onPressed: _edit,
@@ -110,7 +119,7 @@ class _TableFloorPlanState extends State<TableFloorPlan> {
             else if (_editing && widget.canEdit) ...[
               FilledButton.icon(
                 onPressed: _saving ? null : _save,
-                icon: const Icon(Icons.save_outlined),
+                icon: const Icon(Icons.check_rounded),
                 label: Text(label('save')),
               ),
               TextButton(
@@ -127,32 +136,71 @@ class _TableFloorPlanState extends State<TableFloorPlan> {
           ],
         ),
         const SizedBox(height: 8),
-        Text(label(_editing ? 'hint' : 'openHint')),
+        Text(
+          label(_editing ? 'hint' : 'openHint'),
+          style: TextStyle(color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 16,
+          runSpacing: 10,
+          children: [
+            _Legend(
+              icon: Icons.circle_outlined,
+              color: cs.outline,
+              text: phrase('free', 'No open bill', 'لا توجد فاتورة مفتوحة'),
+            ),
+            _Legend(
+              icon: Icons.receipt_long_outlined,
+              color: cs.primary,
+              text: phrase('busy', 'Open bill', 'فاتورة مفتوحة'),
+            ),
+            _Legend(
+              icon: Icons.restaurant_rounded,
+              color: cs.tertiary,
+              text: phrase('ready', 'Kitchen ready', 'جاهز من المطبخ'),
+            ),
+            _Legend(
+              icon: Icons.notifications_active_outlined,
+              color: cs.error,
+              text: phrase('attention', 'Staff attention', 'طلب انتباه مسجّل'),
+            ),
+          ],
+        ),
         if (_failed)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.only(top: 12),
             child: Text(label('failed'), style: TextStyle(color: cs.error)),
           ),
-        if (_saving) const LinearProgressIndicator(),
-        const SizedBox(height: 12),
+        if (_saving)
+          const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: LinearProgressIndicator(),
+          ),
+        const SizedBox(height: 16),
         LayoutBuilder(
           builder: (context, constraints) {
-            // Keep readable targets on narrow phones; horizontal scrolling retains
-            // physical left/right placement even when the interface is RTL.
-            final width = math.max(720.0, constraints.maxWidth);
-            const tileWidth = 148.0;
-            final textScale = math.max(
+            final scale = math.max(
               1.0,
               MediaQuery.textScalerOf(context).scale(20) / 20,
             );
+            // Furniture has its own footprint; larger text grows the entire room,
+            // never flips physical coordinates in an RTL interface.
+            final tileWidth = 208.0 + (scale - 1) * 96;
+            final furnitureHeight = 166.0 + (scale - 1) * 64;
             final tileHeight =
-                (widget.statusDetails == null ? 116.0 : 248.0) * textScale;
-            final height = math.max(
-              tileHeight + 100.0,
-              (widget.tables.length / 4).ceil() * (tileHeight + 29),
+                furnitureHeight +
+                (widget.statusDetails == null ? 70 : 186) * scale;
+            const margin = 32.0;
+            final width = math.max(
+              tileWidth * 4 + 96 + margin * 2,
+              constraints.maxWidth,
             );
-            final dx = width - tileWidth - 32;
-            final dy = height - tileHeight - 32;
+            final rows = math.max(1, (widget.tables.length / 4).ceil());
+            final height =
+                rows * tileHeight + (rows - 1) * 48 + margin * 2 + 96;
+            final dx = width - tileWidth - margin * 2;
+            final dy = height - tileHeight - margin * 2;
             return Directionality(
               textDirection: TextDirection.ltr,
               child: SingleChildScrollView(
@@ -160,149 +208,289 @@ class _TableFloorPlanState extends State<TableFloorPlan> {
                 child: SizedBox(
                   width: width,
                   height: height,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: cs.surfaceContainerLowest,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: cs.outlineVariant),
-                    ),
-                    child: Stack(
-                      children: [
-                        for (
-                          var index = 0;
-                          index < widget.tables.length;
-                          index++
-                        )
-                          () {
-                            final name = widget.tables[index];
-                            final position =
-                                ((_editing ? _draft : widget.positions)[name] ??
-                                        RestaurantFloorPlan.defaultPosition(
-                                          index,
-                                          widget.tables.length,
-                                        ))
-                                    .clamped();
-                            final busy = widget.busyTables.contains(name);
-                            return Positioned(
-                              left: 16 + position.x * dx,
-                              top: 16 + position.y * dy,
-                              width: tileWidth,
-                              height: tileHeight,
-                              child: GestureDetector(
-                                key: ValueKey('floor-table-$name'),
-                                onPanUpdate:
-                                    _editing && !_saving
-                                        ? (event) => setState(() {
-                                          final current =
-                                              _draft[name] ?? position;
-                                          _draft[name] =
-                                              TablePosition(
-                                                current.x + event.delta.dx / dx,
-                                                current.y + event.delta.dy / dy,
-                                              ).clamped();
-                                        })
-                                        : null,
-                                child: Directionality(
-                                  textDirection: contentDirection,
-                                  child: Material(
-                                    color:
-                                        widget.attentionTables.contains(name)
-                                            ? cs.errorContainer
-                                            : widget.readyTables.contains(name)
-                                            ? cs.tertiaryContainer
-                                            : busy
-                                            ? cs.primaryContainer
-                                            : cs.surfaceContainerHigh,
-                                    borderRadius: BorderRadius.circular(18),
-                                    child: InkWell(
-                                      onTap:
-                                          _editing
-                                              ? null
-                                              : () => widget.onOpen(name),
-                                      borderRadius: BorderRadius.circular(18),
-                                      child: Semantics(
-                                        button: !_editing,
-                                        label:
-                                            '${label('table')} $name, ${widget.tableDetails(name)}, ${widget.statusDetails?.call(name) ?? ''}',
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(12),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: CustomPaint(
+                      painter: _RoomFloorPainter(cs, _editing),
+                      child: Stack(
+                        children: [
+                          for (
+                            var index = 0;
+                            index < widget.tables.length;
+                            index++
+                          )
+                            () {
+                              final name = widget.tables[index];
+                              final position =
+                                  ((_editing
+                                              ? _draft
+                                              : widget.positions)[name] ??
+                                          RestaurantFloorPlan.defaultPosition(
+                                            index,
+                                            widget.tables.length,
+                                          ))
+                                      .clamped();
+                              final attention = widget.attentionTables.contains(
+                                name,
+                              );
+                              final ready = widget.readyTables.contains(name);
+                              final busy = widget.busyTables.contains(name);
+                              final accent =
+                                  attention
+                                      ? cs.error
+                                      : ready
+                                      ? cs.tertiary
+                                      : busy
+                                      ? cs.primary
+                                      : cs.outline;
+                              final tint =
+                                  attention
+                                      ? cs.errorContainer
+                                      : ready
+                                      ? cs.tertiaryContainer
+                                      : busy
+                                      ? cs.primaryContainer
+                                      : cs.surfaceContainerLow;
+                              final ink =
+                                  attention
+                                      ? cs.onErrorContainer
+                                      : ready
+                                      ? cs.onTertiaryContainer
+                                      : busy
+                                      ? cs.onPrimaryContainer
+                                      : cs.onSurface;
+                              final icon =
+                                  attention
+                                      ? Icons.notifications_active_outlined
+                                      : ready
+                                      ? Icons.restaurant_rounded
+                                      : busy
+                                      ? Icons.receipt_long_outlined
+                                      : Icons.circle_outlined;
+                              return Positioned(
+                                left: margin + position.x * dx,
+                                top: margin + position.y * dy,
+                                width: tileWidth,
+                                height: tileHeight,
+                                child: Draggable<String>(
+                                  key: ValueKey('floor-table-$name'),
+                                  data: name,
+                                  maxSimultaneousDrags:
+                                      _editing && !_saving && widget.canEdit
+                                          ? 1
+                                          : 0,
+                                  hitTestBehavior: HitTestBehavior.opaque,
+                                  // The table itself stays in place and follows saved normalized
+                                  // coordinates; a hidden drag avatar wins over canvas scrolling.
+                                  feedback: const SizedBox.shrink(),
+                                  onDragUpdate: (event) {
+                                    if (!_editing ||
+                                        _saving ||
+                                        !widget.canEdit) {
+                                      return;
+                                    }
+                                    setState(() {
+                                      final current = _draft[name] ?? position;
+                                      _draft[name] =
+                                          TablePosition(
+                                            current.x + event.delta.dx / dx,
+                                            dy == 0
+                                                ? current.y
+                                                : current.y +
+                                                    event.delta.dy / dy,
+                                          ).clamped();
+                                    });
+                                  },
+                                  child: Directionality(
+                                    textDirection: contentDirection,
+                                    child: Column(
+                                      children: [
+                                        SizedBox(
+                                          height: furnitureHeight,
+                                          child: Stack(
+                                            alignment: Alignment.center,
                                             children: [
-                                              Row(
-                                                children: [
-                                                  Icon(
-                                                    _editing
-                                                        ? Icons.drag_indicator
-                                                        : Icons
-                                                            .table_restaurant_outlined,
-                                                    size: 20,
-                                                  ),
-                                                  const SizedBox(width: 6),
-                                                  Expanded(
-                                                    child: Text(
-                                                      name,
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: const TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.w800,
-                                                        fontSize: 20,
+                                              // Decorative chair silhouettes do not represent a capacity
+                                              // or seating assignment. They are excluded from semantics.
+                                              Positioned.fill(
+                                                child: ExcludeSemantics(
+                                                  child: IgnorePointer(
+                                                    child: CustomPaint(
+                                                      painter: _ChairsPainter(
+                                                        cs,
+                                                        accent,
                                                       ),
                                                     ),
                                                   ),
-                                                ],
-                                              ),
-                                              if (widget.statusDetails !=
-                                                  null) ...[
-                                                const SizedBox(height: 6),
-                                                Text(
-                                                  widget.statusDetails!(name),
-                                                  maxLines: 4,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style:
-                                                      Theme.of(
-                                                        context,
-                                                      ).textTheme.labelMedium,
                                                 ),
-                                                if (!_editing &&
-                                                    widget.onStatus != null)
-                                                  TextButton(
-                                                    onPressed:
-                                                        () => widget.onStatus!(
-                                                          name,
+                                              ),
+                                              Positioned(
+                                                left: 33,
+                                                right: 33,
+                                                top: 25,
+                                                bottom: 25,
+                                                child: DecoratedBox(
+                                                  decoration: BoxDecoration(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          27,
                                                         ),
-                                                    child: Text(
-                                                      label('status'),
+                                                    boxShadow: [
+                                                      BoxShadow(
+                                                        color: cs.shadow
+                                                            .withValues(
+                                                              alpha: .12,
+                                                            ),
+                                                        blurRadius: 12,
+                                                        offset: const Offset(
+                                                          0,
+                                                          7,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  child: Material(
+                                                    color: tint,
+                                                    shape: RoundedRectangleBorder(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            27,
+                                                          ),
+                                                      side: BorderSide(
+                                                        color: accent
+                                                            .withValues(
+                                                              alpha: .75,
+                                                            ),
+                                                        width: 1.5,
+                                                      ),
+                                                    ),
+                                                    clipBehavior:
+                                                        Clip.antiAlias,
+                                                    child: InkWell(
+                                                      onTap:
+                                                          _editing
+                                                              ? null
+                                                              : () => widget
+                                                                  .onOpen(name),
+                                                      child: Semantics(
+                                                        button: !_editing,
+                                                        label:
+                                                            '${label('table')} $name, ${widget.tableDetails(name)}, ${widget.statusDetails?.call(name) ?? ''}',
+                                                        child: Padding(
+                                                          padding:
+                                                              const EdgeInsets.all(
+                                                                10,
+                                                              ),
+                                                          child: Column(
+                                                            mainAxisAlignment:
+                                                                MainAxisAlignment
+                                                                    .center,
+                                                            children: [
+                                                              Icon(
+                                                                _editing
+                                                                    ? Icons
+                                                                        .open_with_rounded
+                                                                    : icon,
+                                                                color: accent,
+                                                                size: 20,
+                                                              ),
+                                                              const SizedBox(
+                                                                height: 6,
+                                                              ),
+                                                              Tooltip(
+                                                                message:
+                                                                    '${label('table')} $name',
+                                                                child: Text(
+                                                                  name,
+                                                                  maxLines: 2,
+                                                                  overflow:
+                                                                      TextOverflow
+                                                                          .ellipsis,
+                                                                  textAlign:
+                                                                      TextAlign
+                                                                          .center,
+                                                                  style: TextStyle(
+                                                                    fontSize:
+                                                                        22,
+                                                                    height:
+                                                                        1.05,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w800,
+                                                                    color: ink,
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      ),
                                                     ),
                                                   ),
-                                              ],
-                                              const Spacer(),
-                                              Text(
-                                                widget.tableDetails(name),
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  color:
-                                                      busy
-                                                          ? cs.onPrimaryContainer
-                                                          : cs.onSurface,
                                                 ),
                                               ),
                                             ],
                                           ),
                                         ),
-                                      ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          widget.tableDetails(name),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.labelLarge?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        if (widget.statusDetails != null) ...[
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            widget.statusDetails!(name),
+                                            maxLines: 3,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.center,
+                                            style: Theme.of(
+                                              context,
+                                            ).textTheme.labelMedium?.copyWith(
+                                              color: cs.onSurfaceVariant,
+                                            ),
+                                          ),
+                                          if (!_editing &&
+                                              widget.onStatus != null)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                top: 6,
+                                              ),
+                                              child: TextButton.icon(
+                                                onPressed:
+                                                    () =>
+                                                        widget.onStatus!(name),
+                                                icon: const Icon(
+                                                  Icons.tune_rounded,
+                                                  size: 16,
+                                                ),
+                                                style: TextButton.styleFrom(
+                                                  minimumSize: const Size(
+                                                    48,
+                                                    44,
+                                                  ),
+                                                  backgroundColor: cs.surface
+                                                      .withValues(alpha: .85),
+                                                ),
+                                                label: Text(label('status')),
+                                              ),
+                                            ),
+                                        ],
+                                      ],
                                     ),
                                   ),
                                 ),
-                              ),
-                            );
-                          }(),
-                      ],
+                              );
+                            }(),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -310,7 +498,147 @@ class _TableFloorPlanState extends State<TableFloorPlan> {
             );
           },
         ),
+        const SizedBox(height: 10),
+        Text(
+          phrase(
+            'decorativeSeating',
+            'Chair shapes are decorative, not seat counts.',
+            'أشكال الكراسي للعرض فقط ولا تمثل عدد المقاعد.',
+          ),
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+        ),
       ],
     );
   }
+}
+
+class _Legend extends StatelessWidget {
+  const _Legend({required this.icon, required this.color, required this.text});
+  final IconData icon;
+  final Color color;
+  final String text;
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, size: 16, color: color),
+      const SizedBox(width: 6),
+      Flexible(
+        child: Text(text, style: Theme.of(context).textTheme.labelMedium),
+      ),
+    ],
+  );
+}
+
+class _RoomFloorPainter extends CustomPainter {
+  const _RoomFloorPainter(this.colors, this.editing);
+  final ColorScheme colors;
+  final bool editing;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = colors.surfaceContainerLowest,
+    );
+    final line =
+        Paint()
+          ..color = colors.outlineVariant.withValues(alpha: editing ? .55 : .23)
+          ..strokeWidth = .7;
+    // Quiet architectural grid, not implied measurements or room boundaries.
+    for (double y = 0; y < size.height; y += 40) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), line);
+      for (double x = (y ~/ 40).isEven ? 0 : 40; x < size.width; x += 80) {
+        canvas.drawLine(
+          Offset(x, y),
+          Offset(x, math.min(y + 40, size.height)),
+          line,
+        );
+      }
+    }
+    final border =
+        Paint()
+          ..color = colors.outlineVariant
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 8;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        (Offset.zero & size).deflate(4),
+        const Radius.circular(22),
+      ),
+      border,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        (Offset.zero & size).deflate(12),
+        const Radius.circular(16),
+      ),
+      Paint()
+        ..color = colors.outlineVariant.withValues(alpha: .4)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _RoomFloorPainter old) =>
+      old.colors != colors || old.editing != editing;
+}
+
+class _ChairsPainter extends CustomPainter {
+  const _ChairsPainter(this.colors, this.accent);
+  final ColorScheme colors;
+  final Color accent;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fill =
+        Paint()
+          ..color = Color.alphaBlend(
+            accent.withValues(alpha: .09),
+            colors.surfaceContainerHigh,
+          );
+    final edge =
+        Paint()
+          ..color = colors.outline.withValues(alpha: .45)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1;
+    final chairs = [
+      Rect.fromCenter(
+        center: Offset(size.width / 2, 14),
+        width: 46,
+        height: 22,
+      ),
+      Rect.fromCenter(
+        center: Offset(size.width / 2, size.height - 14),
+        width: 46,
+        height: 22,
+      ),
+      Rect.fromCenter(
+        center: Offset(20, size.height / 2),
+        width: 22,
+        height: 44,
+      ),
+      Rect.fromCenter(
+        center: Offset(size.width - 20, size.height / 2),
+        width: 22,
+        height: 44,
+      ),
+    ];
+    for (final rect in chairs) {
+      final shape = RRect.fromRectAndRadius(rect, const Radius.circular(8));
+      canvas.drawShadow(
+        Path()..addRRect(shape),
+        colors.shadow.withValues(alpha: .12),
+        3,
+        true,
+      );
+      canvas.drawRRect(shape, fill);
+      canvas.drawRRect(shape, edge);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ChairsPainter old) =>
+      old.colors != colors || old.accent != accent;
 }

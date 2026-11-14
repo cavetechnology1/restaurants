@@ -74,3 +74,21 @@ Initial multi-window plugin and SQLite test-factory warnings remain; this is not
 a warning-free log claim. This verifies isolated packaged UI behavior, not
 physical touch input, real printer output, multi-register coordination, process
 kill/restart of table signals or the entire product's release readiness.
+
+## Table-and-floor visual refresh (2026-11-14)
+
+The actual floor-plan widget now draws top-down tabletops and decorative chair
+shapes on a subtle floor grid, with non-color state icons and a localized legend.
+Chairs illustrate furniture only; they do not assert a configured seat capacity.
+Existing normalized physical coordinates, table identities, bill opening and
+staff service-review actions are retained. RTL changes text direction, not the
+physical room layout. A narrow viewport scrolls the room horizontally.
+
+Edit drags use a dedicated draggable to avoid competing with room scrolling.
+Save single-flight and role revocation guards remain; larger text expands the
+furniture and detail footprint. Keyboard Enter/Space, separate service actions,
+full semantic status, dark-theme/RTL positioning and original drag/cancel/save
+regressions were tested. An independent five-file suite passed 26 tests; the
+implementation's overlapping suite passed 27 including dialog tests. Focused
+analysis passed. These are host widget/fake-local-data checks, not physical
+hardware or packaged-native qualification. No schema or payment changes.
