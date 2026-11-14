@@ -7,7 +7,7 @@ From the repository root: `python3 -m http.server 8126 --bind 127.0.0.1 --direct
 Open `/index.html` and `/ar.html`. The pages work without JavaScript.
 
 ## Scope and evidence
-App capability descriptions were checked against docs/restaurant-floor-plan.md, local-kitchen-tickets.md, native-kitchen-window-qa.md, local-print-queue.md and normal-ingredient-mode-qualification.md. The screenshot is an actual widget test render from the isolated fake-data preview at /tmp/cave-restaurants-previews/restaurants-floor-plan.png, not a deployed application or a promise that this older preview contains every newer feature. Its test/development label remains visible and its aspect ratio is preserved.
+App capability descriptions were checked against docs/restaurant-floor-plan.md, local-kitchen-tickets.md, native-kitchen-window-qa.md, local-print-queue.md and normal-ingredient-mode-qualification.md. The screenshot is an actual widget test render from the isolated fake-data preview at /tmp/restaurants-floor-redesign/floor-en-desktop.png, captured from the reviewed production widget at commit `668cd9a4f1fcb35d4f15a6930e51ac6518fbeade` with fictional data, not a deployed application. Its test/development label remains visible and its aspect ratio is preserved.
 
 Beta is not released. Current platform qualification is macOS single-PC; physical hardware, other platforms, multi-register and live SaaS are explicitly not claimed. Automatic ingredient deduction is disclosed as not enabled for release. Payments are external records, not payment processing. No made-up pricing, downloads, testimonials or numbers.
 
