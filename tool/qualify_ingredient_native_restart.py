@@ -16,7 +16,8 @@ import uuid
 REPO = Path(__file__).resolve().parents[1]
 BOUNDARIES = ('begun', 'recorded', 'sale', 'ack', 'no_cash', 'reviewed')
 SOURCES = ('test/support/ingredient_journal_restart_worker.dart',
-           'integration_test/ingredient_journal_native_restart_test.dart')
+           'integration_test/ingredient_journal_native_restart_test.dart',
+           'test/support/ingredient_cashier_restart_worker.dart')
 
 def source_sha():
     digest = hashlib.sha256()
@@ -104,6 +105,7 @@ def wait_marker(process, exe, root, name, timeout):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--print-source-sha', action='store_true')
+    parser.add_argument('--cashier-ui', action='store_true', help='Three actual cashier UI kill/relaunch cases')
     parser.add_argument('--executable')
     parser.add_argument('--qa-temp')
     args = parser.parse_args()
@@ -119,7 +121,8 @@ def main():
     manifest, bundle_sha = bundle_manifest(exe.parents[2])
     git_head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip()
     diff_sha = hashlib.sha256(subprocess.check_output(['git', 'diff', 'HEAD', '--binary'], cwd=REPO)).hexdigest()
-    for boundary in BOUNDARIES:
+    boundaries = ('ui_unpaid', 'ui_recorded', 'ui_receipt') if args.cashier_ui else BOUNDARIES
+    for boundary in boundaries:
         if shutil.disk_usage(base).free < 2 * 1024**3:
             raise RuntimeError('2GiB reserve required')
         root = Path(tempfile.mkdtemp(prefix='restaurants-checkout-crash-', dir=base))
@@ -136,7 +139,7 @@ def main():
             'bundleManifest': manifest}))
         env = dict(os.environ, CAVE_NATIVE_QA_EXECUTABLE=str(exe), CAVE_QA_SOURCE_SHA=sha,
                    CAVE_QA_CRASH_ROOT=str(root), CAVE_QA_CRASH_TOKEN=token,
-                   CAVE_QA_CRASH_CASE=boundary)
+                   CAVE_QA_CRASH_CASE=boundary, CAVE_QA_CASHIER_UI='1' if args.cashier_ui else '0')
         ready = None
         for mode in ('seed', 'verify'):
             if bundle_manifest(exe.parents[2]) != (manifest, bundle_sha):
@@ -154,6 +157,8 @@ def main():
                             marker.get('sourceSha') != sha):
                         raise RuntimeError('Marker does not identify exact launched process/source')
                     if mode == 'seed':
+                        if args.cashier_ui and marker.get('uiSeedVerified') is not True:
+                            raise RuntimeError('Missing actual cashier UI seed evidence')
                         if not marker.get('requestKey') or not marker.get('basis'):
                             raise RuntimeError('Missing frozen request evidence')
                         ready = marker
@@ -162,7 +167,9 @@ def main():
                         if process.wait(timeout=20) != -signal.SIGKILL:
                             raise RuntimeError('Worker did not terminate by requested SIGKILL')
                     else:
-                        unpaid = boundary in ('begun', 'no_cash')
+                        unpaid = boundary in ('begun', 'no_cash', 'ui_unpaid')
+                        if (args.cashier_ui and marker.get('actualCashierUiVerified') is not True):
+                            raise RuntimeError('Missing actual cashier UI evidence')
                         if (marker.get('status') != 'passed' or marker.get('requestKey') != ready['requestKey'] or
                                 marker.get('orders') != (0 if unpaid else 1) or
                                 marker.get('ingredientBalanceMicro') != (1000000000 if unpaid else 950000000) or
@@ -180,7 +187,7 @@ def main():
                             verify_process(process, exe)
                             process.kill()
                             process.wait(timeout=15)
-    print('Six packaged backend boundaries passed. No product UI/gate activation implied.')
+    print(f'{len(boundaries)} packaged {"cashier UI" if args.cashier_ui else "backend"} boundaries passed. No gate activation implied.')
 
 if __name__ == '__main__':
     main()

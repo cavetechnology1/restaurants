@@ -14,10 +14,12 @@ import uuid
 REPO = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--journal', action='store_true', help='Qualify dormant durable payment-journal boundaries')
+parser.add_argument('--cashier-ui', action='store_true', help='Three isolated actual cashier UI restart cases')
 args = parser.parse_args()
-WORKER = ('test/support/ingredient_journal_restart_worker.dart' if args.journal
+WORKER = ('test/support/ingredient_cashier_restart_worker.dart' if args.cashier_ui else
+          'test/support/ingredient_journal_restart_worker.dart' if args.journal
           else 'test/support/ingredient_process_restart_worker.dart')
-BOUNDARIES = (['begun', 'recorded', 'sale', 'ack', 'no_cash', 'reviewed'] if args.journal
+BOUNDARIES = (['ui_unpaid', 'ui_recorded', 'ui_receipt'] if args.cashier_ui else ['begun', 'recorded', 'sale', 'ack', 'no_cash', 'reviewed'] if args.journal
               else ['prepared', 'sale', 'ack', 'abandoned'])
 FLUTTER = shutil.which('flutter')
 if not FLUTTER:

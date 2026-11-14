@@ -7,6 +7,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import '../test/support/ingredient_journal_restart_worker.dart' as worker;
+import '../test/support/ingredient_cashier_restart_worker.dart' as cashier;
 
 class _DeniedNetwork extends HttpOverrides {
   int calls = 0;
@@ -134,14 +135,24 @@ void main() {
       rethrow;
     }
   });
-  test('packaged journal crash boundary', () async {
+  Future<void> run(Future<Map<String, Object?>> Function() body) async {
     try {
-      evidence = await worker.runIngredientJournalRestartQa();
+      evidence = await body();
     } catch (error) {
       failedMarker(error);
       rethrow;
     }
-  }, timeout: const Timeout(Duration(minutes: 3)));
+  }
+
+  if (Platform.environment['CAVE_QA_CASHIER_UI'] == '1') {
+    testWidgets('packaged actual cashier crash boundary', (tester) async {
+      await run(() => cashier.runIngredientCashierRestartQa(tester));
+    }, timeout: const Timeout(Duration(minutes: 3)));
+  } else {
+    test('packaged journal crash boundary', () async {
+      await run(worker.runIngredientJournalRestartQa);
+    }, timeout: const Timeout(Duration(minutes: 3)));
+  }
   binding.allTestsPassed.future.then((passed) {
     final published = completion.publish(passed, evidence != null, () {
       File(

@@ -49,7 +49,7 @@ The entrypoint groups the existing tender, split and screen lifecycle suites und
 - Reviewed fixture improvements: 16 focused host tests passed. Host results do not substitute for the native rerun.
 - Third native run (`/tmp/restaurants-native-qa-run-fixture-20261114.log`): **passed 25 cases plus suite teardown** after the fixture fixes, in 6 minutes 33 seconds. The final log reports `+25 (tearDownAll)` followed by `+26 All tests passed!`; the extra count is teardown, not a 26th business case. No errors were reported. The QA application was stopped after completion.
 
-This run used fake SQLite fixtures and fake cash. **Six packaged backend journal SIGKILL/relaunch boundaries also passed**, separately from the 25 cashier UI cases. Combined cash-UI kill/relaunch is still not tested; neither evidence set proves that combined scenario.
+This run used fake SQLite fixtures and fake cash. **Six packaged backend journal SIGKILL/relaunch boundaries also passed**, separately from the 25 cashier UI cases. Three combined actual cashier UI kill/relaunch cases have now also passed for **untabled** sales, as detailed below. Table/split cashier crash recovery remains unqualified.
 
 The temporary QA product/bundle configuration is restored after building; no deployment or shipping activation is part of this work. Independent review of the completed native evidence and unresolved preparation/disposition policy remains required before enabling ingredient checkout. Cancellation, local credit or a closed window never proves food is reusable or cash was not collected; no automatic restock or refund is introduced.
 
@@ -66,4 +66,17 @@ Build the restart entrypoint with these explicit compile defines, retaining the 
 
 The restart runner does not build or install. Its required parameters are `--executable <canonical absolute path to the QA.app/Contents/MacOS executable>` and `--qa-temp <canonical existing QA sandbox tmp>`. The bundle must identify as `technology.cave.restaurants.qa`; the allowed temporary directory is `$HOME/Library/Containers/technology.cave.restaurants.qa/Data/tmp`. The runner validates executable identity before signaling its own process, checks the 2 GiB reserve, and records source/bundle evidence. Do not substitute the normal product executable or relax these checks.
 
-All fixture databases, logs and evidence are retained for review; this workflow does not delete them. No production data, payment service, shipping gate or deployment was changed. Remaining qualification includes combined cashier cash-dialog interruption/relaunch and the unresolved preparation/disposition policies described above. Successful journal recovery never authorizes automatic food restocking or infers a physical refund.
+All fixture databases, logs and evidence are retained for review; this workflow does not delete them. No production data, payment service, shipping gate or deployment was changed. Remaining qualification includes table/split cashier interruption/relaunch and the unresolved preparation/disposition policies described above. Successful journal recovery never authorizes automatic food restocking or infers a physical refund.
+
+
+### Combined untabled cashier UI restart evidence
+
+Three actual cashier UI native SIGKILL/relaunch cases passed with fake SQLite data and fake cash. `/tmp/restaurants-native-ui-boundaries-20261114.log` records each retained fixture path and the final result:
+
+- `ui_unpaid`: cancel the actual cash dialog, kill/relaunch, verify unknown cash outcome remains blocked, then explicitly declare no cash collected with a fake operator reason. Cancellation itself does not resolve the journal.
+- `ui_recorded`: record the actual tender and pause before sale commit, kill/relaunch, retry the original request exactly once, then explicitly review the receipt and clear the reviewed cart. No second tender collection.
+- `ui_receipt`: complete the actual sale until its receipt is visible, kill/relaunch, recover without new tender collection, then explicitly review and clear.
+
+Assertions preserve the original request key, frozen basis and attached payload, exact zero-or-one sale/tender as appropriate, and exact stock totals. These are **untabled** scenarios, not table or split-bill crash qualification. They complement rather than replace the six backend boundaries and the uninterrupted 25-case native UI suite.
+
+Use `--cashier-ui` on the native restart runner to select these cases; the host restart runner also supports that flag, but host execution is not packaged-native evidence. The source fingerprint now includes the cashier UI worker, so regenerate `--print-source-sha` and rebuild the guarded QA artifact when that worker changes. All prior executable/bundle, reserve, fake-data and retained-evidence restrictions remain. No activation, deployment, automatic restock or physical refund is authorized by this result.
