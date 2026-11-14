@@ -115,8 +115,8 @@ and `signBytes` ports. All are trusted server composition, never request fields.
 The only request selector is an operation ID. Knowing that ID is not permission:
 `approve(tx, operationId)` must authenticate the server caller and read current
 backend-owned operator/approval scope and revocation within that transaction.
-Local employee/owner roles and request-supplied scope grant no authority. There
-is no production approval creator, operator enrollment or HTTP endpoint here.
+Local employee/owner roles and request-supplied scope grant no authority. The source-only trusted approval creator below composes this port. There
+is no deployed approval endpoint or operator enrollment here.
 
 One hashed entitlement ID is stable for a Restaurants project/org/branch/register
 scope. Issuance, renewal or revocation and its operation receipt commit together.
@@ -169,8 +169,8 @@ path before running the script with Node. The script rejects missing/different
 endpoint configuration. Do not point it at a live project. No SDK installation
 or live fallback is built into the script.
 
-Still missing: real Restaurants admission adapter/registration, trusted approval
-creation/operator management, production key custody, chosen catalog/features
+Still missing: real Restaurants admission adapter/registration, trusted production proposal/operator
+management, production key custody, chosen catalog/features
 and commercial policies, bounded network dependency handling, client integration
 and release enablement. Prices and billing are deliberately absent. The existing
 free offline application remains unchanged and must never wait for this workflow.
@@ -180,3 +180,75 @@ lock-timeout warnings during concurrent operations; transaction retries complete
 and acceptance assertions passed. This is not warning-free or performance
 qualification. Emulator memory was not exported: unchanged business data is
 verified by the acceptance assertions, not a later independent database dump.
+
+## Read-only Accounts admission boundary
+
+`createRestaurantsSessionAdmission` follows canonical product admission fields
+from Accounts `912a1ff7905a136683b5f16469e0ab1335a61a38`: revoked-token verification
+(`verifyIdToken(bearer, true)`), exact product issuer/audience and custom provider,
+required rollout mode, central-managed product admission, matching positive epoch,
+current product/central session identity, expiry and revocation. Any deletion
+access-operation latch is terminal, including a null-valued property. No pilot
+or legacy bypass, exchange, custom-token mint or profile write is included.
+
+The injected Auth adapter must be bound to the exact Restaurants project.
+`createRestaurantsAdmissionStore` separately exposes only read snapshots of
+`caveAuthPolicy/rollout`, `accountAdmission/{uid}` and `caveSessions/{sessionId}`.
+Its explicit version-1 projection includes only needed canonical authority fields;
+unrelated cleanup timestamps never escape as SDK objects. It is not the SaaS
+store and cannot read or mutate entitlements, business records or profiles.
+
+A product mirror is not proof of independent central freshness. Therefore the
+lease factory also requires an explicit trusted `verifyCentralCurrent` read-only
+port, with no usable lease when it is absent or not exactly true. No reviewed
+central introspection endpoint was found, so **no live implementation or invented
+HTTP protocol ships**. `/broker/redeem` is a one-time exchange and is not reused
+as an introspection call. Tests use a clearly fake central authority.
+
+After that awaited check, the product mirror and revoked-token verifier are
+checked again, followed by a final coherent mirror/time check. The adapter captures
+verified identity/expiry immutably. Explicit trusted `timeoutMs` bounds the whole
+response and late results cannot grant a lease; it does not cancel injected SDK
+work. All dependencies must be read-only. These checks detect observed retirement
+races, not a cross-service atomic revocation guarantee.
+
+## Trusted approval creation and resolution
+
+`createRestaurantsLifecycleApproval` consumes fresh authenticated admission,
+explicit permitted plan IDs and a maximum validity-window policy. There are no
+default durations or prices. A request selects only a backend-owned proposal and
+operation ID. Action, register hierarchy, plan, revision and dates come from the
+active proposal. A backend-owned operator record must bind the admitted product
+and central identity, permitted registers and explicit actions. Local employee
+roles, an operation ID, or a client-provided role confer no authority.
+
+Creation appends an approval and matching audit atomically using a separate
+`createRestaurantsApprovalStore` with native create-only preconditions. This port
+cannot write entitlements or enroll operators/proposals. Exact retry validates
+both records and canonical command/principal identity, independent of Firestore
+map-key order. The lifecycle resolver rechecks proposal, operator, hierarchy,
+approval/audit integrity and fresh matching admission inside the issuing
+transaction. Revocation or changed sessions/revisions fail closed. A new admitted
+session needs a newly authorized operation; old operation knowledge is not a
+transferable credential.
+
+Authority decisions span admission and product storage; double-checking does not
+make those stores globally atomic. The admission port must remain bounded and
+read-only even when invoked during a transaction retry. Production enrollment,
+proposal creation and their authorized UI/API remain unimplemented.
+
+The expanded pure suite passes **90 tests** covering bounded admission, late
+revocation, immutable token inputs, create-only approval races/rollback, audit
+corruption, field-order robustness, and strict separate adapter scopes. Synthetic
+ports do not qualify real Firebase authentication or Accounts registration.
+
+The separate explicit loopback
+`server/saas/scripts/check-restaurants-authority-emulator.cjs` also passed in a
+fresh owned emulator for the same demo project. It composes actual product-mirror
+projection (including an SDK cleanup Timestamp), mandatory **fake** central and
+Auth checks, trusted create-only approvals/audits, issuer and reader. It tests
+concurrent exact creation, operator/proposal/audit rejection, retirement during
+the central-check await, deletion latch and missing central authority. The business
+sentinel remains unchanged by assertions. The process was stopped; source hashes
+and logs are retained locally. This does not exercise real Accounts, IAM/rules,
+production credentials, operator enrollment or client onboarding.

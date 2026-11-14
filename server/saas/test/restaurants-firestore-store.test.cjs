@@ -49,11 +49,11 @@ test('strict path allowlist rejects traversal, foreign namespaces and restricted
   for(const path of ['users/u','restaurantsOrganizations/o/x','restaurantsOrganizations/../o','restaurantsOrganizations/a%2Fb','restaurantsMemberships/o/admin/u','restaurantsOrganizations/','restaurantsOrganizations/a.b']) {
     await assert.rejects(f.store.readSnapshot(tx=>tx.get(path)));
   }
-  for(const path of ['restaurantsLifecycleOperators/admin','restaurantsLifecycleApprovals/op','restaurantsMemberships/o/users/u','restaurantsOrganizations/o']) {
+  for(const path of ['restaurantsLifecycleApprovalAudits/op','restaurantsLifecycleProposals/proposal','restaurantsLifecycleOperators/admin','restaurantsLifecycleApprovals/op','restaurantsMemberships/o/users/u','restaurantsOrganizations/o']) {
     await assert.rejects(f.store.atomic(tx=>tx.set(path,row(3))));
   }
   await f.store.readSnapshot(async tx=>{
-    await tx.get('restaurantsLifecycleApprovals/op'); await tx.get('restaurantsLifecycleOperators/operator'); await tx.get('restaurantsMemberships/o/users/u');
+    await tx.get('restaurantsLifecycleApprovalAudits/op'); await tx.get('restaurantsLifecycleProposals/proposal'); await tx.get('restaurantsLifecycleApprovals/op'); await tx.get('restaurantsLifecycleOperators/operator'); await tx.get('restaurantsMemberships/o/users/u');
   });
   assert.equal(f.calls.filter(c=>c[0]==='set').length,0);
 });

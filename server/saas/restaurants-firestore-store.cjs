@@ -6,7 +6,7 @@ const ID = /^[A-Za-z0-9:_-]{1,128}$/;
 const READ_COLLECTIONS = new Set(['restaurantsInstallations', 'restaurantsOrganizations',
   'restaurantsBranches', 'restaurantsRegisters', 'restaurantsEntitlements',
   'restaurantsEntitlementOperations', 'restaurantsLifecycleApprovals',
-  'restaurantsLifecycleOperators']);
+  'restaurantsLifecycleOperators', 'restaurantsLifecycleProposals', 'restaurantsLifecycleApprovalAudits']);
 const WRITE_COLLECTIONS = new Set(['restaurantsEntitlements', 'restaurantsEntitlementOperations']);
 function reject(message) { throw new Error(`Restaurants store: ${message}`); }
 function pathAllowed(path, write = false) {
