@@ -1,3 +1,4 @@
+import 'ingredient_checkout_settings_screen.dart';
 import 'product_stock_config_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -111,6 +112,33 @@ class _IngredientInventoryScreenState
           ),
         ),
         const SizedBox(height: 16),
+        TextButton(
+          onPressed:
+              () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder:
+                      (_) => Scaffold(
+                        appBar: AppBar(
+                          title: Text(
+                            ingredientText(
+                              context,
+                              'Checkout preference',
+                              'تفضيل الدفع',
+                            ),
+                          ),
+                        ),
+                        body: const IngredientCheckoutSettingsScreen(),
+                      ),
+                ),
+              ),
+          child: Text(
+            ingredientText(
+              context,
+              'Checkout preference and recovery',
+              'تفضيل الدفع والمراجعة',
+            ),
+          ),
+        ),
         Wrap(
           spacing: 8,
           runSpacing: 8,

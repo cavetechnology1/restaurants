@@ -1,3 +1,4 @@
+import '../test/ingredient_checkout_settings_screen_test.dart' as mode_settings;
 // Isolated packaged-app qualification entrypoint. Not the product entrypoint.
 // Requires a separately named *QA.app artifact and explicit launch configuration.
 // No native build/run is implied by static analysis of this file.
@@ -116,6 +117,14 @@ void main() {
     HttpOverrides.global = previousHttp;
   });
 
+  if (const bool.fromEnvironment('CAVE_NATIVE_WHISH_ONLY')) {
+    group(
+      'native focused Whish UI diagnosis',
+      () => noncash_cashier.main(whishOnly: true),
+    );
+    return;
+  }
+
   // A bounded rerun retains the same isolation guards and only skips suites
   // already covered by the preserved full-run evidence.
   if (!const bool.fromEnvironment('CAVE_NATIVE_NONCASH_ONLY')) {
@@ -134,6 +143,7 @@ void main() {
     group('native mixed stock source provenance', stock_sources.main);
     group('native mixed stock atomicity', stock_atomicity.main);
   }
+  group('native manager checkout preference controls', mode_settings.main);
   group('native card and due journal accounting', noncash_journal.main);
   group('native card and due cashier recovery', noncash_cashier.main);
   group('native activation-independent mode discovery', mode.main);

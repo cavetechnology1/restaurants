@@ -25,7 +25,13 @@ class IngredientPaymentJournal {
     final map =
         jsonDecode(IngredientCheckoutAttemptStore.canonicalPayload(payload))
             as Map<String, dynamic>;
-    if (!['cash', 'mixed', 'card', 'due'].contains(map['paymentMethod'])) {
+    if (![
+      'cash',
+      'mixed',
+      'card',
+      'due',
+      'whish',
+    ].contains(map['paymentMethod'])) {
       throw ArgumentError('Unsupported local payment method');
     }
     if (map['paymentMethod'] == 'mixed') map['paymentMethod'] = 'cash';
@@ -133,7 +139,7 @@ class IngredientPaymentJournal {
     final canonical = IngredientCheckoutAttemptStore.canonicalPayload(basis);
     final map = jsonDecode(canonical) as Map;
     if (map['userId'] != actorId ||
-        !['cash', 'card', 'due'].contains(map['paymentMethod']) ||
+        !['cash', 'card', 'due', 'whish'].contains(map['paymentMethod']) ||
         map.containsKey('paidAmount') ||
         map.containsKey('tenderRows')) {
       throw ArgumentError('Invalid frozen payment basis');
@@ -166,6 +172,8 @@ class IngredientPaymentJournal {
             ? 'Unpaid credit sale not yet confirmed'
             : map['paymentMethod'] == 'card'
             ? 'External card outcome not established'
+            : map['paymentMethod'] == 'whish'
+            ? 'External Whish outcome not established'
             : 'Cash outcome not established',
       );
       return _get(txn, key, actorId);

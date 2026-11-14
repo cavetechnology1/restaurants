@@ -198,6 +198,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('المكونات والوصفات'), findsOneWidget);
     expect(t.takeException(), isNull);
+    await t.ensureVisible(find.text('مكوّن جديد'));
+    await t.pumpAndSettle();
     await t.tap(find.text('مكوّن جديد'));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);

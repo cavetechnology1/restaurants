@@ -380,9 +380,9 @@ class IngredientCheckoutCoordinator {
         (p.paidAmount != 0 || p.tenderRows.isNotEmpty)) {
       throw ArgumentError('Due is unpaid credit, not collected money');
     }
-    if (p.paymentMethod == 'card' &&
+    if (['card', 'whish'].contains(p.paymentMethod) &&
         p.tenderRows.any((t) => t.kind != 'tender')) {
-      throw ArgumentError('Card has no change');
+      throw ArgumentError('Observed external payment has no change');
     }
     if (p.paymentMethod == 'due' && p.customerId == null) {
       throw ArgumentError('Guest cannot use due payment');
@@ -392,11 +392,34 @@ class IngredientCheckoutCoordinator {
     }
     p.encode(); // Also rejects non-finite nested snapshots before a durable slot exists.
     final precision = MoneyPrecision(p.decimalPlaces);
+    // Observations must already be valid minor-unit amounts, not values that
+    // become valid only after rounding. Keep ordinary checkout unchanged.
+    if (p.paymentMethod == 'whish') {
+      bool exact(double amount) =>
+          amount.isFinite &&
+          amount >= 0 &&
+          precision.value(precision.units(amount)) == amount;
+      if (!exact(p.paidAmount) ||
+          p.tenderRows.any(
+            (t) =>
+                !exact(t.amount) ||
+                !exact(t.amountInBase) ||
+                t.currencyCode != p.currencyCode ||
+                t.amount != t.amountInBase,
+          )) {
+        throw ArgumentError('Whish requires exact base-currency observations');
+      }
+    }
     final total =
         p.items.fold<int>(0, (sum, i) => sum + precision.units(i.lineTotal)) -
         precision.units(p.discountAmount) +
         precision.units(p.taxAmount) +
         precision.units(p.serviceCharge);
+    if (!preTender &&
+        p.paymentMethod == 'whish' &&
+        precision.units(p.paidAmount) != total) {
+      throw ArgumentError('Whish requires the exact full observed amount');
+    }
     if (total < 0 ||
         (!preTender &&
             (p.stockSources == null ||

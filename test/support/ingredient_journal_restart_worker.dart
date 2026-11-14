@@ -39,7 +39,8 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
   final boundary = Platform.environment['CAVE_QA_CRASH_CASE'];
   final noncash =
       boundary?.startsWith('card_') == true ||
-      boundary?.startsWith('due_') == true;
+      boundary?.startsWith('due_') == true ||
+      boundary?.startsWith('whish_') == true;
   final method = noncash ? boundary!.split('_').first : 'cash';
   final stage = noncash ? boundary!.split('_').last : boundary;
   final observedAmount =
@@ -65,6 +66,9 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
         'due_begun',
         'due_recorded',
         'due_ack',
+        'whish_begun',
+        'whish_recorded',
+        'whish_ack',
       ].contains(boundary)) {
     throw StateError('Explicit QA runner environment required');
   }
@@ -313,7 +317,7 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
       expect(replay.paymentMethod, method);
       expect(replay.paidAmount, observedAmount);
       expect(replay.dueAmount, 4 - observedAmount);
-      expect(replay.status, noncash ? 'due' : 'completed');
+      expect(replay.status, observedAmount < 4 ? 'due' : 'completed');
       if (method != 'due') {
         expect(
           (await db.query('order_tenders')).single['amount_in_base'],

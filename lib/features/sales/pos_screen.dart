@@ -1,4 +1,5 @@
 import '../../core/services/order_stock_provenance.dart';
+import '../../core/services/whish_settings.dart';
 import '../restaurant/ingredient_receipt_dialog.dart';
 import '../../core/services/ingredient_loyalty_effect.dart';
 import '../../core/utils/money.dart';
@@ -328,7 +329,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
     final precision = MoneyPrecision(payment.basis.decimalPlaces);
     final method = payment.basis.paymentMethod;
     if ((method == 'due' && (received != 0 || change != 0)) ||
-        (method == 'card' && change != 0) ||
+        (['card', 'whish'].contains(method) && change != 0) ||
         (!['due', 'card'].contains(method) &&
             precision.units(received) - precision.units(change) !=
                 precision.units(double.parse(payment.summary.amount)))) {
@@ -1926,6 +1927,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
   }
 
   Future<void> _completeCheckout() async {
+    final checkoutMethod = _paymentMethod;
     // Recovery is independent of new-sale activation, before any table write.
     await _checkIngredientRecovery(allowDuringCheckout: true);
     if (!mounted || _ingredientLocked) return;
@@ -1951,7 +1953,30 @@ class _PosScreenState extends ConsumerState<PosScreen>
       }
     }
 
-    if (_paymentMethod == 'due' && _selectedCustomerId == null) {
+    WhishSettings? checkoutWhish;
+    if (checkoutMethod == 'whish') {
+      try {
+        checkoutWhish = await ref.read(whishSettingsProvider.future);
+        if (checkoutWhish?.usableAtTill != true) {
+          throw StateError('WHISH_UNAVAILABLE');
+        }
+      } catch (_) {
+        if (mounted && identical(user, ref.read(currentUserProvider))) {
+          CaveToast.showOn(
+            messenger,
+            ingredientText(
+              context,
+              'Whish is unavailable. Check its settings or explicitly choose another payment method. No payment was started.',
+              'ويش غير متاح. تحقق من إعداداته أو اختر وسيلة دفع أخرى بنفسك. لم يبدأ أي دفع.',
+            ),
+          );
+        }
+        return;
+      }
+      if (!mounted || !identical(user, ref.read(currentUserProvider))) return;
+    }
+
+    if (checkoutMethod == 'due' && _selectedCustomerId == null) {
       CaveToast.showOn(messenger, t.tr('guestDueNotAllowed'));
       return;
     }
@@ -1974,14 +1999,14 @@ class _PosScreenState extends ConsumerState<PosScreen>
     final shopProfile = await ref.read(shopServiceProvider).getProfile();
     if (!mounted) return;
     if (_ingredientEnabled &&
-        (!['cash', 'card', 'due'].contains(_paymentMethod) ||
+        (!['cash', 'card', 'due', 'whish'].contains(checkoutMethod) ||
             !identical(user, ref.read(currentUserProvider)))) {
       CaveToast.showOn(
         messenger,
         ingredientText(
           context,
-          'This qualification path supports cash, manually confirmed card, or unpaid due with the original operator.',
-          'يدعم مسار الاختبار النقد والبطاقة المؤكدة يدوياً والآجل مع المستخدم الأصلي.',
+          'This qualification path supports cash, manually confirmed card or Whish, or unpaid due with the original operator.',
+          'يدعم مسار الاختبار النقد والبطاقة أو ويش المؤكدين يدوياً والآجل مع المستخدم الأصلي.',
         ),
       );
       return;
@@ -2004,7 +2029,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
     );
 
     double paidAmount = total;
-    if (_paymentMethod == 'due') paidAmount = 0;
+    if (checkoutMethod == 'due') paidAmount = 0;
 
     final frozenPrecision = ref.read(cartProvider.notifier).precision.places;
     final frozenGeneration =
@@ -2121,7 +2146,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
           discountAmount: frozenDiscount,
           taxAmount: frozenTax,
           paidAmount: 0,
-          paymentMethod: _paymentMethod,
+          paymentMethod: checkoutMethod,
           currencyCode: baseCurrency,
           exchangeRate: 1,
           decimalPlaces: frozenPrecision,
@@ -2175,15 +2200,12 @@ class _PosScreenState extends ConsumerState<PosScreen>
               total: total,
               customerName: _cdCustomerName(),
             );
-    final displayWhish =
-        displayFlow != null && _paymentMethod == 'whish'
-            ? await ref.read(whishSettingsProvider.future)
-            : null;
+    final displayWhish = checkoutWhish;
     if (!mounted) return;
     DisplaySnapshot paying({String? tendered, String? change}) =>
         displayBuilder!.paying(
           displayBill!,
-          payment: _cdPayment(_paymentMethod),
+          payment: _cdPayment(checkoutMethod),
           totalText: payMoney(total),
           tenderedText: tendered,
           changeText: change,
@@ -2203,19 +2225,19 @@ class _PosScreenState extends ConsumerState<PosScreen>
       }
     }
 
-    if (displayFlow != null && _paymentMethod != 'due') {
+    if (displayFlow != null && checkoutMethod != 'due') {
       displayFlow.paying(paying());
     }
 
     List<MoneyLine> tenderLines = const [];
     List<MoneyLine> changeLines = const [];
-    String effectivePaymentMethod = _paymentMethod;
+    String effectivePaymentMethod = checkoutMethod;
 
     final ingredientUncertainty =
         ingredientRecipes == null
             ? null
             : ref.read(ingredientCashierUncertainProvider.notifier);
-    if (_paymentMethod == 'cash') {
+    if (checkoutMethod == 'cash') {
       // Mixed-currency tender only makes sense for cash - a card charges
       // one currency and there's no "change" to hand back.
       final tenderResult = await showCashTenderDialog(
@@ -2252,7 +2274,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       if (isMixedCurrencyTender(tenderLines, changeLines)) {
         effectivePaymentMethod = 'mixed';
       }
-    } else if (_ingredientEnabled && _paymentMethod == 'due') {
+    } else if (_ingredientEnabled && checkoutMethod == 'due') {
       final confirmed = await showDialog<bool>(
         context: context,
         builder:
@@ -2294,11 +2316,15 @@ class _PosScreenState extends ConsumerState<PosScreen>
         return;
       }
       paidAmount = 0;
-    } else if (_paymentMethod == 'whish') {
+    } else if (checkoutMethod == 'whish') {
       // The customer pays the shop's Whish (QR or number); the cashier
       // completes the sale once it shows in the shop's Whish app.
-      final whish = await ref.read(whishSettingsProvider.future);
-      if (!mounted) return;
+      final whish = checkoutWhish!;
+      if (!mounted ||
+          (ingredientJournalKey != null &&
+              !identical(user, ref.read(currentUserProvider)))) {
+        return;
+      }
       final received = await showWhishTillDialog(
         context: context,
         settings: whish,
@@ -2310,7 +2336,16 @@ class _PosScreenState extends ConsumerState<PosScreen>
         ),
       );
       if (!received || !mounted) {
-        backToBill();
+        if (mounted && ingredientJournalKey != null) {
+          await _checkIngredientRecovery(allowDuringCheckout: true);
+        } else if (mounted) {
+          backToBill();
+        }
+        return;
+      }
+      // The durable intent remains unresolved until this observation commits.
+      if (ingredientJournalKey != null &&
+          !identical(user, ref.read(currentUserProvider))) {
         return;
       }
       paidAmount = total;
@@ -2481,7 +2516,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     tenderRows:
                         effectivePaymentMethod == 'due'
                             ? const []
-                            : effectivePaymentMethod == 'card'
+                            : ['card', 'whish'].contains(effectivePaymentMethod)
                             ? [
                               OrderTenderEntity(
                                 id: 0,
@@ -3137,7 +3172,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
     // Whish is offered at the till once the shop has a Whish number or QR.
     final whishAtTill =
         ref.watch(whishSettingsProvider).valueOrNull?.usableAtTill ?? false;
-    if (_paymentMethod == 'whish' && !whishAtTill) _paymentMethod = 'cash';
+    // Keep the operator selection through loading/error refreshes.
+    // Checkout validates availability before creating any payment intent.
     final posDisplayCurrencyAsync = ref.watch(posDisplayCurrencyProvider);
     final shopProfileAsync = ref.watch(shopProfileProvider);
     final shiftEnabledAsync = ref.watch(shiftFeatureEnabledProvider);
@@ -3961,7 +3997,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                               value: 'card',
                                               child: Text(t.tr('card')),
                                             ),
-                                            if (whishAtTill)
+                                            if (whishAtTill ||
+                                                _paymentMethod == 'whish')
                                               DropdownMenuItem(
                                                 value: 'whish',
                                                 child: Text(t.tr('whish')),

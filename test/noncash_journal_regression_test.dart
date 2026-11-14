@@ -173,7 +173,7 @@ void main() {
     );
   }
 
-  for (final method in ['card', 'due']) {
+  for (final method in ['card', 'due', 'whish']) {
     test(
       '$method unknown intent survives reopen and explicit no-payment tombstone blocks sale',
       () async {
@@ -200,7 +200,7 @@ void main() {
           )).single['terminal_kind'],
           'no_payment',
         );
-        final finalPayload = method == 'card' ? paid(p) : p;
+        final finalPayload = method != 'due' ? paid(p) : p;
         await expectLater(
           coordinator().recordTender(
             expectedRequestKey: entry.requestKey,
@@ -228,7 +228,7 @@ void main() {
       () async {
         final p = await methodBasis(method);
         final entry = await coordinator().beginTender(p);
-        final finalPayload = method == 'card' ? paid(p) : p;
+        final finalPayload = method != 'due' ? paid(p) : p;
         await coordinator().recordTender(
           expectedRequestKey: entry.requestKey,
           payload: finalPayload,
@@ -470,6 +470,73 @@ void main() {
       );
       await expectLater(foreign.unresolvedPayment(), throwsStateError);
       expect(await getDb().query('orders'), hasLength(1));
+    },
+  );
+  test(
+    'Whish rejects partial overpayment and changed method without attaching settlement',
+    () async {
+      final p = await methodBasis('whish');
+      final entry = await coordinator().beginTender(p);
+      for (final amount in [1.0, 3.0, 2.001, 1e100]) {
+        final map = jsonDecode(paid(p).encode()) as Map<String, dynamic>;
+        map['paidAmount'] = amount;
+        map['tenderRows'] = [
+          OrderTenderEntity(
+            id: 0,
+            orderId: 0,
+            kind: 'tender',
+            currencyCode: 'USD',
+            amount: amount,
+            amountInBase: amount,
+          ).toMap(),
+        ];
+        await expectLater(
+          coordinator().recordTender(
+            expectedRequestKey: entry.requestKey,
+            payload: IngredientCheckoutPayload.decode(jsonEncode(map)),
+          ),
+          throwsArgumentError,
+        );
+      }
+      for (final tender in [
+        {'amount': 2.001, 'amount_in_base': 2.0},
+        {'amount': 2.0, 'amount_in_base': 2.001},
+        {'amount': 2.0, 'amount_in_base': 2.0, 'currency_code': 'EUR'},
+      ]) {
+        final invalid = jsonDecode(paid(p).encode()) as Map<String, dynamic>;
+        final rows = invalid['tenderRows'] as List;
+        invalid['tenderRows'] = [
+          {...rows.single as Map<String, dynamic>, ...tender},
+        ];
+        await expectLater(
+          coordinator().recordTender(
+            expectedRequestKey: entry.requestKey,
+            payload: IngredientCheckoutPayload.decode(jsonEncode(invalid)),
+          ),
+          throwsArgumentError,
+        );
+      }
+      final map = jsonDecode(paid(p).encode()) as Map<String, dynamic>;
+      map['paymentMethod'] = 'card';
+      await expectLater(
+        coordinator().recordTender(
+          expectedRequestKey: entry.requestKey,
+          payload: IngredientCheckoutPayload.decode(jsonEncode(map)),
+        ),
+        throwsStateError,
+      );
+      expect(
+        (await getDb().query(
+          IngredientPaymentJournal.table,
+        )).single['final_payload'],
+        isNull,
+      );
+      expect(await getDb().query('orders'), isEmpty);
+      expect(await stock(finished.id), 1);
+      expect(
+        await RestaurantIngredientService(getDb()).balanceMicroUnits(flour),
+        100000000,
+      );
     },
   );
 }

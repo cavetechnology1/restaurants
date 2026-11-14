@@ -113,6 +113,7 @@ class _IngredientPaymentRecoveryPanelState
             method: payment.basis.paymentMethod,
             currency: payment.summary.currencyCode,
             places: payment.basis.decimalPlaces,
+            expectedAmount: payment.summary.amount,
           ),
     );
     if (values == null || !mounted || payment.entry.requestKey != key) return;
@@ -144,11 +145,15 @@ class _IngredientPaymentRecoveryPanelState
                 t(
                   payment.basis.paymentMethod == 'due'
                       ? 'Unpaid credit sale is unresolved. No money was requested.'
+                      : payment.basis.paymentMethod == 'whish'
+                      ? 'Whish outcome is unknown. Check the original transfer; do not ask for payment again.'
                       : payment.basis.paymentMethod == 'card'
                       ? 'Card outcome is unknown. Check the terminal; do not charge again.'
                       : 'Cash outcome is unknown. Do not collect again.',
                   payment.basis.paymentMethod == 'due'
                       ? 'البيع الآجل لم يحسم. لم يطلب تحصيل مبلغ.'
+                      : payment.basis.paymentMethod == 'whish'
+                      ? 'نتيجة ويش غير معروفة. راجع التحويل الأصلي ولا تطلب الدفع مجدداً.'
                       : payment.basis.paymentMethod == 'card'
                       ? 'نتيجة البطاقة غير معروفة. راجع الجهاز ولا تخصم مجدداً.'
                       : 'نتيجة النقد غير معروفة. لا تحصّل المبلغ مجدداً.',
@@ -160,6 +165,8 @@ class _IngredientPaymentRecoveryPanelState
                   t(
                     payment.basis.paymentMethod == 'due'
                         ? 'Cancel unrecorded credit sale'
+                        : payment.basis.paymentMethod == 'whish'
+                        ? 'Declare no Whish payment received'
                         : payment.basis.paymentMethod == 'card'
                         ? 'Declare no card payment received'
                         : 'Declare no cash collected',
@@ -173,6 +180,8 @@ class _IngredientPaymentRecoveryPanelState
                   t(
                     payment.basis.paymentMethod == 'due'
                         ? 'Confirm original unpaid credit sale'
+                        : payment.basis.paymentMethod == 'whish'
+                        ? 'Record Whish payment already confirmed'
                         : payment.basis.paymentMethod == 'card'
                         ? 'Record card payment already confirmed'
                         : 'Record cash already received',
@@ -250,11 +259,13 @@ class _PaymentDeclarationDialog extends StatefulWidget {
     this.method = 'cash',
     this.currency = '',
     this.places = 2,
+    this.expectedAmount,
   });
   final bool record;
   final String method;
   final String currency;
   final int places;
+  final String? expectedAmount;
   @override
   State<_PaymentDeclarationDialog> createState() =>
       _PaymentDeclarationDialogState();
@@ -293,6 +304,19 @@ class _PaymentDeclarationDialogState extends State<_PaymentDeclarationDialog> {
         );
         return;
       }
+      if (widget.method == 'whish' &&
+          (double.tryParse(a) != double.tryParse(widget.expectedAmount ?? '') ||
+              double.tryParse(b) != 0)) {
+        setState(
+          () =>
+              error = ingredientText(
+                context,
+                'Only the full original Whish amount can be recorded. Keep blocked if uncertain.',
+                'يمكن تسجيل مبلغ ويش الأصلي كاملاً فقط. أبقِ الحظر عند الشك.',
+              ),
+        );
+        return;
+      }
       Navigator.pop(context, [a, b]);
     } else {
       if (a.isEmpty || a.length > 200) {
@@ -317,7 +341,9 @@ class _PaymentDeclarationDialogState extends State<_PaymentDeclarationDialog> {
       title: Text(
         widget.record
             ? t(
-              widget.method == 'card'
+              widget.method == 'whish'
+                  ? 'Record Whish payment already confirmed'
+                  : widget.method == 'card'
                   ? 'Record card payment already confirmed'
                   : 'Record cash already received',
               'تسجيل دفع تم تأكيده سابقاً',
@@ -325,6 +351,8 @@ class _PaymentDeclarationDialogState extends State<_PaymentDeclarationDialog> {
             : t(
               widget.method == 'due'
                   ? 'Cancel unrecorded credit sale'
+                  : widget.method == 'whish'
+                  ? 'Declare no Whish payment received'
                   : widget.method == 'card'
                   ? 'Declare no card payment received'
                   : 'Declare no cash collected',
@@ -338,27 +366,37 @@ class _PaymentDeclarationDialogState extends State<_PaymentDeclarationDialog> {
             Text(
               widget.record
                   ? t(
-                    widget.method == 'card'
+                    widget.method == 'whish'
+                        ? 'Verify the original transfer in the Whish app. Record only the full original amount already received. This never requests, charges, or retries a transfer.'
+                        : widget.method == 'card'
                         ? 'Check the original terminal transaction before confirming. This records an observed card payment only; it never charges or retries the terminal.'
                         : 'Do not collect again. Enter cash already received and change already handed back, in the original base currency only. Confirm only after checking physical cash. Other currencies remain blocked for manual review.',
-                    widget.method == 'card'
+                    widget.method == 'whish'
+                        ? 'تحقق من التحويل الأصلي في تطبيق ويش. سجل المبلغ الأصلي الكامل المستلم فقط. لا يطلب هذا الإجراء تحويلاً ولا ينفذه أو يعيده.'
+                        : widget.method == 'card'
                         ? 'راجع العملية الأصلية على جهاز البطاقة قبل التأكيد. يسجل هذا المبلغ المؤكد فقط ولا ينفذ خصماً أو إعادة محاولة على الجهاز.'
                         : 'لا تحصّل مجدداً. أدخل النقد المستلم والباقي المعاد فعلياً بالعملة الأساسية الأصلية فقط. أكد بعد مراجعة النقد الفعلي. العملات الأخرى تبقى محظورة للمراجعة اليدوية.',
                   )
                   : t(
                     widget.method == 'due'
                         ? 'Cancel only this unrecorded credit sale. No money or refund is involved.'
+                        : widget.method == 'whish'
+                        ? 'Confirm only after verifying no Whish transfer was received. Closing a dialog is not proof. No refund is issued.'
                         : widget.method == 'card'
                         ? 'Confirm only after verifying no card payment was received. Canceling a dialog is not proof. No refund is issued.'
                         : 'Confirm only if no cash was collected for this request. Closing a dialog is not proof. No refund will be issued.',
                     widget.method == 'due'
                         ? 'ألغِ هذا البيع الآجل غير المسجل فقط. لا يوجد تحصيل أو استرداد مالي.'
+                        : widget.method == 'whish'
+                        ? 'أكد بعد التحقق من عدم استلام تحويل ويش. إغلاق النافذة ليس دليلاً ولن ينفذ استرداد.'
                         : widget.method == 'card'
                         ? 'أكد بعد التحقق من عدم استلام دفعة البطاقة. إغلاق النافذة ليس دليلاً ولن ينفذ استرداد.'
                         : 'أكد فقط إن لم يتم استلام نقد لهذا الطلب. إغلاق النافذة ليس دليلاً. لن يتم تنفيذ استرداد.',
                   ),
             ),
             if (widget.record) Text(widget.currency),
+            if (widget.record && widget.method == 'whish')
+              Text('${widget.expectedAmount} ${widget.currency}'),
             TextField(
               controller: first,
               maxLength: widget.record ? null : 200,
@@ -370,7 +408,9 @@ class _PaymentDeclarationDialogState extends State<_PaymentDeclarationDialog> {
                 labelText:
                     widget.record
                         ? t(
-                          widget.method == 'card'
+                          widget.method == 'whish'
+                              ? 'Full Whish amount already confirmed'
+                              : widget.method == 'card'
                               ? 'Card amount already confirmed'
                               : 'Cash already received',
                           'المبلغ المؤكد سابقاً',
@@ -378,7 +418,7 @@ class _PaymentDeclarationDialogState extends State<_PaymentDeclarationDialog> {
                         : t('Reason', 'السبب'),
               ),
             ),
-            if (widget.record && widget.method != 'card')
+            if (widget.record && widget.method == 'cash')
               TextField(
                 controller: second,
                 keyboardType: const TextInputType.numberWithOptions(
@@ -409,21 +449,29 @@ class _PaymentDeclarationDialogState extends State<_PaymentDeclarationDialog> {
           child: Text(
             widget.record
                 ? t(
-                  widget.method == 'card'
+                  widget.method == 'whish'
+                      ? 'Record verified Whish amount'
+                      : widget.method == 'card'
                       ? 'Record verified card amount'
                       : 'Record verified cash',
-                  widget.method == 'card'
+                  widget.method == 'whish'
+                      ? 'تسجيل مبلغ ويش المتحقق منه'
+                      : widget.method == 'card'
                       ? 'تسجيل مبلغ البطاقة المتحقق منه'
                       : 'تسجيل النقد المتحقق منه',
                 )
                 : t(
                   widget.method == 'due'
                       ? 'Confirm cancellation of credit sale'
+                      : widget.method == 'whish'
+                      ? 'Confirm no Whish payment received'
                       : widget.method == 'card'
                       ? 'Confirm no card payment received'
                       : 'Confirm no cash collected',
                   widget.method == 'due'
                       ? 'تأكيد إلغاء البيع الآجل'
+                      : widget.method == 'whish'
+                      ? 'تأكيد عدم استلام دفعة ويش'
                       : widget.method == 'card'
                       ? 'تأكيد عدم استلام دفعة بطاقة'
                       : 'تأكيد عدم استلام نقد',

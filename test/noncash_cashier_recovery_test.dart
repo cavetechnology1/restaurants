@@ -1,3 +1,4 @@
+import 'package:cave_restaurants/core/services/whish_settings.dart';
 import "package:cave_restaurants/features/restaurant/table_session.dart";
 
 import "dart:async";
@@ -33,7 +34,7 @@ class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   Future<String?> getApplicationSupportPath() async => path;
 }
 
-void main() {
+void main({bool whishOnly = false}) {
   late Directory root;
   late PathProviderPlatform originalPaths;
   late ProductEntity finished, recipeProduct;
@@ -170,6 +171,14 @@ void main() {
   }
 
   for (final variant in [
+    'whish',
+    'off-whish',
+    'happy-whish',
+    'loading-whish',
+    'unavailable-whish',
+    'cancel-whish',
+    'table-whish',
+    'happy-table-whish',
     'card',
     'due',
     'fresh-card',
@@ -186,16 +195,42 @@ void main() {
     'off-switch-card',
     'off-error-card',
   ]) {
-    final method = variant.endsWith('card') ? 'card' : 'due';
+    if (whishOnly && !variant.endsWith('whish')) continue;
+    final method =
+        variant.endsWith('whish')
+            ? 'whish'
+            : variant.endsWith('card')
+            ? 'card'
+            : 'due';
     // Unique fake table identities prevent retained queue Futures crossing test zones.
     final table = variant.contains('table-');
     final modeOff = variant.startsWith('off-');
     final settingError = variant == 'off-error-card';
-    final happy = variant.startsWith('happy-');
-    final fresh = variant == 'fresh-card' || happy;
+    final transientWhish =
+        variant == 'loading-whish' || variant == 'unavailable-whish';
+    final happy = variant.startsWith('happy-') || transientWhish;
+    final cancelWhish = variant == 'cancel-whish';
+    final fresh = variant == 'fresh-card' || happy || cancelWhish;
     testWidgets(
       '$variant persisted unknown intent recovers through actual cashier without new collection',
       (tester) async {
+        // Integration binding normally leaves the engine/IME connected. This
+        // suite deliberately qualifies synthetic editing, not hardware input.
+        final ownsSyntheticInput = !tester.testTextInput.isRegistered;
+        if (ownsSyntheticInput) {
+          tester.testTextInput.register();
+          addTearDown(() {
+            tester.testTextInput.unregister();
+          });
+        }
+        if (transientWhish) {
+          addTearDown(
+            () => tester.binding.handleAppLifecycleStateChanged(
+              AppLifecycleState.resumed,
+            ),
+          );
+        }
+        Completer<WhishSettings>? whishReload;
         var ioPhase = 0;
         Future<T?> runIO<T>(Future<T> Function() action) => tester.runAsync(
           () => action().timeout(
@@ -255,6 +290,17 @@ void main() {
               ingredientCashierEnabledProvider.overrideWithValue(!modeOff),
             if (settingError)
               ingredientCashierCapabilityProvider.overrideWithValue(true),
+            if (method == 'whish')
+              whishSettingsProvider.overrideWith(
+                (ref) =>
+                    whishReload?.future ??
+                    Future.value(
+                      const WhishSettings(
+                        enabled: true,
+                        phone: 'FAKE-QA-NOT-A-PAYMENT-NUMBER',
+                      ),
+                    ),
+              ),
             shiftFeatureEnabledProvider.overrideWith((ref) async => false),
           ],
         );
@@ -282,9 +328,43 @@ void main() {
           await tester.pump(const Duration(milliseconds: 100));
         }
 
+        Future<void> diagnostics(String phase) async {
+          final texts =
+              tester
+                  .widgetList<Text>(find.byType(Text))
+                  .map((w) => w.data ?? w.textSpan?.toPlainText() ?? '')
+                  .toList();
+          final dropdown = find.byType(DropdownButtonFormField<String>);
+          final selected =
+              dropdown.evaluate().isEmpty
+                  ? null
+                  : tester.state<FormFieldState<String>>(dropdown).value;
+          final unexpected = tester.takeException();
+          final state = await runIO(() async {
+            final tables =
+                (await getDb().rawQuery(
+                  "SELECT name FROM sqlite_master WHERE type='table'",
+                )).map((r) => r['name']).toSet();
+            return {
+              'journal':
+                  tables.contains(IngredientPaymentJournal.table)
+                      ? await getDb().query(IngredientPaymentJournal.table)
+                      : [],
+              'orders': await getDb().query('orders'),
+            };
+          });
+          debugPrint(
+            'QA_NONCASH_DIAGNOSTIC ${jsonEncode({'variant': variant, 'phase': phase, 'texts': texts, 'selected': selected, 'actor': container.read(currentUserProvider)?.id, 'enabled': container.read(ingredientCashierEnabledProvider), 'uncertain': container.read(ingredientCashierUncertainProvider), 'lease': container.read(tableCheckoutBusyProvider), 'state': state, 'unexpected': unexpected?.toString()})}',
+          );
+          expect(unexpected, isNull, reason: 'Unexpected exception at $phase');
+        }
+
         Future<void> until(Finder finder) async {
           for (var i = 0; i < 160 && finder.evaluate().isEmpty; i++) {
             await drain();
+          }
+          if (finder.evaluate().length != 1) {
+            await diagnostics(finder.toString());
           }
           expect(finder, findsOneWidget);
           expect(tester.takeException(), isNull);
@@ -309,7 +389,7 @@ void main() {
         );
         if (fresh) {
           await until(find.widgetWithIcon(FilledButton, Icons.payment));
-          if (happy) {
+          if (happy || cancelWhish) {
             await until(find.byType(DropdownMenu<int?>));
             await tester.tap(find.byType(DropdownMenu<int?>));
             await until(find.text('Fake credit customer').hitTestable());
@@ -348,23 +428,130 @@ void main() {
           for (var i = 0; i < 20; i++) {
             await drain();
           }
-          await tester.tap(find.text(method == 'card' ? 'Card' : 'Due').last);
+          await tester.tap(
+            find
+                .text(
+                  method == 'whish'
+                      ? 'Whish'
+                      : method == 'card'
+                      ? 'Card'
+                      : 'Due',
+                )
+                .last,
+          );
           for (var i = 0; i < 20; i++) {
             await drain();
           }
+          if (transientWhish) {
+            // Exercise the locked recovery view dropping its autoDispose
+            // settings subscription, not refresh-with-old-data semantics.
+            tester.binding.handleAppLifecycleStateChanged(
+              AppLifecycleState.inactive,
+            );
+            for (var i = 0; i < 4; i++) {
+              await drain();
+            }
+            expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+            whishReload = Completer<WhishSettings>();
+            container.invalidate(whishSettingsProvider);
+            tester.binding.handleAppLifecycleStateChanged(
+              AppLifecycleState.resumed,
+            );
+            for (
+              var i = 0;
+              i < 160 &&
+                  find
+                      .byType(DropdownButtonFormField<String>)
+                      .evaluate()
+                      .isEmpty;
+              i++
+            ) {
+              await drain();
+            }
+            expect(container.read(whishSettingsProvider).isLoading, true);
+            expect(container.read(whishSettingsProvider).valueOrNull, isNull);
+            expect(
+              tester
+                  .state<FormFieldState<String>>(
+                    find.byType(DropdownButtonFormField<String>),
+                  )
+                  .value,
+              'whish',
+            );
+            whishReload.complete(
+              variant == 'unavailable-whish'
+                  ? const WhishSettings()
+                  : const WhishSettings(
+                    enabled: true,
+                    phone: 'FAKE-QA-NOT-A-PAYMENT-NUMBER',
+                  ),
+            );
+            for (var i = 0; i < 12; i++) {
+              await drain();
+            }
+          }
+          expect(
+            tester
+                .state<FormFieldState<String>>(
+                  find.byType(DropdownButtonFormField<String>),
+                )
+                .value,
+            method,
+          );
           await tester.ensureVisible(
             find.widgetWithIcon(FilledButton, Icons.payment),
           );
           await drain();
           await tester.tap(find.widgetWithIcon(FilledButton, Icons.payment));
+          if (variant == 'unavailable-whish') {
+            for (var i = 0; i < 20; i++) {
+              await drain();
+            }
+            await runIO(() async {
+              final tables =
+                  (await getDb().rawQuery(
+                    "SELECT name FROM sqlite_master WHERE type='table'",
+                  )).map((r) => r['name']).toSet();
+              if (tables.contains(IngredientPaymentJournal.table)) {
+                expect(
+                  await getDb().query(IngredientPaymentJournal.table),
+                  isEmpty,
+                );
+              }
+              expect(await getDb().query('orders'), isEmpty);
+              expect(await stock(finished.id), 1);
+            });
+            expect(find.byType(AlertDialog), findsNothing);
+            expect(container.read(cartProvider).map((i) => i.qty), [1, 1]);
+            expect(
+              tester
+                  .state<FormFieldState<String>>(
+                    find.byType(DropdownButtonFormField<String>),
+                  )
+                  .value,
+              'whish',
+            );
+            await tester.pumpWidget(const SizedBox());
+            for (var i = 0; i < 12; i++) {
+              await drain();
+            }
+            container.dispose();
+            disposed = true;
+            for (var i = 0; i < 12; i++) {
+              await drain();
+            }
+            return;
+          }
           await until(find.textContaining('QA flour'));
           await tester.tap(find.textContaining('QA flour'));
           await tester.pump();
           await tester.tap(find.text('Use selected versions'));
-          if (happy) {
+          if (happy || cancelWhish) {
             await until(
               find.text(
-                method == 'card'
+                method == 'whish'
+                    ? 'Pay with Whish'
+                    : method == 'card'
                     ? 'Record confirmed card payment'
                     : 'Confirm unpaid credit sale',
               ),
@@ -385,7 +572,13 @@ void main() {
               expect(original.paymentMethod, method);
               expect(original.customerId, isNotNull);
             });
-            if (method == 'card') {
+            if (method == 'whish') {
+              await tester.tap(
+                find
+                    .text(cancelWhish ? 'Cancel' : 'Received - complete sale')
+                    .hitTestable(),
+              );
+            } else if (method == 'card') {
               await tester.enterText(
                 find.descendant(
                   of: find.byType(AlertDialog),
@@ -440,7 +633,9 @@ void main() {
         }
         if (!happy) {
           final action =
-              method == 'card'
+              method == 'whish'
+                  ? 'Record Whish payment already confirmed'
+                  : method == 'card'
                   ? 'Record card payment already confirmed'
                   : 'Confirm original unpaid credit sale';
           final recoveryButton =
@@ -490,7 +685,7 @@ void main() {
           await tester.tap(recoveryButton);
           await drain();
           await tester.tap(
-            find.text(method == 'card' ? 'Keep blocked' : 'Cancel'),
+            find.text(method != 'due' ? 'Keep blocked' : 'Cancel'),
           );
           // A native dialog's reverse animation can outlive one pump. Wait for
           // the route to disappear before selecting the underlying action again.
@@ -518,20 +713,96 @@ void main() {
           });
           await tester.tap(recoveryButton);
           await drain();
-          if (method == 'card') {
+          if (method != 'due') {
             await tester.enterText(
-              find.widgetWithText(TextField, 'Card amount already confirmed'),
+              find.widgetWithText(
+                TextField,
+                method == 'whish'
+                    ? 'Full Whish amount already confirmed'
+                    : 'Card amount already confirmed',
+              ),
               '2',
             );
-            // Submit the dialog action, never a terminal/provider operation.
+            // Use the action's explicit identity, never a positional button.
             final confirm =
                 find
-                    .descendant(
-                      of: find.byType(AlertDialog),
-                      matching: find.byType(TextButton),
+                    .widgetWithText(
+                      TextButton,
+                      method == 'whish'
+                          ? 'Record verified Whish amount'
+                          : 'Record verified card amount',
                     )
-                    .last;
+                    .hitTestable();
+            if (method == 'whish') {
+              await tester.enterText(
+                find.widgetWithText(
+                  TextField,
+                  'Full Whish amount already confirmed',
+                ),
+                '1',
+              );
+              await tester.tap(confirm);
+              await drain();
+              expect(find.byType(AlertDialog), findsOneWidget);
+              await runIO(() async {
+                expect(
+                  (await getDb().query(
+                    IngredientPaymentJournal.table,
+                  )).single['final_payload'],
+                  isNull,
+                );
+                expect(await getDb().query('orders'), isEmpty);
+              });
+              await tester.enterText(
+                find.widgetWithText(
+                  TextField,
+                  'Full Whish amount already confirmed',
+                ),
+                '2',
+              );
+            }
+            await drain();
+            final amountField = find.widgetWithText(
+              TextField,
+              method == 'whish'
+                  ? 'Full Whish amount already confirmed'
+                  : 'Card amount already confirmed',
+            );
+            expect(tester.widget<TextField>(amountField).controller!.text, '2');
+            await tester.ensureVisible(confirm);
+            await drain();
             await tester.tap(confirm);
+            for (
+              var i = 0;
+              i < 160 && find.byType(AlertDialog).evaluate().isNotEmpty;
+              i++
+            ) {
+              await drain();
+            }
+            if (find.byType(AlertDialog).evaluate().isNotEmpty) {
+              await diagnostics('declaration did not dismiss');
+            }
+            expect(find.byType(AlertDialog), findsNothing);
+            var recorded = false;
+            for (var i = 0; i < 160; i++) {
+              recorded =
+                  (await runIO(
+                    () async =>
+                        (await getDb().query(
+                          IngredientPaymentJournal.table,
+                        )).single['final_payload'] !=
+                        null,
+                  )) ==
+                  true;
+              if (recorded) break;
+              await drain();
+            }
+            if (!recorded) await diagnostics('declaration not persisted');
+            expect(
+              recorded,
+              true,
+              reason: 'Observed payment must durably attach before retry',
+            );
           } else {
             await tester.tap(find.text('Confirm'));
           }
@@ -570,14 +841,28 @@ void main() {
             });
           }
           expect(sale['payment_method'], method);
-          expect(sale['paid_amount'], method == 'card' ? (happy ? 1 : 2) : 0);
+          expect(
+            sale['paid_amount'],
+            method == 'whish'
+                ? 2
+                : method == 'card'
+                ? (happy ? 1 : 2)
+                : 0,
+          );
           if (happy) {
-            expect(sale['due_amount'], method == 'card' ? 1 : 2);
-            expect(sale['status'], 'due');
+            expect(
+              sale['due_amount'],
+              method == 'whish'
+                  ? 0
+                  : method == 'card'
+                  ? 1
+                  : 2,
+            );
+            expect(sale['status'], method == 'whish' ? 'completed' : 'due');
           }
           expect(
             await getDb().query('order_tenders'),
-            method == 'card' ? hasLength(1) : isEmpty,
+            method != 'due' ? hasLength(1) : isEmpty,
           );
           expect(await stock(finished.id), 0);
           expect(
