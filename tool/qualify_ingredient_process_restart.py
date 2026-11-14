@@ -13,6 +13,7 @@ import uuid
 
 REPO = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--foreign-journal', action='store_true', help='Two frozen foreign payment backend boundaries')
 parser.add_argument('--noncash-journal', action='store_true', help='Six fake card/due journal process boundaries; retain evidence')
 parser.add_argument('--recovery-off', action='store_true', help='UI seed ON, verify/remount OFF')
 parser.add_argument('--journal', action='store_true', help='Qualify dormant durable payment-journal boundaries')
@@ -23,7 +24,9 @@ if args.recovery_off and not (args.cashier_ui or args.table_ui):
     parser.error('Recovery OFF requires UI mode')
 if args.noncash_journal and (args.cashier_ui or args.table_ui or args.recovery_off):
     parser.error('Noncash journal cannot be combined with UI modes')
-args.journal = args.journal or args.noncash_journal
+if args.foreign_journal and (args.noncash_journal or args.cashier_ui or args.table_ui or args.recovery_off):
+    parser.error('Foreign journal requires exclusive mode')
+args.journal = args.journal or args.noncash_journal or args.foreign_journal
 args.cashier_ui = args.cashier_ui or args.table_ui
 WORKER = ('test/support/ingredient_cashier_restart_worker.dart' if args.cashier_ui else
           'test/support/ingredient_journal_restart_worker.dart' if args.journal
@@ -32,6 +35,8 @@ BOUNDARIES = (['table_unpaid', 'table_recorded', 'table_receipt', 'table_full_re
               else ['prepared', 'sale', 'ack', 'abandoned'])
 if args.noncash_journal:
     BOUNDARIES = [f'{method}_{stage}' for method in ('card', 'due') for stage in ('begun', 'recorded', 'ack')]
+if args.foreign_journal:
+    BOUNDARIES = ['foreign_card_recorded', 'foreign_whish_begun']
 FLUTTER = shutil.which('flutter')
 if not FLUTTER:
     raise SystemExit('Flutter already installed is required; nothing will be installed.')
@@ -94,7 +99,7 @@ for boundary in BOUNDARIES:
             raise RuntimeError(f'{boundary}: verification failed; inspect {root}/verify.log')
         print(f'PASS {boundary}: SIGKILL + separate-process SQLite reopen', flush=True)
         # Delete only this runner-created successful fake fixture.
-        if args.noncash_journal or args.recovery_off:
+        if args.noncash_journal or args.foreign_journal or args.recovery_off:
             evidence = json.loads((root / 'verified.json').read_text())
             if evidence.get('status') != 'passed' or evidence.get('token') != token or evidence.get('boundary') != boundary:
                 raise RuntimeError('Invalid durable verification evidence')

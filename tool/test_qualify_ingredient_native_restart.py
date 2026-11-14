@@ -24,6 +24,12 @@ class NativeRestartGuardsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 HARNESS.select_boundaries(**params)
 
+    def test_foreign_backend_is_explicit_and_disjoint(self):
+        self.assertEqual(HARNESS.select_boundaries(foreign=True), ('foreign_card_recorded', 'foreign_whish_begun'))
+        for mode in ('noncash', 'whish', 'cashier', 'table', 'recovery_off'):
+            with self.assertRaises(ValueError):
+                HARNESS.select_boundaries(foreign=True, **{mode: True})
+
     def test_whish_backend_is_explicit_and_disjoint(self):
         self.assertEqual(HARNESS.select_boundaries(whish=True), ('whish_begun', 'whish_recorded', 'whish_ack'))
         for flag in ('noncash', 'cashier', 'table', 'recovery_off'):

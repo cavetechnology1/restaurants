@@ -1,6 +1,8 @@
 // Explicitly invoked only by tool/qualify_ingredient_process_restart.py.
 // Never launches the product UI or uses the user's application-support folder.
 import 'dart:async';
+import 'package:cave_restaurants/core/models/offered_payment_snapshot.dart';
+import 'package:cave_restaurants/core/services/whish_settings.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,12 +39,14 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
   final token = Platform.environment['CAVE_QA_CRASH_TOKEN'];
   final mode = Platform.environment['CAVE_QA_CRASH_MODE'];
   final boundary = Platform.environment['CAVE_QA_CRASH_CASE'];
+  final foreign = boundary?.startsWith('foreign_') == true;
+  final logicalBoundary = foreign ? boundary!.substring(8) : boundary;
   final noncash =
-      boundary?.startsWith('card_') == true ||
-      boundary?.startsWith('due_') == true ||
-      boundary?.startsWith('whish_') == true;
-  final method = noncash ? boundary!.split('_').first : 'cash';
-  final stage = noncash ? boundary!.split('_').last : boundary;
+      logicalBoundary?.startsWith('card_') == true ||
+      logicalBoundary?.startsWith('due_') == true ||
+      logicalBoundary?.startsWith('whish_') == true;
+  final method = noncash ? logicalBoundary!.split('_').first : 'cash';
+  final stage = noncash ? logicalBoundary!.split('_').last : boundary;
   final observedAmount =
       method == 'due'
           ? 0.0
@@ -69,6 +73,8 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
         'whish_begun',
         'whish_recorded',
         'whish_ack',
+        'foreign_card_recorded',
+        'foreign_whish_begun',
       ].contains(boundary)) {
     throw StateError('Explicit QA runner environment required');
   }
@@ -167,7 +173,41 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
               'name': 'Fake restart credit customer',
             })
             : null;
+    OfferedPaymentSnapshot? offer;
+    if (foreign) {
+      const eur = CurrencyEntity(
+        code: 'EUR',
+        name: 'QA Euro',
+        symbol: 'E',
+        rateToBase: 3,
+        decimalPlaces: 2,
+      );
+      await db.insert(
+        'currencies',
+        eur.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      offer = OfferedPaymentSnapshot(
+        baseCurrency: 'USD',
+        displayCurrency: 'EUR',
+        method: method,
+        totalBase: 4,
+        currencies: const [
+          CurrencyEntity(
+            code: 'USD',
+            name: 'Dollar',
+            symbol: r'$',
+            rateToBase: 1,
+            isBase: true,
+          ),
+          eur,
+        ],
+        whishPhone: method == 'whish' ? 'QA-ORIGINAL-RECIPIENT' : null,
+        whishQrBase64: method == 'whish' ? base64Encode([1, 2, 3, 4]) : null,
+      );
+    }
     final p = IngredientCheckoutPayload(
+      offeredPayment: offer,
       items: [CartItem(product: product, qty: 2, unitPrice: 2)],
       userId: actor.id,
       discountAmount: 0,
@@ -196,8 +236,8 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
                   id: 0,
                   orderId: 0,
                   kind: 'tender',
-                  currencyCode: 'USD',
-                  amount: observedAmount,
+                  currencyCode: foreign ? 'EUR' : 'USD',
+                  amount: foreign ? observedAmount * 3 : observedAmount,
                   amountInBase: observedAmount,
                 ),
               ],
@@ -209,6 +249,21 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
     final intent = await c.beginTender(
       IngredientCheckoutPayload.decode(jsonEncode(unpaidMap)),
     );
+    if (foreign) {
+      expect(
+        await db.update(
+          'currencies',
+          {'rate_to_base': 9.0},
+          where: 'code=?',
+          whereArgs: ['EUR'],
+        ),
+        1,
+      );
+      await const WhishSettings(
+        enabled: true,
+        phone: 'QA-CHANGED-RECIPIENT',
+      ).save(PreferencesService());
+    }
     if (stage == 'begun') await readyForKill();
     if (stage == 'no_cash') {
       await c.declareNoCash(
@@ -246,6 +301,37 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
     expect(entry.requestKey, announced['requestKey']);
     expect(entry.basis, announced['basis']);
     expect(entry.finalPayload, announced['finalPayload']);
+    if (foreign) {
+      final original =
+          IngredientCheckoutPayload.decode(
+            jsonEncode({
+              ...jsonDecode(entry.basis) as Map<String, dynamic>,
+              'paidAmount': 0.0,
+              'tenderRows': [],
+            }),
+          ).offeredPayment!;
+      expect(
+        original.currencies.singleWhere((c) => c.code == 'EUR').rateToBase,
+        3,
+      );
+      expect(
+        (await db.query(
+          'currencies',
+          where: 'code=?',
+          whereArgs: ['EUR'],
+        )).single['rate_to_base'],
+        9,
+      );
+      expect(
+        (await WhishSettings.load(PreferencesService())).phone,
+        'QA-CHANGED-RECIPIENT',
+      );
+      if (method == 'whish') {
+        expect(original.whishPhone, 'QA-ORIGINAL-RECIPIENT');
+        expect(original.whishQrBase64, base64Encode([1, 2, 3, 4]));
+        expect(entry.finalPayload, isNull);
+      }
+    }
     final ingredient =
         (await db.query('restaurant_ingredients_v1')).single['id'] as String;
     final c = coordinator();
@@ -275,7 +361,19 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
       );
       expect(await db.query('order_tenders'), isEmpty);
       map['paidAmount'] = observedAmount;
-      map['tenderRows'] = [];
+      map['tenderRows'] =
+          foreign
+              ? [
+                OrderTenderEntity(
+                  id: 0,
+                  orderId: 0,
+                  kind: 'tender',
+                  currencyCode: 'EUR',
+                  amount: observedAmount * 3,
+                  amountInBase: observedAmount,
+                ).toMap(),
+              ]
+              : [];
       final p = IngredientCheckoutPayload.decode(jsonEncode(map));
       await expectLater(
         p.commit(OrderService.forIngredientQualification(), entry.requestKey),
@@ -314,6 +412,11 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
         await db.query('order_tenders'),
         hasLength(method == 'due' ? 0 : 1),
       );
+      if (foreign) {
+        final row = (await db.query('order_tenders')).single;
+        expect(row['currency_code'], 'EUR');
+        expect(row['amount'], observedAmount * 3);
+      }
       expect(replay.paymentMethod, method);
       expect(replay.paidAmount, observedAmount);
       expect(replay.dueAmount, 4 - observedAmount);
@@ -363,6 +466,9 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
           File(Platform.resolvedExecutable).resolveSymbolicLinksSync(),
       'sourceSha': Platform.environment['CAVE_QA_SOURCE_SHA'],
       'requestKey': entry.requestKey,
+      'foreignSnapshotVerified': foreign,
+      'frozenRate': foreign ? 3 : null,
+      'liveRate': foreign ? 9 : null,
       'paymentMethod': method,
       'observedAmount': observedAmount,
       'orders': (await db.query('orders')).length,
