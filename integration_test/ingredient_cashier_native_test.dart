@@ -1,3 +1,4 @@
+import '../test/restaurant_tables_screen_test.dart' as floor_screen;
 import '../test/ingredient_checkout_settings_screen_test.dart' as mode_settings;
 // Isolated packaged-app qualification entrypoint. Not the product entrypoint.
 // Requires a separately named *QA.app artifact and explicit launch configuration.
@@ -116,6 +117,17 @@ void main() {
     PathProviderPlatform.instance = previousPaths;
     HttpOverrides.global = previousHttp;
   });
+
+  const floorOnly = bool.fromEnvironment('CAVE_NATIVE_FLOOR_PLAN_ONLY');
+  const whishOnly = bool.fromEnvironment('CAVE_NATIVE_WHISH_ONLY');
+  const noncashOnly = bool.fromEnvironment('CAVE_NATIVE_NONCASH_ONLY');
+  if ([floorOnly, whishOnly, noncashOnly].where((enabled) => enabled).length > 1) {
+    throw StateError('Native QA selectors are mutually exclusive');
+  }
+  if (floorOnly) {
+    group('native isolated TablesScreen and staff signals', floor_screen.main);
+    return;
+  }
 
   if (const bool.fromEnvironment('CAVE_NATIVE_WHISH_ONLY')) {
     group(
