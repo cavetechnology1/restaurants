@@ -35,6 +35,30 @@ def validate_done(done, token, source, executable, pid):
     if any(child.get(k) != v for k,v in expected.items()):
         raise RuntimeError('Incomplete child-engine evidence')
 
+def await_exact_process(process, executable, timeout=3):
+    """Wait for posix_spawn/exec identity; never authorize a mismatched PID."""
+    deadline = time.monotonic() + timeout
+    last_error = None
+    observations = []
+    while True:
+        if process.poll() is not None:
+            raise RuntimeError('QA process exited before exact executable identity')
+        try:
+            helpers.verify_process(process, executable)
+            return
+        except (RuntimeError, subprocess.CalledProcessError) as error:
+            last_error = error
+            try:
+                observed = subprocess.check_output(['ps','-p',str(process.pid),'-o','comm='],text=True).strip()
+            except (subprocess.CalledProcessError, OSError) as diagnostic_error:
+                observed = type(diagnostic_error).__name__
+            if not observations or observations[-1] != observed:
+                observations.append(observed)
+                print(f'Waiting for exact owned QA identity; observed comm={observed!r}',flush=True)
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f'Exact QA executable identity was not established; no signal authorized; observed={observations!r}') from last_error
+        time.sleep(.05)
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--print-source-sha',action='store_true')
@@ -63,6 +87,7 @@ def main():
             raise RuntimeError('QA source or bundle changed before launch')
         with (root/'native.log').open('w') as log:
             process=subprocess.Popen([str(exe)],stdout=log,stderr=subprocess.STDOUT,env=env)
+            await_exact_process(process,exe)
             end=time.monotonic()+120
             while time.monotonic()<end:
                 helpers.verify_process(process,exe)
@@ -79,7 +104,7 @@ def main():
             raise TimeoutError('Owned QA application did not complete in120s')
     finally:
         if process is not None and process.poll() is None:
-            helpers.verify_process(process,exe)
+            await_exact_process(process,exe)
             process.terminate()
             try: process.wait(timeout=10)
             except subprocess.TimeoutExpired:

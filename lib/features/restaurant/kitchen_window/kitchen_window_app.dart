@@ -23,7 +23,9 @@ Future<void> runKitchenWindow(KitchenWindowArgs args) async {
     }
     if (call.method == 'close') {
       locked.value = true;
-      await windowManager.destroy();
+      // On macOS destroy() terminates the entire process, including the till.
+      // Close only this child window; native paired-engine QA checks survival.
+      await windowManager.close();
       return null;
     }
     throw StateError('Unsupported main-window command');

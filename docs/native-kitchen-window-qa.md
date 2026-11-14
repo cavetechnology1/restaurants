@@ -32,3 +32,7 @@ and execution are pending independent review and the shared build slot. Mouse,
 touchscreen hardware, chosen secondary monitor placement, Arabic native rendering,
 printer hardware, app crash recovery and production readiness are NOT established
 by this source preparation or the proposed same-screen IPC run.
+
+## First native attempt (2026-11-14)
+
+The separate QA bundle built and passed strict deep signature verification. The child produced real IPC/status and rendered session-lock markers, but the run did not complete and is **not a pass**. Investigation identified that the installed macOS window_manager `destroy()` calls application termination; the child handler now uses window-only `close()`. The runner also now waits a bounded three seconds for the spawned process to acquire the exact expected executable identity, while retaining exact checks before signalling and throughout execution. Persistent mismatch never authorizes a signal. Seven pure runner tests pass. Original failure artifacts are retained; native survival must be verified in a fresh run.

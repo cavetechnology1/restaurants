@@ -3,6 +3,7 @@ import copy
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import Mock, patch
 spec=importlib.util.spec_from_file_location('kitchen_qa',Path(__file__).with_name('qualify_kitchen_window_native.py'))
 qa=importlib.util.module_from_spec(spec);spec.loader.exec_module(qa)
 class EvidenceTests(unittest.TestCase):
@@ -21,6 +22,21 @@ class EvidenceTests(unittest.TestCase):
         for key,value in {'token':'other','pid':999,'networkCalls':1,'printerCalls':1,'productPathCalls':1,'databaseOpened':True,'renderedLock':False}.items():
             d=self.evidence();d['child'][key]=value
             with self.assertRaises(RuntimeError):self.validate(d)
+    def test_startup_wait_requires_eventual_exact_match(self):
+        process=Mock();process.poll.return_value=None
+        with patch.object(qa.helpers,'verify_process',side_effect=[RuntimeError('mismatch'),None]) as check, patch.object(qa.time,'sleep'), patch.object(qa.subprocess,'check_output',return_value='/transient'):
+            qa.await_exact_process(process,Path('/fake'))
+            self.assertEqual(check.call_count,2)
+        process.terminate.assert_not_called();process.kill.assert_not_called()
+    def test_permanent_mismatch_never_authorizes_signal(self):
+        process=Mock();process.poll.return_value=None
+        with patch.object(qa.helpers,'verify_process',side_effect=RuntimeError('mismatch')), patch.object(qa.subprocess,'check_output',return_value='/wrong'):
+            with self.assertRaises(RuntimeError):qa.await_exact_process(process,Path('/fake'),timeout=0)
+        process.terminate.assert_not_called();process.kill.assert_not_called()
+    def test_exited_process_never_authorizes_signal(self):
+        process=Mock();process.poll.return_value=0
+        with self.assertRaises(RuntimeError):qa.await_exact_process(process,Path('/fake'))
+        process.terminate.assert_not_called();process.kill.assert_not_called()
     def test_source_fingerprint_is_full_dart_digest(self):
         self.assertRegex(qa.source_sha(),r'^[a-f0-9]{64}$')
 if __name__=='__main__':unittest.main()
