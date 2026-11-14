@@ -242,6 +242,24 @@ class LocalPrintQueue {
     }
   }
 
+  Future<Map<LocalPrintRole, String>> latestRoutes({
+    required int actorId,
+  }) async {
+    await ensureSchema();
+    return db.transaction((tx) async {
+      await _actor(tx, actorId);
+      final rows = await tx.rawQuery(
+        'SELECT r.* FROM $routes r JOIN (SELECT role,MAX(revision) AS revision FROM $routes GROUP BY role) latest ON latest.revision=r.revision',
+      );
+      await _actor(tx, actorId);
+      return Map.unmodifiable({
+        for (final r in rows)
+          LocalPrintRole.values.byName(r['role'] as String):
+              r['destination'] as String,
+      });
+    });
+  }
+
   Future<List<Map<String, Object?>>> review({
     required int actorId,
     int limit = 100,
