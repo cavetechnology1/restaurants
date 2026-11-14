@@ -1,10 +1,11 @@
-// Source-only packaged-app qualification entrypoint. Not the product entrypoint.
+// Isolated packaged-app qualification entrypoint. Not the product entrypoint.
 // Requires a separately named *QA.app artifact and explicit launch configuration.
 // No native build/run is implied by static analysis of this file.
 // Standard `flutter test -d macos` may retain the normal product bundle name and
 // will then fail this guard. A future reviewed launch must use a separate QA.app
 // built with this entrypoint and preserve CAVE_NATIVE_QA_EXECUTABLE in its process.
-// Build/launch compatibility and actual native lifecycle remain unverified.
+// Earlier guarded native runs are recorded in docs/ingredient-refund-acceptance.md.
+// Each source increment still requires its own run; this file alone is not evidence.
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -16,6 +17,9 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import '../test/ingredient_cashier_tender_test.dart' as tender;
 import '../test/ingredient_cashier_split_test.dart' as split;
 import '../test/ingredient_cashier_screen_test.dart' as screen;
+import '../test/ingredient_receipt_dialog_test.dart' as receipt;
+import '../test/ingredient_print_policy_test.dart' as print_policy;
+import '../test/ingredient_checkout_coordinator_test.dart' as coordinator;
 
 class _NoNetwork extends HttpOverrides {
   @override
@@ -104,4 +108,7 @@ void main() {
   group('native tender and durable payment review', tender.main);
   group('native full and partial table checkout', split.main);
   group('native cashier lifecycle and recovery barriers', screen.main);
+  group('native committed receipt viewer', receipt.main);
+  group('native fake print policy', print_policy.main);
+  group('native SQLite coordinator and atomic local loyalty', coordinator.main);
 }
