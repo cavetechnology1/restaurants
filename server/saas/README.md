@@ -283,3 +283,19 @@ Separately, five hash-pinned Accounts/Restaurants source-composition cases passe
 in the Accounts review branch: expiry-limited success, bearer mismatch, central
 revocation, expiry during final product checks and epoch-zero denial. These do
 not qualify a live route, real authentication or grant enrollment.
+
+## Total plan-resolution deadline
+
+The signed plan resolver now captures `config.timeoutMs` (default 15,000 ms;
+integer range 1–15,000). One budget covers signature processing, both admission
+reads and all snapshot reads. A monotonic elapsed-time guard accompanies the
+response timer. Timeout returns `free_offline`; late callbacks cannot start
+further reads or return a grant, and completion retires callbacks and clears the
+timer. Already-started read-only dependencies are not canceled. Synchronous code
+that blocks the Node event loop cannot be forcibly interrupted by this timer.
+
+The combined fake suite passes 119 tests, including 17 deterministic deadline
+regressions. An independent review and rerun passed. These tests use no live
+services or persistent signing keys. This closes the resolver's unbounded-wait
+gap, not the remaining actual transport, Accounts proof authority, enrollment,
+production signing-key custody, plan policy or deployment gates described above.
