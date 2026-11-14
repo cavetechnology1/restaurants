@@ -341,6 +341,7 @@ class OrderService {
           );
           if (journal.isNotEmpty &&
               (journal.single['terminal_kind'] == 'no_cash' ||
+                  journal.single['terminal_kind'] == 'no_payment' ||
                   journal.single['final_payload'] == null ||
                   journal.single['sale_manifest'] != ingredientManifest)) {
             throw StateError('PAYMENT_JOURNAL_CONFLICT');

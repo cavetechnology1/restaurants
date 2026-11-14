@@ -1,0 +1,494 @@
+import "dart:async";
+import 'package:cave_restaurants/core/services/table_tab_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_restaurants/app/desktop_workspace.dart';
+import 'package:cave_restaurants/core/l10n/app_localizations.dart';
+import 'package:cave_restaurants/core/providers/providers.dart';
+import 'package:cave_restaurants/features/restaurant/ingredient_cashier_bridge.dart';
+import 'package:cave_restaurants/features/sales/pos_screen.dart';
+import 'dart:convert';
+import 'package:cave_restaurants/core/services/product_stock_config.dart';
+import 'package:cave_restaurants/core/services/ingredient_checkout_coordinator.dart';
+import 'package:cave_restaurants/core/services/ingredient_payment_journal.dart';
+import 'dart:io';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:cave_restaurants/core/database/app_database.dart';
+import 'package:cave_restaurants/core/models/entities.dart';
+import 'package:cave_restaurants/core/models/restaurant_ingredient.dart';
+import 'package:cave_restaurants/core/services/order_stock_provenance.dart';
+import 'package:cave_restaurants/core/services/restaurant_ingredient_service.dart';
+import 'package:cave_restaurants/core/services/preferences_service.dart';
+
+class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
+  _Paths(this.path);
+  final String path;
+  @override
+  Future<String?> getApplicationSupportPath() async => path;
+}
+
+void main() {
+  late Directory root;
+  late PathProviderPlatform originalPaths;
+  late ProductEntity finished, recipeProduct;
+  late int actor;
+  late String flour, recipe;
+  Database getDb() => AppDatabase.instance.db;
+  Future<num> stock(int id) async =>
+      (await getDb().query(
+            'products',
+            where: 'id=?',
+            whereArgs: [id],
+          )).single['stock_qty']
+          as num;
+  setUp(() async {
+    root = await Directory.systemTemp.createTemp(
+      'restaurants-stock-atomicity-',
+    );
+    originalPaths = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _Paths(root.path);
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    await AppDatabase.instance.init();
+    await PreferencesService().ensureTable();
+    actor = (await getDb().query('users', limit: 1)).single['id'] as int;
+    Future<ProductEntity> add(String name) async {
+      final id = await getDb().insert('products', {
+        'name': name,
+        'sku': name,
+        'barcode': name,
+        'sell_price': 1,
+        'stock_qty': 1,
+      });
+      return ProductEntity.fromMap(
+        (await getDb().query(
+          'products',
+          where: 'id=?',
+          whereArgs: [id],
+        )).single,
+      );
+    }
+
+    finished = await add('QA finished');
+    recipeProduct = await add('QA recipe');
+    final ingredients = RestaurantIngredientService(getDb());
+    flour = await ingredients.createIngredient(
+      'QA flour',
+      IngredientMeasure.mass,
+    );
+    await ingredients.recordMovement(
+      ingredientId: flour,
+      delta: IngredientQuantity.parse('100', IngredientUnit.gram),
+      reason: IngredientMovementReason.opening,
+      sourceReference: 'fake opening',
+      idempotencyKey: 'qa-opening',
+    );
+    recipe = await ingredients.createRecipeVersion(recipeProduct.id, [
+      IngredientRecipeLine(
+        ingredientId: flour,
+        quantity: IngredientQuantity.parse('10', IngredientUnit.gram),
+      ),
+    ]);
+  });
+  tearDown(() async {
+    await AppDatabase.instance.close().timeout(
+      const Duration(seconds: 15),
+      onTimeout: () => throw TimeoutException('QA database close'),
+    );
+    PathProviderPlatform.instance = originalPaths;
+    expect(await root.exists(), true);
+    await root.delete(recursive: true);
+  });
+
+  Future<IngredientCheckoutPayload> basis() async {
+    await getDb().update('shop_profile', {'track_stock': 1}, where: 'id=1');
+    final config = ProductStockConfig(getDb());
+    await config.save(
+      actorId: actor,
+      productId: recipeProduct.id,
+      selection: OrderStockSelection(
+        OrderStockSource.recipe,
+        recipeVersionId: recipe,
+      ),
+    );
+    final sources = await config.resolve(
+      actorId: actor,
+      productIds: {recipeProduct.id, finished.id},
+    );
+    return IngredientCheckoutPayload(
+      items: [
+        CartItem(product: recipeProduct, qty: 1, unitPrice: 1),
+        CartItem(product: finished, qty: 1, unitPrice: 1),
+      ],
+      userId: actor,
+      discountAmount: 0,
+      taxAmount: 0,
+      paidAmount: 0,
+      paymentMethod: 'cash',
+      currencyCode: 'USD',
+      exchangeRate: 1,
+      decimalPlaces: 2,
+      ingredientRecipeVersions: {},
+      stockSources: sources,
+    );
+  }
+
+  IngredientCheckoutCoordinator coordinator() =>
+      IngredientCheckoutCoordinator.forQualification(
+        currentUser:
+            () => UserSession(
+              id: actor,
+              username: 'qa',
+              displayName: 'QA',
+              role: 'owner',
+            ),
+      );
+  Future<IngredientCheckoutPayload> methodBasis(
+    String method, {
+    bool customer = true,
+  }) async {
+    final original = await basis();
+    final id =
+        customer
+            ? await getDb().insert('customers', {
+              'name': 'Fake credit customer',
+            })
+            : null;
+    return IngredientCheckoutPayload.decode(
+      jsonEncode({
+        ...jsonDecode(original.encode()) as Map<String, dynamic>,
+        'paymentMethod': method,
+        'customerId': id,
+      }),
+    );
+  }
+
+  for (final variant in [
+    'card',
+    'due',
+    'fresh-card',
+    'table-card',
+    'table-due',
+  ]) {
+    final method = variant.endsWith('card') ? 'card' : 'due';
+    // Unique fake table identities prevent retained queue Futures crossing test zones.
+    final table = variant.startsWith('table-');
+    final fresh = variant == 'fresh-card';
+    testWidgets(
+      '$variant persisted unknown intent recovers through actual cashier without new collection',
+      (tester) async {
+        var ioPhase = 0;
+        Future<T?> runIO<T>(Future<T> Function() action) => tester.runAsync(
+          () => action().timeout(
+            const Duration(seconds: 15),
+            onTimeout:
+                () =>
+                    throw TimeoutException(
+                      'QA database phase ${++ioPhase} ($variant)',
+                    ),
+          ),
+        );
+        late IngredientCheckoutPayload original;
+        late String key;
+        await runIO(() async {
+          original = await methodBasis(method);
+          if (table) {
+            final full = original.items.map((i) => i.copyWith(qty: 2)).toList();
+            await TableTabService().save('QA partial $variant', full);
+            await getDb().update(
+              'table_tabs',
+              {
+                'sent': jsonEncode({
+                  for (final i in full) '${i.product.id}': 2,
+                }),
+              },
+              where: 'table_name=?',
+              whereArgs: ['QA partial $variant'],
+            );
+            final map = jsonDecode(original.encode()) as Map<String, dynamic>;
+            final remaining = map['items'];
+            final whole =
+                (remaining as List)
+                    .map((i) => {...i as Map<String, dynamic>, 'qty': 2.0})
+                    .toList();
+            original = IngredientCheckoutPayload.decode(
+              jsonEncode({
+                ...map,
+                'tableNumber': 'QA partial $variant',
+                'expectedTableItems': whole,
+                'tableRemainingItems': remaining,
+              }),
+            );
+          }
+          if (!fresh) {
+            key = (await coordinator().beginTender(original)).requestKey;
+          }
+        });
+        final container = ProviderContainer(
+          overrides: [
+            ingredientCashierEnabledProvider.overrideWithValue(true),
+            shiftFeatureEnabledProvider.overrideWith((ref) async => false),
+          ],
+        );
+        container.read(currentUserProvider.notifier).state = UserSession(
+          id: actor,
+          username: 'qa',
+          displayName: 'QA',
+          role: 'owner',
+        );
+        if (fresh) {
+          container.read(cartProvider.notifier).replaceAll(original.items);
+        }
+        await tester.binding.setSurfaceSize(const Size(1600, 1000));
+        var disposed = false;
+        addTearDown(() async {
+          await tester.pumpWidget(const SizedBox());
+          if (!disposed) container.dispose();
+          await tester.binding.setSurfaceSize(null);
+        });
+        Future<void> drain() async {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 30)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+
+        Future<void> until(Finder finder) async {
+          for (var i = 0; i < 160 && finder.evaluate().isEmpty; i++) {
+            await drain();
+          }
+          expect(finder, findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              home: Scaffold(
+                body: WorkspaceScope(
+                  navigate: (_) {},
+                  child: PosScreen(table: table ? 'QA partial $variant' : null),
+                ),
+              ),
+            ),
+          ),
+        );
+        if (fresh) {
+          await until(find.widgetWithIcon(FilledButton, Icons.payment));
+          await tester.tap(find.byType(DropdownButtonFormField<String>));
+          for (var i = 0; i < 20; i++) {
+            await drain();
+          }
+          await tester.tap(find.text('Card').last);
+          for (var i = 0; i < 20; i++) {
+            await drain();
+          }
+          await tester.tap(find.widgetWithIcon(FilledButton, Icons.payment));
+          await until(find.textContaining('QA flour'));
+          await tester.tap(find.textContaining('QA flour'));
+          await tester.pump();
+          await tester.tap(find.text('Use selected versions'));
+          await until(find.text('Record confirmed card payment'));
+          final input = find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(TextField),
+          );
+          await tester.enterText(input, '1e100');
+          await tester.tap(find.text('Confirm'));
+          await drain();
+          expect(find.text('Record confirmed card payment'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          await runIO(() async {
+            final row =
+                (await getDb().query(IngredientPaymentJournal.table)).single;
+            expect(row['final_payload'], isNull);
+            expect(await getDb().query('orders'), isEmpty);
+            key = row['request_key'] as String;
+          });
+          await tester.tap(find.text('Cancel'));
+          for (var i = 0; i < 20; i++) {
+            await drain();
+          }
+          // Original basis excludes tender fields; preserve the actual UI intent.
+          await runIO(() async {
+            final row =
+                (await getDb().query(IngredientPaymentJournal.table)).single;
+            final map =
+                jsonDecode(row['basis'] as String) as Map<String, dynamic>;
+            original = IngredientCheckoutPayload.decode(
+              jsonEncode({...map, 'paidAmount': 0.0, 'tenderRows': []}),
+            );
+          });
+        }
+        final action =
+            method == 'card'
+                ? 'Record card payment already confirmed'
+                : 'Confirm original unpaid credit sale';
+        final recoveryButton =
+            find.widgetWithText(TextButton, action).hitTestable();
+        await until(recoveryButton);
+        expect(find.widgetWithIcon(FilledButton, Icons.payment), findsNothing);
+        // Opening and canceling review cannot imply external settlement.
+        await tester.tap(recoveryButton);
+        await drain();
+        await tester.tap(
+          find.text(method == 'card' ? 'Keep blocked' : 'Cancel'),
+        );
+        // A native dialog's reverse animation can outlive one pump. Wait for
+        // the route to disappear before selecting the underlying action again.
+        for (
+          var i = 0;
+          i < 160 && find.byType(AlertDialog).evaluate().isNotEmpty;
+          i++
+        ) {
+          await drain();
+        }
+        expect(find.byType(AlertDialog), findsNothing);
+        await until(recoveryButton);
+        expect(tester.widget<TextButton>(recoveryButton).onPressed, isNotNull);
+        await runIO(() async {
+          expect(
+            (await getDb().query(
+              IngredientPaymentJournal.table,
+            )).single['final_payload'],
+            isNull,
+          );
+          expect(await getDb().query('orders'), isEmpty);
+        });
+        await tester.tap(recoveryButton);
+        await drain();
+        if (method == 'card') {
+          await tester.enterText(
+            find.widgetWithText(TextField, 'Card amount already confirmed'),
+            '2',
+          );
+          // Submit the dialog action, never a terminal/provider operation.
+          final confirm =
+              find
+                  .descendant(
+                    of: find.byType(AlertDialog),
+                    matching: find.byType(TextButton),
+                  )
+                  .last;
+          await tester.tap(confirm);
+        } else {
+          await tester.tap(find.text('Confirm'));
+        }
+        await until(find.text('Retry recorded checkout'));
+        await tester.tap(find.text('Retry recorded checkout'));
+        await until(find.text('Review recorded receipt'));
+        await tester.tap(find.text('Check recovery state'));
+        for (var i = 0; i < 12; i++) {
+          await drain();
+        }
+        await runIO(() async {
+          final journal =
+              (await getDb().query(IngredientPaymentJournal.table)).single;
+          expect(journal['request_key'], key);
+          expect(
+            journal['basis'],
+            IngredientPaymentJournal.basisOf(original.encode()),
+          );
+          final sale = (await getDb().query('orders')).single;
+          if (table) {
+            final saved =
+                (await getDb().query(
+                  'table_tabs',
+                  where: 'table_name=?',
+                  whereArgs: ['QA partial $variant'],
+                )).single;
+            expect(
+              (jsonDecode(saved['items'] as String) as List).map(
+                (i) => i['qty'],
+              ),
+              [1, 1],
+            );
+            expect(jsonDecode(saved['sent'] as String), {
+              for (final i in original.items) '${i.product.id}': 1,
+            });
+          }
+          expect(sale['payment_method'], method);
+          expect(sale['paid_amount'], method == 'card' ? 2 : 0);
+          expect(
+            await getDb().query('order_tenders'),
+            method == 'card' ? hasLength(1) : isEmpty,
+          );
+          expect(await stock(finished.id), 0);
+          expect(
+            await RestaurantIngredientService(getDb()).balanceMicroUnits(flour),
+            90000000,
+          );
+        });
+        if (table) {
+          await tester.tap(find.text('Review recorded receipt'));
+          var reviewed = false;
+          for (var i = 0; i < 160; i++) {
+            await drain();
+            reviewed =
+                (await runIO(
+                  () async =>
+                      (await getDb().query(
+                        IngredientPaymentJournal.table,
+                      )).single['terminal_kind'] ==
+                      'reviewed',
+                )) ==
+                true;
+            final quantities =
+                container.read(cartProvider).map((item) => item.qty).toList();
+            if (reviewed &&
+                quantities.length == 2 &&
+                quantities.every((qty) => qty == 1)) {
+              break;
+            }
+          }
+          expect(
+            reviewed,
+            true,
+            reason: 'Bounded table receipt review must complete',
+          );
+          expect(container.read(cartProvider).map((i) => i.qty), [1, 1]);
+          await runIO(() async {
+            expect(await getDb().query('orders'), hasLength(1));
+            final saved =
+                (await getDb().query(
+                  'table_tabs',
+                  where: 'table_name=?',
+                  whereArgs: ['QA partial $variant'],
+                )).single;
+            expect(
+              (jsonDecode(saved['items'] as String) as List).map(
+                (i) => i['qty'],
+              ),
+              [1, 1],
+            );
+            expect(
+              (await getDb().query(
+                IngredientPaymentJournal.table,
+              )).single['terminal_kind'],
+              'reviewed',
+            );
+          });
+        }
+        await tester.pumpWidget(const SizedBox());
+        for (var i = 0; i < 12; i++) {
+          await drain();
+        }
+        container.dispose();
+        disposed = true;
+        for (var i = 0; i < 12; i++) {
+          await drain();
+        }
+      },
+      timeout: const Timeout(Duration(seconds: 120)),
+    );
+  }
+}

@@ -58,18 +58,59 @@ class _IngredientPaymentRecoveryPanelState
     final key = payment.entry.requestKey;
     final values = await showDialog<List<String>>(
       context: context,
-      builder: (_) => const _PaymentDeclarationDialog(record: false),
+      builder:
+          (_) => _PaymentDeclarationDialog(
+            record: false,
+            method: payment.basis.paymentMethod,
+          ),
     );
     if (values == null || !mounted || payment.entry.requestKey != key) return;
     await widget.onNoCash(values.single);
   });
   Future<void> _record(BuildContext context) => _run(() async {
     final key = payment.entry.requestKey;
+    if (payment.basis.paymentMethod == 'due') {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder:
+            (ctx) => AlertDialog(
+              title: Text(
+                ingredientText(
+                  ctx,
+                  'Confirm unpaid credit sale',
+                  'تأكيد بيع آجل غير مدفوع',
+                ),
+              ),
+              content: Text(
+                ingredientText(
+                  ctx,
+                  'No payment is recorded. Retry creates only the original customer receivable.',
+                  'لن يسجل دفع. إعادة المحاولة تنشئ الدين الأصلي فقط.',
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(ingredientText(ctx, 'Cancel', 'إلغاء')),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(ingredientText(ctx, 'Confirm', 'تأكيد')),
+                ),
+              ],
+            ),
+      );
+      if (confirmed == true && mounted && payment.entry.requestKey == key) {
+        await widget.onRecordReceived(0, 0);
+      }
+      return;
+    }
     final values = await showDialog<List<String>>(
       context: context,
       builder:
           (_) => _PaymentDeclarationDialog(
             record: true,
+            method: payment.basis.paymentMethod,
             currency: payment.summary.currencyCode,
             places: payment.basis.decimalPlaces,
           ),
@@ -101,29 +142,50 @@ class _IngredientPaymentRecoveryPanelState
             if (payment.awaitingTender) ...[
               Text(
                 t(
-                  'Cash outcome is unknown. Do not collect again.',
-                  'نتيجة النقد غير معروفة. لا تحصّل المبلغ مجدداً.',
+                  payment.basis.paymentMethod == 'due'
+                      ? 'Unpaid credit sale is unresolved. No money was requested.'
+                      : payment.basis.paymentMethod == 'card'
+                      ? 'Card outcome is unknown. Check the terminal; do not charge again.'
+                      : 'Cash outcome is unknown. Do not collect again.',
+                  payment.basis.paymentMethod == 'due'
+                      ? 'البيع الآجل لم يحسم. لم يطلب تحصيل مبلغ.'
+                      : payment.basis.paymentMethod == 'card'
+                      ? 'نتيجة البطاقة غير معروفة. راجع الجهاز ولا تخصم مجدداً.'
+                      : 'نتيجة النقد غير معروفة. لا تحصّل المبلغ مجدداً.',
                 ),
               ),
               TextButton(
                 onPressed: busy ? null : () => _noCash(context),
                 child: Text(
-                  t('Declare no cash collected', 'تأكيد عدم استلام نقد'),
+                  t(
+                    payment.basis.paymentMethod == 'due'
+                        ? 'Cancel unrecorded credit sale'
+                        : payment.basis.paymentMethod == 'card'
+                        ? 'Declare no card payment received'
+                        : 'Declare no cash collected',
+                    'تأكيد عدم تسجيل الدفع أو الدين',
+                  ),
                 ),
               ),
               TextButton(
                 onPressed: busy ? null : () => _record(context),
                 child: Text(
                   t(
-                    'Record cash already received',
-                    'تسجيل نقد تم استلامه سابقاً',
+                    payment.basis.paymentMethod == 'due'
+                        ? 'Confirm original unpaid credit sale'
+                        : payment.basis.paymentMethod == 'card'
+                        ? 'Record card payment already confirmed'
+                        : 'Record cash already received',
+                    'تأكيد نتيجة العملية الأصلية',
                   ),
                 ),
               ),
             ] else if (payment.receipt == null) ...[
               Text(
                 t(
-                  'Recorded tender is frozen. Retry the original sale without collecting again.',
+                  payment.basis.paymentMethod == 'due'
+                      ? 'The unpaid credit request is frozen. Retry the original sale without collecting money.'
+                      : 'Recorded tender is frozen. Retry the original sale without collecting again.',
                   'الدفع المسجل ثابت. أعد محاولة البيع الأصلي دون تحصيل مجدد.',
                 ),
               ),
@@ -137,6 +199,21 @@ class _IngredientPaymentRecoveryPanelState
               Text(
                 '${t('Receipt', 'الإيصال')}: ${payment.receipt!.receiptNumber}',
               ),
+              if (payment.basis.paymentMethod != 'cash') ...[
+                Text(
+                  '${t('Recorded paid', 'المبلغ المدفوع المسجل')}: ${payment.receipt!.paidAmount.toStringAsFixed(payment.basis.decimalPlaces)} ${payment.summary.currencyCode}',
+                ),
+                Text(
+                  '${t('Remaining due', 'الدين المتبقي')}: ${payment.receipt!.dueAmount.toStringAsFixed(payment.basis.decimalPlaces)} ${payment.summary.currencyCode}',
+                ),
+                if (payment.receipt!.paidAmount > payment.receipt!.totalAmount)
+                  Text(
+                    t(
+                      'Recorded amount exceeds the sale total. Review manually; no refund or change is issued.',
+                      'المبلغ المسجل يتجاوز الإجمالي. راجع يدوياً؛ لن ينفذ استرداد أو إعادة باقي.',
+                    ),
+                  ),
+              ],
               Text(
                 t(
                   'Sale is already recorded. Review the receipt and cart before continuing.',
@@ -170,10 +247,12 @@ class _IngredientPaymentRecoveryPanelState
 class _PaymentDeclarationDialog extends StatefulWidget {
   const _PaymentDeclarationDialog({
     required this.record,
+    this.method = 'cash',
     this.currency = '',
     this.places = 2,
   });
   final bool record;
+  final String method;
   final String currency;
   final int places;
   @override
@@ -237,8 +316,20 @@ class _PaymentDeclarationDialogState extends State<_PaymentDeclarationDialog> {
     return AlertDialog(
       title: Text(
         widget.record
-            ? t('Record cash already received', 'تسجيل نقد تم استلامه سابقاً')
-            : t('Declare no cash collected', 'تأكيد عدم استلام نقد'),
+            ? t(
+              widget.method == 'card'
+                  ? 'Record card payment already confirmed'
+                  : 'Record cash already received',
+              'تسجيل دفع تم تأكيده سابقاً',
+            )
+            : t(
+              widget.method == 'due'
+                  ? 'Cancel unrecorded credit sale'
+                  : widget.method == 'card'
+                  ? 'Declare no card payment received'
+                  : 'Declare no cash collected',
+              'تأكيد عدم تسجيل العملية',
+            ),
       ),
       content: SingleChildScrollView(
         child: Column(
@@ -247,12 +338,24 @@ class _PaymentDeclarationDialogState extends State<_PaymentDeclarationDialog> {
             Text(
               widget.record
                   ? t(
-                    'Do not collect again. Enter cash already received and change already handed back, in the original base currency only. Confirm only after checking physical cash. Other currencies remain blocked for manual review.',
-                    'لا تحصّل مجدداً. أدخل النقد المستلم والباقي المعاد فعلياً بالعملة الأساسية الأصلية فقط. أكد بعد مراجعة النقد الفعلي. العملات الأخرى تبقى محظورة للمراجعة اليدوية.',
+                    widget.method == 'card'
+                        ? 'Check the original terminal transaction before confirming. This records an observed card payment only; it never charges or retries the terminal.'
+                        : 'Do not collect again. Enter cash already received and change already handed back, in the original base currency only. Confirm only after checking physical cash. Other currencies remain blocked for manual review.',
+                    widget.method == 'card'
+                        ? 'راجع العملية الأصلية على جهاز البطاقة قبل التأكيد. يسجل هذا المبلغ المؤكد فقط ولا ينفذ خصماً أو إعادة محاولة على الجهاز.'
+                        : 'لا تحصّل مجدداً. أدخل النقد المستلم والباقي المعاد فعلياً بالعملة الأساسية الأصلية فقط. أكد بعد مراجعة النقد الفعلي. العملات الأخرى تبقى محظورة للمراجعة اليدوية.',
                   )
                   : t(
-                    'Confirm only if no cash was collected for this request. Closing a dialog is not proof. No refund will be issued.',
-                    'أكد فقط إن لم يتم استلام نقد لهذا الطلب. إغلاق النافذة ليس دليلاً. لن يتم تنفيذ استرداد.',
+                    widget.method == 'due'
+                        ? 'Cancel only this unrecorded credit sale. No money or refund is involved.'
+                        : widget.method == 'card'
+                        ? 'Confirm only after verifying no card payment was received. Canceling a dialog is not proof. No refund is issued.'
+                        : 'Confirm only if no cash was collected for this request. Closing a dialog is not proof. No refund will be issued.',
+                    widget.method == 'due'
+                        ? 'ألغِ هذا البيع الآجل غير المسجل فقط. لا يوجد تحصيل أو استرداد مالي.'
+                        : widget.method == 'card'
+                        ? 'أكد بعد التحقق من عدم استلام دفعة البطاقة. إغلاق النافذة ليس دليلاً ولن ينفذ استرداد.'
+                        : 'أكد فقط إن لم يتم استلام نقد لهذا الطلب. إغلاق النافذة ليس دليلاً. لن يتم تنفيذ استرداد.',
                   ),
             ),
             if (widget.record) Text(widget.currency),
@@ -266,11 +369,16 @@ class _PaymentDeclarationDialogState extends State<_PaymentDeclarationDialog> {
               decoration: InputDecoration(
                 labelText:
                     widget.record
-                        ? t('Cash already received', 'النقد المستلم سابقاً')
+                        ? t(
+                          widget.method == 'card'
+                              ? 'Card amount already confirmed'
+                              : 'Cash already received',
+                          'المبلغ المؤكد سابقاً',
+                        )
                         : t('Reason', 'السبب'),
               ),
             ),
-            if (widget.record)
+            if (widget.record && widget.method != 'card')
               TextField(
                 controller: second,
                 keyboardType: const TextInputType.numberWithOptions(
@@ -300,8 +408,26 @@ class _PaymentDeclarationDialogState extends State<_PaymentDeclarationDialog> {
           onPressed: _confirm,
           child: Text(
             widget.record
-                ? t('Record verified cash', 'تسجيل النقد المتحقق منه')
-                : t('Confirm no cash collected', 'تأكيد عدم استلام نقد'),
+                ? t(
+                  widget.method == 'card'
+                      ? 'Record verified card amount'
+                      : 'Record verified cash',
+                  widget.method == 'card'
+                      ? 'تسجيل مبلغ البطاقة المتحقق منه'
+                      : 'تسجيل النقد المتحقق منه',
+                )
+                : t(
+                  widget.method == 'due'
+                      ? 'Confirm cancellation of credit sale'
+                      : widget.method == 'card'
+                      ? 'Confirm no card payment received'
+                      : 'Confirm no cash collected',
+                  widget.method == 'due'
+                      ? 'تأكيد إلغاء البيع الآجل'
+                      : widget.method == 'card'
+                      ? 'تأكيد عدم استلام دفعة بطاقة'
+                      : 'تأكيد عدم استلام نقد',
+                ),
           ),
         ),
       ],

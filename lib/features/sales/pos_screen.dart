@@ -311,33 +311,40 @@ class _PosScreenState extends ConsumerState<PosScreen>
     double change,
   ) => _paymentAction(payment.entry.requestKey, (adapter) async {
     final precision = MoneyPrecision(payment.basis.decimalPlaces);
-    if (precision.units(received) - precision.units(change) !=
-        precision.units(double.parse(payment.summary.amount))) {
+    final method = payment.basis.paymentMethod;
+    if ((method == 'due' && (received != 0 || change != 0)) ||
+        (method == 'card' && change != 0) ||
+        (!['due', 'card'].contains(method) &&
+            precision.units(received) - precision.units(change) !=
+                precision.units(double.parse(payment.summary.amount)))) {
       throw ArgumentError(
-        'Recorded net cash must exactly equal the frozen total',
+        'Recorded payment must match the frozen method and amount',
       );
     }
     final map = jsonDecode(payment.basis.encode()) as Map<String, dynamic>;
     map['paidAmount'] = received - change;
-    map['tenderRows'] = [
-      OrderTenderEntity(
-        id: 0,
-        orderId: 0,
-        kind: 'tender',
-        currencyCode: payment.basis.currencyCode,
-        amount: received,
-        amountInBase: received,
-      ).toMap(),
-      if (change > 0)
-        OrderTenderEntity(
-          id: 0,
-          orderId: 0,
-          kind: 'change',
-          currencyCode: payment.basis.currencyCode,
-          amount: change,
-          amountInBase: change,
-        ).toMap(),
-    ];
+    map['tenderRows'] =
+        method == 'due'
+            ? []
+            : [
+              OrderTenderEntity(
+                id: 0,
+                orderId: 0,
+                kind: 'tender',
+                currencyCode: payment.basis.currencyCode,
+                amount: received,
+                amountInBase: received,
+              ).toMap(),
+              if (change > 0)
+                OrderTenderEntity(
+                  id: 0,
+                  orderId: 0,
+                  kind: 'change',
+                  currencyCode: payment.basis.currencyCode,
+                  amount: change,
+                  amountInBase: change,
+                ).toMap(),
+            ];
     await adapter.recordTender(
       expectedRequestKey: payment.entry.requestKey,
       payload: IngredientCheckoutPayload.decode(jsonEncode(map)),
@@ -1955,14 +1962,14 @@ class _PosScreenState extends ConsumerState<PosScreen>
     final shopProfile = await ref.read(shopServiceProvider).getProfile();
     if (!mounted) return;
     if (_ingredientEnabled &&
-        (_paymentMethod != 'cash' ||
+        (!['cash', 'card', 'due'].contains(_paymentMethod) ||
             !identical(user, ref.read(currentUserProvider)))) {
       CaveToast.showOn(
         messenger,
         ingredientText(
           context,
-          'This qualification path requires cash payment and the original operator.',
-          'يتطلب مسار الاختبار الدفع النقدي والمستخدم الأصلي.',
+          'This qualification path supports cash, manually confirmed card, or unpaid due with the original operator.',
+          'يدعم مسار الاختبار النقد والبطاقة المؤكدة يدوياً والآجل مع المستخدم الأصلي.',
         ),
       );
       return;
@@ -2102,7 +2109,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
           discountAmount: frozenDiscount,
           taxAmount: frozenTax,
           paidAmount: 0,
-          paymentMethod: 'cash',
+          paymentMethod: _paymentMethod,
           currencyCode: baseCurrency,
           exchangeRate: 1,
           decimalPlaces: frozenPrecision,
@@ -2233,6 +2240,48 @@ class _PosScreenState extends ConsumerState<PosScreen>
       if (isMixedCurrencyTender(tenderLines, changeLines)) {
         effectivePaymentMethod = 'mixed';
       }
+    } else if (_ingredientEnabled && _paymentMethod == 'due') {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder:
+            (ctx) => AlertDialog(
+              title: Text(
+                ingredientText(
+                  ctx,
+                  'Confirm unpaid credit sale',
+                  'تأكيد بيع آجل غير مدفوع',
+                ),
+              ),
+              content: Text(
+                ingredientText(
+                  ctx,
+                  'No money is collected. Record this amount as owed by the selected customer.',
+                  'لا يتم تحصيل أي مبلغ. سجّل المبلغ كدين على العميل المحدد.',
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(ingredientText(ctx, 'Cancel', 'إلغاء')),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(
+                    ingredientText(
+                      ctx,
+                      'Confirm due sale',
+                      'تأكيد البيع الآجل',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+      );
+      if (confirmed != true || !mounted) {
+        if (mounted) await _checkIngredientRecovery(allowDuringCheckout: true);
+        return;
+      }
+      paidAmount = 0;
     } else if (_paymentMethod == 'whish') {
       // The customer pays the shop's Whish (QR or number); the cashier
       // completes the sale once it shows in the shop's Whish app.
@@ -2265,56 +2314,109 @@ class _PosScreenState extends ConsumerState<PosScreen>
               currency: currencyByCode(currencies, paymentCurrency),
             ),
           );
-          return AlertDialog(
-            title: Text(t.tr('completeOrder')),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${t.tr('total')}: ${displayMoney(amount: total, baseCode: baseCurrency, displayCode: paymentCurrency, currencies: currencies)}',
-                  style: Theme.of(ctx).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '${t.tr('displayCurrency')}: $paymentCurrency',
-                  style: Theme.of(ctx).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: paidCtrl,
-                  decoration: InputDecoration(
-                    labelText: '${t.tr('amountPaid')} ($paymentCurrency)',
+          String? amountError;
+          return StatefulBuilder(
+            builder:
+                (ctx, setDialog) => AlertDialog(
+                  title: Text(
+                    _ingredientEnabled
+                        ? ingredientText(
+                          ctx,
+                          'Record confirmed card payment',
+                          'تسجيل دفع بطاقة مؤكد',
+                        )
+                        : t.tr('completeOrder'),
                   ),
-                  keyboardType: TextInputType.number,
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(t.tr('cancel')),
-              ),
-              FilledButton(
-                onPressed:
-                    () => Navigator.pop(
-                      ctx,
-                      convertAmount(
-                        amount: double.tryParse(paidCtrl.text) ?? 0,
-                        fromCode: paymentCurrency,
-                        toCode: baseCurrency,
-                        currencies: currencies,
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_ingredientEnabled)
+                        Text(
+                          ingredientText(
+                            ctx,
+                            'Confirm only after checking the original terminal transaction. This app does not charge the card. Cancel leaves the outcome unresolved.',
+                            'أكد بعد مراجعة العملية الأصلية على الجهاز. التطبيق لا يخصم من البطاقة. الإلغاء يبقي النتيجة غير محسومة.',
+                          ),
+                        ),
+                      Text(
+                        '${t.tr('total')}: ${displayMoney(amount: total, baseCode: baseCurrency, displayCode: paymentCurrency, currencies: currencies)}',
+                        style: Theme.of(ctx).textTheme.headlineSmall,
                       ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${t.tr('displayCurrency')}: $paymentCurrency',
+                        style: Theme.of(ctx).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: paidCtrl,
+                        decoration: InputDecoration(
+                          labelText: '${t.tr('amountPaid')} ($paymentCurrency)',
+                          errorText: amountError,
+                        ),
+                        keyboardType: TextInputType.number,
+                      ),
+                    ],
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(t.tr('cancel')),
                     ),
-                child: Text(t.tr('confirm')),
-              ),
-            ],
+                    FilledButton(
+                      onPressed: () {
+                        final observed = double.tryParse(paidCtrl.text.trim());
+                        final converted = convertAmount(
+                          amount: observed ?? 0,
+                          fromCode: paymentCurrency,
+                          toCode: baseCurrency,
+                          currencies: currencies,
+                        );
+                        if (_ingredientEnabled &&
+                            (observed == null ||
+                                !observed.isFinite ||
+                                observed < 0 ||
+                                !converted.isFinite ||
+                                converted < 0 ||
+                                converted *
+                                        MoneyPrecision(frozenPrecision).factor >
+                                    9007199254740991 ||
+                                (MoneyPrecision(frozenPrecision).value(
+                                              MoneyPrecision(
+                                                frozenPrecision,
+                                              ).units(converted),
+                                            ) -
+                                            converted)
+                                        .abs() >
+                                    0.00000001)) {
+                          setDialog(
+                            () =>
+                                amountError = ingredientText(
+                                  ctx,
+                                  'Enter a valid nonnegative amount at currency precision.',
+                                  'أدخل مبلغاً صالحاً غير سالب بدقة العملة.',
+                                ),
+                          );
+                          return;
+                        }
+                        Navigator.pop(ctx, converted);
+                      },
+                      child: Text(t.tr('confirm')),
+                    ),
+                  ],
+                ),
           );
         },
       );
       if (result == null) {
         backToBill();
+        if (ingredientJournalKey != null && mounted) {
+          await _checkIngredientRecovery(allowDuringCheckout: true);
+        }
         return;
       }
+      ingredientUncertainty?.state = true;
+      if (!mounted) return;
       paidAmount = result;
     }
 
@@ -2364,13 +2466,27 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     currencyCode: baseCurrency,
                     exchangeRate: 1,
                     decimalPlaces: frozenPrecision,
-                    tenderRows: buildTenderRows(
-                      orderId: 0,
-                      tenders: tenderLines,
-                      change: changeLines,
-                      currencies: currencies,
-                      baseCurrencyCode: baseCurrency,
-                    ),
+                    tenderRows:
+                        effectivePaymentMethod == 'due'
+                            ? const []
+                            : effectivePaymentMethod == 'card'
+                            ? [
+                              OrderTenderEntity(
+                                id: 0,
+                                orderId: 0,
+                                kind: 'tender',
+                                currencyCode: baseCurrency,
+                                amount: paidAmount,
+                                amountInBase: paidAmount,
+                              ),
+                            ]
+                            : buildTenderRows(
+                              orderId: 0,
+                              tenders: tenderLines,
+                              change: changeLines,
+                              currencies: currencies,
+                              baseCurrencyCode: baseCurrency,
+                            ),
                     loyaltyRedeemed: frozenReward,
                     loyaltyContext: frozenLoyalty,
                     tableNumber: table,

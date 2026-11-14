@@ -14,8 +14,8 @@ class IngredientPaymentJournalEntry {
   String? get terminalKind => row['terminal_kind'] as String?;
 }
 
-/// Dormant physical-cash intent journal. Nothing here moves money or assumes
-/// that closing a dialog means cash was not collected. All history is retained.
+/// Dormant method-bound intent journal. No provider calls or inferred payment
+/// outcomes. Due is an unpaid receivable, not a collected tender.
 class IngredientPaymentJournal {
   IngredientPaymentJournal(this.database);
   final Database database;
@@ -25,10 +25,10 @@ class IngredientPaymentJournal {
     final map =
         jsonDecode(IngredientCheckoutAttemptStore.canonicalPayload(payload))
             as Map<String, dynamic>;
-    if (!['cash', 'mixed'].contains(map['paymentMethod'])) {
-      throw ArgumentError('Cash only');
+    if (!['cash', 'mixed', 'card', 'due'].contains(map['paymentMethod'])) {
+      throw ArgumentError('Unsupported local payment method');
     }
-    map['paymentMethod'] = 'cash';
+    if (map['paymentMethod'] == 'mixed') map['paymentMethod'] = 'cash';
     map.remove('paidAmount');
     map.remove('tenderRows');
     return IngredientCheckoutAttemptStore.canonicalPayload(jsonEncode(map));
@@ -58,6 +58,7 @@ class IngredientPaymentJournal {
       await txn.execute(
         "CREATE TRIGGER IF NOT EXISTS ${events}_no_update BEFORE UPDATE ON $events BEGIN SELECT RAISE(ABORT,'Immutable payment audit'); END",
       );
+      await txn.execute('DROP TRIGGER IF EXISTS ${table}_guard');
       await txn.execute(
         '''CREATE TRIGGER IF NOT EXISTS ${table}_guard BEFORE UPDATE ON $table
         WHEN COALESCE(OLD.terminal_kind IS NULL AND NEW.request_key=OLD.request_key AND NEW.basis=OLD.basis
@@ -66,7 +67,7 @@ class IngredientPaymentJournal {
            AND NEW.terminal_kind IS NULL AND NEW.terminal_at IS NULL AND NEW.terminal_reason IS NULL AND NEW.receipt_id IS NULL)
           OR (NEW.final_payload IS OLD.final_payload AND NEW.sale_manifest IS OLD.sale_manifest
            AND length(NEW.terminal_at)>0 AND length(trim(NEW.terminal_reason))>0
-           AND ((NEW.terminal_kind='no_cash' AND OLD.final_payload IS NULL AND NEW.receipt_id IS NULL)
+           AND ((NEW.terminal_kind IN ('no_cash','no_payment') AND OLD.final_payload IS NULL AND NEW.receipt_id IS NULL)
              OR (NEW.terminal_kind='reviewed' AND OLD.final_payload IS NOT NULL AND NEW.receipt_id>0)))
         ),0)=0 BEGIN SELECT RAISE(ABORT,'Invalid payment transition'); END''',
       );
@@ -132,10 +133,10 @@ class IngredientPaymentJournal {
     final canonical = IngredientCheckoutAttemptStore.canonicalPayload(basis);
     final map = jsonDecode(canonical) as Map;
     if (map['userId'] != actorId ||
-        map['paymentMethod'] != 'cash' ||
+        !['cash', 'card', 'due'].contains(map['paymentMethod']) ||
         map.containsKey('paidAmount') ||
         map.containsKey('tenderRows')) {
-      throw ArgumentError('Invalid frozen cash basis');
+      throw ArgumentError('Invalid frozen payment basis');
     }
     await ensureSchema();
     return database.transaction((txn) async {
@@ -156,7 +157,17 @@ class IngredientPaymentJournal {
         'actor_id': actorId,
         'created_at': DateTime.now().toUtc().toIso8601String(),
       });
-      await _event(txn, key, 'begun', actorId, 'Cash outcome not established');
+      await _event(
+        txn,
+        key,
+        'begun',
+        actorId,
+        map['paymentMethod'] == 'due'
+            ? 'Unpaid credit sale not yet confirmed'
+            : map['paymentMethod'] == 'card'
+            ? 'External card outcome not established'
+            : 'Cash outcome not established',
+      );
       return _get(txn, key, actorId);
     });
   }
@@ -260,7 +271,9 @@ class IngredientPaymentJournal {
       )).isNotEmpty) {
         throw StateError('PAYMENT_HAS_CHECKOUT_EVIDENCE');
       }
-      if (entry.terminalKind == 'no_cash' &&
+      final method = (jsonDecode(entry.basis) as Map)['paymentMethod'];
+      final terminal = method == 'cash' ? 'no_cash' : 'no_payment';
+      if (entry.terminalKind == terminal &&
           entry.row['terminal_reason'] == reason) {
         return;
       }
@@ -270,14 +283,14 @@ class IngredientPaymentJournal {
       await txn.update(
         table,
         {
-          'terminal_kind': 'no_cash',
+          'terminal_kind': terminal,
           'terminal_at': DateTime.now().toUtc().toIso8601String(),
           'terminal_reason': reason,
         },
         where: 'request_key=?',
         whereArgs: [expectedKey],
       );
-      await _event(txn, expectedKey, 'no_cash_declared', actorId, reason);
+      await _event(txn, expectedKey, '${terminal}_declared', actorId, reason);
     });
   }
 

@@ -369,6 +369,14 @@ class IngredientCheckoutCoordinator {
         throw ArgumentError('Mixed payload uses only stockSources');
       }
     }
+    if (p.paymentMethod == 'due' &&
+        (p.paidAmount != 0 || p.tenderRows.isNotEmpty)) {
+      throw ArgumentError('Due is unpaid credit, not collected money');
+    }
+    if (p.paymentMethod == 'card' &&
+        p.tenderRows.any((t) => t.kind != 'tender')) {
+      throw ArgumentError('Card has no change');
+    }
     if (p.paymentMethod == 'due' && p.customerId == null) {
       throw ArgumentError('Guest cannot use due payment');
     }
@@ -382,7 +390,11 @@ class IngredientCheckoutCoordinator {
         precision.units(p.discountAmount) +
         precision.units(p.taxAmount) +
         precision.units(p.serviceCharge);
-    if (total < 0 || (!preTender && precision.units(p.paidAmount) < total)) {
+    if (total < 0 ||
+        (!preTender &&
+            (p.stockSources == null ||
+                !['due', 'card'].contains(p.paymentMethod)) &&
+            precision.units(p.paidAmount) < total)) {
       throw ArgumentError('Completed sale required');
     }
     if (p.tenderRows.any(
@@ -508,7 +520,7 @@ class IngredientCheckoutCoordinator {
     required IngredientCheckoutPayload payload,
   }) async {
     _authorize(payload.userId);
-    if (payload.tenderRows.isEmpty) {
+    if (payload.paymentMethod != 'due' && payload.tenderRows.isEmpty) {
       throw ArgumentError('Explicit recorded tender required');
     }
     await _validateBeforePrepare(payload);

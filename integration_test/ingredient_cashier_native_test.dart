@@ -20,6 +20,13 @@ import '../test/ingredient_cashier_screen_test.dart' as screen;
 import '../test/ingredient_receipt_dialog_test.dart' as receipt;
 import '../test/ingredient_print_policy_test.dart' as print_policy;
 import '../test/ingredient_checkout_coordinator_test.dart' as coordinator;
+import '../test/mixed_stock_journal_regression_test.dart' as mixed_journal;
+import '../test/product_stock_config_test.dart' as stock_config;
+import '../test/product_stock_config_screen_test.dart' as stock_config_screen;
+import '../test/order_stock_sources_test.dart' as stock_sources;
+import '../test/order_stock_atomicity_regression_test.dart' as stock_atomicity;
+import '../test/noncash_journal_regression_test.dart' as noncash_journal;
+import '../test/noncash_cashier_recovery_test.dart' as noncash_cashier;
 
 class _NoNetwork extends HttpOverrides {
   @override
@@ -105,10 +112,24 @@ void main() {
     HttpOverrides.global = previousHttp;
   });
 
-  group('native tender and durable payment review', tender.main);
-  group('native full and partial table checkout', split.main);
-  group('native cashier lifecycle and recovery barriers', screen.main);
-  group('native committed receipt viewer', receipt.main);
-  group('native fake print policy', print_policy.main);
-  group('native SQLite coordinator and atomic local loyalty', coordinator.main);
+  // A bounded rerun retains the same isolation guards and only skips suites
+  // already covered by the preserved full-run evidence.
+  if (!const bool.fromEnvironment('CAVE_NATIVE_NONCASH_ONLY')) {
+    group('native tender and durable payment review', tender.main);
+    group('native full and partial table checkout', split.main);
+    group('native cashier lifecycle and recovery barriers', screen.main);
+    group('native committed receipt viewer', receipt.main);
+    group('native fake print policy', print_policy.main);
+    group(
+      'native SQLite coordinator and atomic local loyalty',
+      coordinator.main,
+    );
+    group('native mixed stock journal and frozen restart', mixed_journal.main);
+    group('native persisted product stock configuration', stock_config.main);
+    group('native manager product source editor', stock_config_screen.main);
+    group('native mixed stock source provenance', stock_sources.main);
+    group('native mixed stock atomicity', stock_atomicity.main);
+  }
+  group('native card and due journal accounting', noncash_journal.main);
+  group('native card and due cashier recovery', noncash_cashier.main);
 }
