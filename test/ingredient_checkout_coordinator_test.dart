@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:cave_restaurants/core/services/ingredient_loyalty_effect.dart';
+import 'package:cave_restaurants/core/services/loyalty_cache.dart';
 import 'package:cave_restaurants/core/services/ingredient_checkout_coordinator.dart';
 import 'package:cave_restaurants/core/services/restaurant_ingredient_service.dart';
 import 'package:cave_restaurants/core/models/restaurant_ingredient.dart';
@@ -386,6 +389,184 @@ void main() {
         isEmpty,
       );
       expect(await db.query('orders'), isEmpty);
+      expect(await ingredients.balanceMicroUnits(flour), 1000000000);
+    },
+  );
+  test(
+    'absent context stays absent and byte canonical across old codec',
+    () async {
+      final old = payload().encode();
+      expect(old, isNot(contains('loyaltyContext')));
+      expect(IngredientCheckoutPayload.decode(old).encode(), old);
+      expect(
+        IngredientCheckoutPayload.decode(
+          old,
+        ).withRecipes({tea.id: recipe}).encode(),
+        old,
+      );
+    },
+  );
+  test(
+    'frozen loyalty is atomic with sale and retry survives lost response/reopen',
+    () async {
+      final db = AppDatabase.instance.db;
+      final customer = await db.insert('customers', {
+        'name': 'Fake loyalty',
+        'phone': '12345',
+      });
+      await PreferencesService().setString(
+        'loyalty_cards',
+        jsonEncode({
+          '12345': {'id': 'card', 'stamps': 10},
+        }),
+      );
+      final map = jsonDecode(payload().encode()) as Map<String, dynamic>;
+      map['customerId'] = customer;
+      map['loyaltyRedeemed'] = true;
+      map['loyaltyContext'] =
+          IngredientLoyaltyContext(
+            customerId: customer,
+            phoneKey: '12345',
+            eligible: true,
+            settings: const LoyaltySettings(
+              enabled: true,
+              stampsRequired: 10,
+              minOrderAmount: 1,
+            ),
+          ).toJson();
+      final frozen = IngredientCheckoutPayload.decode(jsonEncode(map));
+      expect(
+        frozen
+            .withRecipes({tea.id: recipe})
+            .loyaltyContext!
+            .settings
+            .stampsRequired,
+        10,
+      );
+      final attempt = await coordinator().prepare(frozen);
+      await PreferencesService().setString(
+        'loyalty_settings',
+        jsonEncode(
+          const LoyaltySettings(enabled: false, stampsRequired: 99).toJson(),
+        ),
+      );
+      final interrupted = IngredientCheckoutCoordinator.forQualification(
+        currentUser: () => actor,
+        afterSaleCommit: () async {
+          throw StateError('lost reply');
+        },
+      );
+      await expectLater(interrupted.resume(), throwsStateError);
+      expect(
+        jsonDecode(
+          (await PreferencesService().getString('loyalty_cards'))!,
+        )['12345']['stamps'],
+        1,
+      );
+      expect((await db.query('ingredient_loyalty_effects_v1')).length, 1);
+      await AppDatabase.instance.close();
+      await AppDatabase.instance.init();
+      final receipt = await coordinator().resume();
+      expect(receipt, isNotNull);
+      expect(
+        jsonDecode(
+          (await PreferencesService().getString('loyalty_cards'))!,
+        )['12345']['stamps'],
+        1,
+      );
+      expect((await AppDatabase.instance.db.query('orders')).length, 1);
+      expect(
+        (await AppDatabase.instance.db.query(
+          'ingredient_loyalty_effects_v1',
+        )).length,
+        1,
+      );
+      expect(attempt.payload, contains('loyaltyContext'));
+    },
+  );
+  test('mismatched frozen customer rejects before durable attempt', () async {
+    final map = jsonDecode(payload().encode()) as Map<String, dynamic>;
+    map['loyaltyContext'] =
+        IngredientLoyaltyContext(
+          customerId: 99,
+          phoneKey: '123',
+          eligible: true,
+          settings: const LoyaltySettings(),
+        ).toJson();
+    await expectLater(
+      coordinator().prepare(IngredientCheckoutPayload.decode(jsonEncode(map))),
+      throwsArgumentError,
+    );
+    expect(await coordinator().pending(), isNull);
+  });
+  test(
+    'normalized frozen phone and malformed card reject before unpaid journal',
+    () async {
+      final customer = await AppDatabase.instance.db.insert('customers', {
+        'name': 'Fake customer',
+        'phone': '+961 03 123 456',
+      });
+      final context = IngredientLoyaltyContext.fromCheckout(
+        customerId: customer,
+        phone: '+961 03 123 456',
+        eligible: true,
+        settings: const LoyaltySettings(enabled: true),
+      );
+      expect(context.phoneKey, '3123456');
+      final map = jsonDecode(payload().encode()) as Map<String, dynamic>;
+      map['customerId'] = customer;
+      map['paidAmount'] = 0;
+      map['loyaltyContext'] = context.toJson();
+      final basis = IngredientCheckoutPayload.decode(jsonEncode(map));
+      expect(
+        basis.withRecipes({tea.id: recipe}).loyaltyContext!.phoneKey,
+        '3123456',
+      );
+      for (final corrupt in [
+        'not json',
+        jsonEncode({
+          '3123456': {'stamps': -1},
+        }),
+        jsonEncode({
+          '3123456': {'stamps': '10'},
+        }),
+      ]) {
+        await PreferencesService().setString('loyalty_cards', corrupt);
+        await expectLater(coordinator().beginTender(basis), throwsA(anything));
+        expect(await coordinator().unresolvedPayment(), isNull);
+        expect(await AppDatabase.instance.db.query('orders'), isEmpty);
+      }
+      await PreferencesService().setString(
+        'loyalty_cards',
+        jsonEncode({
+          '3123456': {'stamps': 2},
+        }),
+      );
+      final begun = await coordinator().beginTender(basis);
+      expect(begun.basis, contains('3123456'));
+      map['paidAmount'] = 4;
+      map['tenderRows'] = [
+        const OrderTenderEntity(
+          id: 0,
+          orderId: 0,
+          kind: 'tender',
+          currencyCode: 'USD',
+          amount: 4,
+          amountInBase: 4,
+        ).toMap(),
+      ];
+      await coordinator().recordTender(
+        expectedRequestKey: begun.requestKey,
+        payload: IngredientCheckoutPayload.decode(jsonEncode(map)),
+      );
+      await PreferencesService().setString('loyalty_cards', 'later corruption');
+      await expectLater(coordinator().resume(), throwsA(anything));
+      expect(
+        (await coordinator().unresolvedPayment())!.requestKey,
+        begun.requestKey,
+      );
+      expect((await coordinator().pending())!.requestKey, begun.requestKey);
+      expect(await AppDatabase.instance.db.query('orders'), isEmpty);
       expect(await ingredients.balanceMicroUnits(flour), 1000000000);
     },
   );

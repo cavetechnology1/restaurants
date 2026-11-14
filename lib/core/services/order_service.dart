@@ -1,3 +1,4 @@
+import 'ingredient_loyalty_effect.dart';
 import 'package:flutter/foundation.dart';
 import 'ingredient_sale_request_store.dart';
 import 'ingredient_sale_consumption.dart';
@@ -98,6 +99,7 @@ class OrderService {
     /// Dormant opt-in: explicit sealed recipe versions and stable retry identity.
     Map<int, String>? ingredientRecipeVersions,
     String? ingredientSaleRequestKey,
+    IngredientLoyaltyContext? ingredientLoyaltyContext,
 
     /// Dine-in service charge, added to the total, and its rate.
     double serviceCharge = 0,
@@ -105,6 +107,9 @@ class OrderService {
   }) async {
     final ingredientMode =
         ingredientRecipeVersions != null || ingredientSaleRequestKey != null;
+    if (!ingredientMode && ingredientLoyaltyContext != null) {
+      throw ArgumentError('Ingredient context requires ingredient mode');
+    }
     if (ingredientMode && !_ingredientConsumptionEnabled) {
       throw StateError('INGREDIENT_CONSUMPTION_NOT_QUALIFIED');
     }
@@ -245,6 +250,8 @@ class OrderService {
                   [row.kind, row.currencyCode, row.amount, row.amountInBase],
               ],
               'loyaltyRedeemed': loyaltyRedeemed,
+              if (ingredientLoyaltyContext != null)
+                'loyaltyContext': ingredientLoyaltyContext.toJson(),
               'table': tableNumber,
               'tableExpected': manifestItems(expectedTableItems),
               'tableRemaining': manifestItems(tableRemainingItems),
@@ -258,6 +265,9 @@ class OrderService {
     if (ingredientMode) {
       await RestaurantIngredientService(_db.db).ensureSchema();
       await ingredientConsumption.ensureSchema(_db.db);
+      if (ingredientLoyaltyContext != null) {
+        await IngredientLoyaltyEffect.ensureSchema(_db.db);
+      }
       await IngredientSaleRequestStore.ensureSchema(_db.db);
     }
 
@@ -454,6 +464,13 @@ class OrderService {
           orderId: id,
           lines: ingredientLines,
         );
+        if (ingredientLoyaltyContext != null) {
+          await IngredientLoyaltyEffect.apply(
+            txn,
+            orderId: id,
+            context: ingredientLoyaltyContext,
+          );
+        }
         await IngredientSaleRequestStore.record(
           txn,
           ingredientSaleRequestKey!,

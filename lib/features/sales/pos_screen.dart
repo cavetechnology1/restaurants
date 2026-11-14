@@ -1,3 +1,4 @@
+import '../../core/services/ingredient_loyalty_effect.dart';
 import '../../core/utils/money.dart';
 import 'dart:convert';
 import '../restaurant/ingredient_checkout_adapter.dart';
@@ -1925,6 +1926,31 @@ class _PosScreenState extends ConsumerState<PosScreen>
         frozenDiscount = _discountAmount,
         frozenTax = _taxAmount;
     final frozenReward = _useReward && _rewardReady;
+    final IngredientLoyaltyContext? frozenLoyalty;
+    if (_ingredientEnabled) {
+      final eligible =
+          frozenCustomer != null &&
+          ref.read(premiumFeatureAvailableProvider('LOYALTY'));
+      final phone =
+          (ref.read(customerListProvider).valueOrNull ??
+                  const <CustomerEntity>[])
+              .where((c) => c.id == frozenCustomer)
+              .firstOrNull
+              ?.phone;
+      final settings = await LoyaltyCache.settings();
+      if (!mounted || !identical(user, ref.read(currentUserProvider))) {
+        return;
+      }
+      frozenLoyalty = IngredientLoyaltyContext.fromCheckout(
+        customerId: frozenCustomer,
+        phone: phone,
+        eligible: eligible,
+        settings: settings,
+      );
+    } else {
+      frozenLoyalty = null;
+    }
+
     final frozenServicePercent =
         serviceCharge > 0 ? _serviceChargePercent : 0.0;
     Map<int, String>? ingredientRecipes;
@@ -1968,6 +1994,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
           exchangeRate: 1,
           decimalPlaces: frozenPrecision,
           loyaltyRedeemed: frozenReward,
+          loyaltyContext: frozenLoyalty,
           tableNumber: widget.table,
           expectedTableItems: frozenExpected,
           tableRemainingItems: frozenRemaining,
@@ -2231,6 +2258,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       baseCurrencyCode: baseCurrency,
                     ),
                     loyaltyRedeemed: frozenReward,
+                    loyaltyContext: frozenLoyalty,
                     tableNumber: table,
                     expectedTableItems: expectedTable,
                     tableRemainingItems: remainingTable,

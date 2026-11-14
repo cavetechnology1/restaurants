@@ -1,3 +1,4 @@
+import 'ingredient_loyalty_effect.dart';
 import 'ingredient_payment_journal.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
@@ -27,6 +28,7 @@ class IngredientCheckoutPayload {
     required this.decimalPlaces,
     List<OrderTenderEntity> tenderRows = const [],
     this.loyaltyRedeemed = false,
+    this.loyaltyContext,
     this.tableNumber,
     List<CartItem>? expectedTableItems,
     List<CartItem>? tableRemainingItems,
@@ -57,6 +59,7 @@ class IngredientCheckoutPayload {
   final String paymentMethod, currencyCode;
   final List<OrderTenderEntity> tenderRows;
   final bool loyaltyRedeemed;
+  final IngredientLoyaltyContext? loyaltyContext;
   final String? tableNumber;
   final List<CartItem>? expectedTableItems, tableRemainingItems;
   final Map<int, String> ingredientRecipeVersions;
@@ -75,6 +78,7 @@ class IngredientCheckoutPayload {
         decimalPlaces: decimalPlaces,
         tenderRows: tenderRows,
         loyaltyRedeemed: loyaltyRedeemed,
+        loyaltyContext: loyaltyContext,
         tableNumber: tableNumber,
         expectedTableItems: expectedTableItems,
         tableRemainingItems: tableRemainingItems,
@@ -123,6 +127,7 @@ class IngredientCheckoutPayload {
       'exchangeRate': exchangeRate,
       'tenderRows': tenderRows.map((t) => t.toMap()).toList(),
       'loyaltyRedeemed': loyaltyRedeemed,
+      if (loyaltyContext != null) 'loyaltyContext': loyaltyContext!.toJson(),
       'tableNumber': tableNumber,
       'expectedTableItems': _items(expectedTableItems),
       'tableRemainingItems': _items(tableRemainingItems),
@@ -157,6 +162,12 @@ class IngredientCheckoutPayload {
               )
               .toList(),
       loyaltyRedeemed: m['loyaltyRedeemed'] as bool,
+      loyaltyContext:
+          m['loyaltyContext'] == null
+              ? null
+              : IngredientLoyaltyContext.fromJson(
+                Map<String, dynamic>.from(m['loyaltyContext'] as Map),
+              ),
       tableNumber: m['tableNumber'] as String?,
       expectedTableItems: _decodeItems(m['expectedTableItems']),
       tableRemainingItems: _decodeItems(m['tableRemainingItems']),
@@ -200,6 +211,7 @@ class IngredientCheckoutPayload {
           [t.kind, t.currencyCode, t.amount, t.amountInBase],
       ],
       'loyaltyRedeemed': loyaltyRedeemed,
+      if (loyaltyContext != null) 'loyaltyContext': loyaltyContext!.toJson(),
       'table': tableNumber,
       'tableExpected': lines(expectedTableItems),
       'tableRemaining': lines(tableRemainingItems),
@@ -231,6 +243,7 @@ class IngredientCheckoutPayload {
         serviceChargePercent: serviceChargePercent,
         ingredientRecipeVersions: ingredientRecipeVersions,
         ingredientSaleRequestKey: key,
+        ingredientLoyaltyContext: loyaltyContext,
       );
 }
 
@@ -266,6 +279,10 @@ class IngredientCheckoutCoordinator {
     IngredientCheckoutPayload p, {
     bool preTender = false,
   }) async {
+    if (p.loyaltyContext != null &&
+        p.loyaltyContext!.customerId != p.customerId) {
+      throw ArgumentError('Frozen loyalty customer mismatch');
+    }
     if (p.userId <= 0 ||
         p.items.isEmpty ||
         p.currencyCode.isEmpty ||
@@ -404,6 +421,13 @@ class IngredientCheckoutCoordinator {
     }
     // Validate economics without inventing any collected amount.
     await _validateBeforePrepare(basis, preTender: true);
+    if (basis.loyaltyContext != null) {
+      await IngredientLoyaltyEffect.validateBeforeTender(
+        AppDatabase.instance.db,
+        basis.loyaltyContext!,
+        redeemed: basis.loyaltyRedeemed,
+      );
+    }
     _authorize(basis.userId);
     final result = await _journal.begin(
       basis: IngredientPaymentJournal.basisOf(basis.encode()),
