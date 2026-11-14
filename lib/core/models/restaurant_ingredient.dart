@@ -1,6 +1,9 @@
 /// Normal app sales and returns must not consume ingredients until qualified.
 abstract final class RestaurantIngredientsCapability {
-  static const automaticConsumptionEnabled = false;
+  // Dedicated guarded QA entrypoint only; ordinary main rejects either flag.
+  static const automaticConsumptionEnabled =
+      bool.fromEnvironment('CAVE_NATIVE_INGREDIENT_RESTART_QA') &&
+      bool.fromEnvironment('CAVE_QA_INGREDIENT_ACTIVATION');
 }
 
 enum IngredientMeasure {

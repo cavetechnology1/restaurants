@@ -134,10 +134,10 @@ class _SettingsState extends ConsumerState<_Settings> {
                       ingredientText(
                         ctx,
                         target
-                            ? 'Enable ingredient checkout in this qualified build. Supported scope is cash, manual card, manual Whish and customer due. Manual card and Whish record verified external payments; they do not process or retry them.'
+                            ? 'Enable ingredient checkout in this qualified build. Supported scope is cash, manual card, manual Whish and customer due. Manual card and Whish record verified external payments; they do not process or retry them. Pending recovery requires the original operator. Changed accounting base or precision, or stock shortages, can block completion. Refunds do not restore ingredients; waste and stock adjustments require separate review.'
                             : 'Remove the request for ingredient checkout. Existing unresolved requests must still be reviewed; this never deletes or cancels them.',
                         target
-                            ? 'فعّل دفع المكونات في هذا الإصدار المؤهل. النطاق المدعوم هو النقد والبطاقة اليدوية وويش اليدوي ودين العميل. البطاقة وويش يسجلان دفعات خارجية مؤكدة ولا يعالجانها أو يعيدانها.'
+                            ? 'فعّل دفع المكونات في هذا الإصدار المؤهل. النطاق المدعوم هو النقد والبطاقة اليدوية وويش اليدوي ودين العميل. البطاقة وويش يسجلان دفعات خارجية مؤكدة ولا يعالجانها أو يعيدانها. تتطلب مراجعة المعلّق الموظف الأصلي. قد يمنع تغيير العملة الأساسية أو الدقة أو نقص المخزون إكمال العملية. لا تعيد المبالغ المستردة المكونات؛ يلزم تدقيق منفصل للهدر وتعديلات المخزون.'
                             : 'أزل طلب دفع المكونات. تبقى العمليات غير المحسومة بحاجة للمراجعة؛ لن يحذفها أو يلغيها هذا الإجراء.',
                       ),
                     ),

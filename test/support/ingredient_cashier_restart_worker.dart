@@ -1,3 +1,4 @@
+import 'package:cave_restaurants/features/restaurant/ingredient_checkout_settings_screen.dart';
 import 'package:cave_restaurants/core/services/local_kitchen_fulfillment.dart';
 import 'package:cave_restaurants/core/services/whish_settings.dart';
 import 'package:cave_restaurants/core/services/ingredient_checkout_coordinator.dart';
@@ -68,6 +69,11 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
   final offValue = Platform.environment['CAVE_QA_RECOVERY_OFF'] ?? '0';
   if (!['0', '1'].contains(offValue)) throw StateError('Invalid recovery mode');
   final recoveryOff = offValue == '1';
+  final normalMode = boundary.startsWith('mode_');
+  if (normalMode &&
+      (!const bool.fromEnvironment('CAVE_NATIVE_INGREDIENT_RESTART_QA') ||
+          !const bool.fromEnvironment('CAVE_QA_INGREDIENT_ACTIVATION')))
+    throw StateError('Explicit isolated activation QA required');
   final foreign = boundary.startsWith('foreign_');
   final whish = boundary == 'foreign_ui_whish_unpaid';
   final table =
@@ -93,6 +99,8 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
       File('$root/qa-only').readAsStringSync() != token ||
       !['seed', 'verify'].contains(mode) ||
       ![
+        'mode_unpaid',
+        'mode_receipt',
         'foreign_table_card_recorded',
         'foreign_ui_whish_unpaid',
         'ui_unpaid',
@@ -235,9 +243,10 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
                     : 'QA-CHANGED-RECIPIENT',
           ),
         ),
-      ingredientCashierEnabledProvider.overrideWithValue(
-        !(mode == 'verify' && recoveryOff),
-      ),
+      if (!normalMode)
+        ingredientCashierEnabledProvider.overrideWithValue(
+          !(mode == 'verify' && recoveryOff),
+        ),
       shiftFeatureEnabledProvider.overrideWith((ref) async => false),
       if (mode == 'seed' && recorded)
         ingredientCashierAdapterProvider.overrideWithValue(pause),
@@ -265,6 +274,63 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
   }
 
   await tester.binding.setSurfaceSize(const Size(1600, 1000));
+  Future<void> mountMode() async {
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          home: const Scaffold(body: IngredientCheckoutSettingsScreen()),
+        ),
+      ),
+    );
+    await until(
+      find.text(mode == 'seed' ? 'Saved request: OFF' : 'Saved request: ON'),
+    );
+  }
+
+  if (normalMode) {
+    expect(container.read(ingredientCashierCapabilityProvider), true);
+    stdout.writeln('QA_MODE mounting settings');
+    await mountMode();
+    stdout.writeln('QA_MODE settings ready');
+    final change = find.byKey(const Key('change-checkout-preference'));
+    if (mode == 'seed') {
+      expect(container.read(ingredientCashierEnabledProvider), false);
+      await tester.tap(change);
+      await until(find.byKey(const Key('confirm-checkout-preference')));
+      expect(
+        find.textContaining('Pending recovery requires the original operator.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('confirm-checkout-preference')));
+      await until(find.text('Saved request: ON'));
+      stdout.writeln('QA_MODE enabled saved');
+    } else {
+      expect(tester.widget<FilledButton>(change).onPressed, isNull);
+    }
+    for (
+      var i = 0;
+      i < 160 &&
+          container.read(ingredientCashierRequestedProvider).valueOrNull !=
+              true;
+      i++
+    ) {
+      await drain();
+    }
+    expect(
+      container.read(ingredientCashierRequestedProvider).valueOrNull,
+      true,
+    );
+    await drain();
+    expect(container.read(ingredientCashierEnabledProvider), true);
+    await tester.pumpWidget(const SizedBox());
+    await drain();
+  }
+
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
@@ -763,6 +829,42 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
               : 'receipt_review_and_clear',
     };
   });
+  if (normalMode) {
+    await tester.pumpWidget(const SizedBox());
+    await drain();
+    await mountMode();
+    final change = find.byKey(const Key('change-checkout-preference'));
+    for (
+      var i = 0;
+      i < 160 && tester.widget<FilledButton>(change).onPressed == null;
+      i++
+    ) {
+      await drain();
+    }
+    expect(tester.widget<FilledButton>(change).onPressed, isNotNull);
+    await tester.tap(change);
+    await until(find.byKey(const Key('confirm-checkout-preference')));
+    await tester.tap(find.byKey(const Key('confirm-checkout-preference')));
+    await until(find.text('Saved request: OFF'));
+    for (
+      var i = 0;
+      i < 160 &&
+          container.read(ingredientCashierRequestedProvider).valueOrNull !=
+              false;
+      i++
+    ) {
+      await drain();
+    }
+    expect(
+      container.read(ingredientCashierRequestedProvider).valueOrNull,
+      false,
+    );
+    await drain();
+    expect(container.read(ingredientCashierEnabledProvider), false);
+    evidence['normalModeWiringVerified'] = true;
+    evidence['newSaleEnabled'] = false;
+    evidence['modeDisabledAfterResolution'] = true;
+  }
   expect(tester.takeException(), isNull);
   await tester.pumpWidget(const SizedBox());
   for (var i = 0; i < 12; i++) {

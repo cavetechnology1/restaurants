@@ -30,6 +30,12 @@ class NativeRestartGuardsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 HARNESS.select_boundaries(foreign=True, **{mode: True})
 
+    def test_activation_ui_is_exclusive(self):
+        self.assertEqual(HARNESS.select_boundaries(activation_ui=True), ('mode_unpaid', 'mode_receipt'))
+        for mode in ('foreign_ui', 'foreign', 'noncash', 'whish', 'cashier', 'table', 'recovery_off'):
+            with self.assertRaises(ValueError):
+                HARNESS.select_boundaries(activation_ui=True, **{mode: True})
+
     def test_foreign_ui_is_distinct_and_allows_off_recovery(self):
         expected = ('foreign_table_card_recorded', 'foreign_ui_whish_unpaid')
         self.assertEqual(HARNESS.select_boundaries(foreign_ui=True), expected)

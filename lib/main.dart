@@ -30,6 +30,10 @@ import 'package:cave_restaurants/core/services/print_station.dart';
 import 'package:cave_restaurants/core/services/platform_theme.dart';
 
 Future<void> main() async {
+  if (const bool.fromEnvironment('CAVE_NATIVE_INGREDIENT_RESTART_QA') ||
+      const bool.fromEnvironment('CAVE_QA_INGREDIENT_ACTIVATION')) {
+    throw StateError('Ingredient QA flags require the isolated QA entrypoint');
+  }
   WidgetsFlutterBinding.ensureInitialized();
 
   // The customer display is a second window with its own engine that runs this

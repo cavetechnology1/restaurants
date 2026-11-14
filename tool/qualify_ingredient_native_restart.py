@@ -17,7 +17,10 @@ REPO = Path(__file__).resolve().parents[1]
 BOUNDARIES = ('begun', 'recorded', 'sale', 'ack', 'no_cash', 'reviewed')
 SOURCES = ('test/support/ingredient_journal_restart_worker.dart',
            'integration_test/ingredient_journal_native_restart_test.dart',
-           'test/support/ingredient_cashier_restart_worker.dart')
+           'test/support/ingredient_cashier_restart_worker.dart',
+           'lib/core/models/restaurant_ingredient.dart', 'lib/main.dart',
+           'lib/features/restaurant/ingredient_checkout_settings_screen.dart',
+           'test/ingredient_activation_guard_test.dart')
 
 def source_sha():
     digest = hashlib.sha256()
@@ -102,7 +105,11 @@ def wait_marker(process, exe, root, name, timeout):
     verify_process(process, exe)
     return read_marker(root / name)
 
-def select_boundaries(*, foreign_ui=False, foreign=False, noncash=False, whish=False, cashier=False, table=False, recovery_off=False):
+def select_boundaries(*, activation_ui=False, foreign_ui=False, foreign=False, noncash=False, whish=False, cashier=False, table=False, recovery_off=False):
+    if activation_ui:
+        if foreign_ui or foreign or noncash or whish or cashier or table or recovery_off:
+            raise ValueError('Activation UI requires exclusive mode')
+        return ('mode_unpaid','mode_receipt')
     if foreign_ui:
         if foreign or noncash or whish or cashier or table:
             raise ValueError('Foreign UI requires exclusive mode')
@@ -143,6 +150,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--print-source-sha', action='store_true')
     parser.add_argument('--whish-journal', action='store_true', help='Three fake full-total manual Whish backend boundaries')
+    parser.add_argument('--activation-ui', action='store_true', help='Real manager mode providers in guarded QA build')
     parser.add_argument('--foreign-ui', action='store_true', help='Two actual foreign cashier UI restart cases')
     parser.add_argument('--foreign-journal', action='store_true', help='Two frozen foreign payment backend boundaries')
     parser.add_argument('--noncash-journal', action='store_true', help='Six card/due backend boundaries, not fresh UI')
@@ -153,10 +161,10 @@ def main():
     parser.add_argument('--qa-temp')
     args = parser.parse_args()
     try:
-        boundaries = select_boundaries(foreign_ui=args.foreign_ui, foreign=args.foreign_journal, noncash=args.noncash_journal, whish=args.whish_journal, cashier=args.cashier_ui, table=args.table_ui, recovery_off=args.recovery_off)
+        boundaries = select_boundaries(activation_ui=args.activation_ui, foreign_ui=args.foreign_ui, foreign=args.foreign_journal, noncash=args.noncash_journal, whish=args.whish_journal, cashier=args.cashier_ui, table=args.table_ui, recovery_off=args.recovery_off)
     except ValueError as error:
         parser.error(str(error))
-    args.cashier_ui = args.cashier_ui or args.table_ui or args.foreign_ui
+    args.cashier_ui = args.cashier_ui or args.table_ui or args.foreign_ui or args.activation_ui
     sha = source_sha()
     if args.print_source_sha:
         print(sha)
@@ -215,7 +223,9 @@ def main():
                         if process.wait(timeout=20) != -signal.SIGKILL:
                             raise RuntimeError('Worker did not terminate by requested SIGKILL')
                     else:
-                        unpaid = boundary in ('begun', 'no_cash', 'ui_unpaid', 'table_unpaid', 'card_begun', 'due_begun', 'whish_begun', 'foreign_whish_begun')
+                        unpaid = boundary in ('begun', 'no_cash', 'ui_unpaid', 'table_unpaid', 'card_begun', 'due_begun', 'whish_begun', 'foreign_whish_begun', 'mode_unpaid')
+                        if args.activation_ui and (marker.get('normalModeWiringVerified') is not True or marker.get('modeDisabledAfterResolution') is not True or marker.get('newSaleEnabled') is not False):
+                            raise RuntimeError('Missing actual manager/provider lifecycle evidence')
                         if args.foreign_ui:
                             validate_foreign_ui_marker(marker, boundary)
                         if args.foreign_journal and (marker.get('foreignSnapshotVerified') is not True or marker.get('frozenRate') != 3 or marker.get('liveRate') != 9 or marker.get('paymentMethod') != boundary.split('_')[1] or marker.get('observedAmount') != (4 if unpaid else 2)):
