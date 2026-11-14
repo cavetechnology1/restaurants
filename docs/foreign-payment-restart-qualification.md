@@ -75,3 +75,23 @@ The native runner has the matching guarded selector, but must be rebuilt and run
 against the latest fingerprint before claiming native qualification. Automatic
 consumption remains OFF. Physical payment, printing, touchscreen targeting and
 multi-register operation are not covered by these two cases.
+
+### Packaged-native follow-up on de7f176
+
+Both `--foreign-ui --recovery-off` cases also passed in the separate guarded
+macOS QA application on source `de7f1765ed63a5989ee667d17e6a6991a6ba34a1`.
+The build captured all 726 source-file hashes, passed strict deep code-sign
+verification and restored the normal product configuration before running.
+The whole QA bundle hash is
+`4dcd57b1ab8c6ebce69efff6913d21c899a9decfd5cca10b35ffc4563002f61b`.
+Evidence is retained under `restaurants-native-foreign-cashier-20261114-*`, with
+separate seed/verify logs, SQLite fixtures and matched ready/completion/runner
+identities for each case. The bounded runner kills only its verified seed process
+and stops its owned verification processes afterward.
+
+This extends the host evidence to actual packaged cashier UI process death and
+OFF-mode recovery. It does not certify real card/Whish providers, physical
+cash, printers, touchscreen targeting or multiple computers. Existing startup
+multi-window channel warnings remain visible in the retained logs; no warning-free
+claim is made. Automatic ingredient consumption remains OFF pending final scope
+review; no product deployment or activation occurred.
