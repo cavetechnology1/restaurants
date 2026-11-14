@@ -22,7 +22,7 @@ for name,lang,direction in [('index.html','en','ltr'),('ar.html','ar','rtl')]:
     for href in p.links:
         if href.startswith('#'): assert href[1:] in p.ids, href
         elif ':' not in href: assert (ROOT/href).is_file(), href
-        else: assert href in ('mailto:info@cave.technology','https://www.cave.technology'), href
+        else: assert href in ('mailto:info@cave.technology','https://www.cave.technology','https://pos.cave.technology','https://shops.cave.technology'), href
     assert 'info@cave.technology' in text and ('not live' in text if lang=='en' else 'غير متاحة' in text)
     assert 'كيف للمطاعم' not in text
 for ref in re.findall(r'url\(([^)]+)\)', (ROOT/'assets/styles.css').read_text()):

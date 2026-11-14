@@ -20,3 +20,6 @@ Beta is not released. Current platform qualification is macOS single-PC; physica
 
 ## Checks
 `python3 website/check.py` validates local asset/link targets, language/direction, privacy and release guardrails. It is not a visual browser test.
+
+## Landing family refinement
+The 2026-11-14 visual review of the public POS/Shops pages informed the screenshot-led hero, compact navigation, dual CTA hierarchy, feature cards and product-family footer. Restaurants uses its own actual labeled fixture render; no synthetic UI photography, old Shops sync/subscription claims, launch date or installer availability was copied.
