@@ -173,6 +173,8 @@ void main() {
   ) async {
     final repo = FakeInventory()..fail = true;
     await show(t, repo);
+    await t.ensureVisible(find.byIcon(Icons.edit_note));
+    await t.pumpAndSettle();
     await t.tap(find.byIcon(Icons.edit_note));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).at(0), '2');
@@ -207,6 +209,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
+    await t.ensureVisible(find.byIcon(Icons.edit_note));
+    await t.pumpAndSettle();
     await t.tap(find.byIcon(Icons.edit_note));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
@@ -217,6 +221,8 @@ void main() {
       -200,
       scrollable: find.byType(Scrollable).first,
     );
+    await t.ensureVisible(find.text('نسخة وصفة جديدة'));
+    await t.pumpAndSettle();
     await t.tap(find.text('نسخة وصفة جديدة'));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);

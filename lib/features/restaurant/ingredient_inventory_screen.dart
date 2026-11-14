@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/models/restaurant_ingredient.dart';
 import '../../core/providers/providers.dart';
 import 'ingredient_inventory_provider.dart';
+import 'disposition_review_screen.dart';
 
 String ingredientText(BuildContext c, String en, String ar) =>
     Localizations.localeOf(c).languageCode == 'ar' ? ar : en;
@@ -140,6 +141,29 @@ class _IngredientInventoryScreenState
               tooltip: ingredientText(context, 'Refresh', 'تحديث'),
             ),
           ],
+        ),
+        TextButton(
+          onPressed:
+              () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder:
+                      (_) => Scaffold(
+                        appBar: AppBar(
+                          title: Text(
+                            ingredientText(
+                              context,
+                              'Preparation review',
+                              'مراجعة التحضير',
+                            ),
+                          ),
+                        ),
+                        body: const DispositionReviewScreen(),
+                      ),
+                ),
+              ),
+          child: Text(
+            ingredientText(context, 'Preparation review', 'مراجعة التحضير'),
+          ),
         ),
         if (_loading) const LinearProgressIndicator(),
         if (_error != null)
