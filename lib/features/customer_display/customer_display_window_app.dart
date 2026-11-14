@@ -88,19 +88,22 @@ Future<void> runCustomerDisplayWindow(CustomerDisplayWindowArgs args) async {
       case 'snapshot':
         debugPrint('[CustomerDisplayWindow] snapshot');
         snapshot.value = DisplaySnapshot.fromJson(
-          Map<String, dynamic>.from(jsonDecode(call.arguments as String) as Map),
+          Map<String, dynamic>.from(
+            jsonDecode(call.arguments as String) as Map,
+          ),
         );
         _debugShot(snapshot.value.stage.name);
         return null;
       case 'config':
         config.value = DisplayConfig.fromJson(
-          Map<String, dynamic>.from(jsonDecode(call.arguments as String) as Map),
+          Map<String, dynamic>.from(
+            jsonDecode(call.arguments as String) as Map,
+          ),
         );
         return null;
       case 'close':
-        // Closing from the till: let go of the guard, then destroy.
-        await windowManager.setPreventClose(false);
-        await windowManager.destroy();
+        // Close only this window. macOS destroy() terminates the entire app.
+        await closeCustomerDisplayWindow(preview: args.preview);
         return null;
       default:
         throw MissingPluginException('Not implemented: ${call.method}');
@@ -108,7 +111,13 @@ Future<void> runCustomerDisplayWindow(CustomerDisplayWindowArgs args) async {
   });
 
   debugPrint('[CustomerDisplayWindow] started (preview: ${args.preview})');
-  runApp(_CustomerDisplayApp(config: config, snapshot: snapshot, preview: args.preview));
+  runApp(
+    _CustomerDisplayApp(
+      config: config,
+      snapshot: snapshot,
+      preview: args.preview,
+    ),
+  );
 
   // The window is created hidden; place it, then show it WITHOUT taking the
   // keyboard focus from the cashier.
@@ -139,6 +148,26 @@ Future<void> runCustomerDisplayWindow(CustomerDisplayWindowArgs args) async {
         await windowManager.show(inactive: true);
       },
     );
+  }
+}
+
+Future<void>? _closingCustomerDisplay;
+
+/// Authorized till-close is single-flight and never terminates the process.
+/// A failed kiosk close restores its user-close guard before surfacing failure.
+Future<void> closeCustomerDisplayWindow({required bool preview}) {
+  return _closingCustomerDisplay ??= _closeCustomerDisplayWindow(preview);
+}
+
+Future<void> _closeCustomerDisplayWindow(bool preview) async {
+  try {
+    await windowManager.setPreventClose(false);
+    await windowManager.close();
+  } catch (_) {
+    if (!preview) await windowManager.setPreventClose(true);
+    rethrow;
+  } finally {
+    _closingCustomerDisplay = null;
   }
 }
 
@@ -182,29 +211,10 @@ class _CustomerDisplayApp extends StatefulWidget {
   State<_CustomerDisplayApp> createState() => _CustomerDisplayAppState();
 }
 
-class _CustomerDisplayAppState extends State<_CustomerDisplayApp>
-    with WindowListener {
-  @override
-  void initState() {
-    super.initState();
-    windowManager.addListener(this);
-  }
-
-  @override
-  void dispose() {
-    windowManager.removeListener(this);
-    super.dispose();
-  }
-
-  /// A customer (or a stray key) can't close the kiosk window; only the till can.
-  @override
-  void onWindowClose() async {
-    if (widget.preview) {
-      await windowManager.setPreventClose(false);
-      await windowManager.destroy();
-    }
-  }
-
+class _CustomerDisplayAppState extends State<_CustomerDisplayApp> {
+  // Native preview close is already allowed by windowShouldClose. Do not issue
+  // another close from its notification (recursion), or destroy the process.
+  // Kiosk user-close remains blocked by setPreventClose(true).
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<DisplayConfig>(
@@ -215,7 +225,8 @@ class _CustomerDisplayAppState extends State<_CustomerDisplayApp>
             theme: customerDisplayTheme(config),
             home: MouseRegion(
               // No cursor over a customer's screen.
-              cursor: widget.preview ? MouseCursor.defer : SystemMouseCursors.none,
+              cursor:
+                  widget.preview ? MouseCursor.defer : SystemMouseCursors.none,
               child: RepaintBoundary(
                 key: _shotKey,
                 child: CustomerDisplayHost(

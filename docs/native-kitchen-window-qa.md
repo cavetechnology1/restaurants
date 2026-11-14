@@ -50,3 +50,20 @@ A fresh separate QA build at source `804d9b7d3a9ad7802e3762e5e781f6d6ddf43b96` p
 - The runner stopped its verified owned PID 4771 with exit -15 after completion. Failure and success fixtures are retained separately; no production deployment or ingredient activation occurred.
 
 The successful log retains one startup plugin invalid-engine-handle warning before engine initialization. This is a functional qualification pass, not an error-log-clean claim. Physical touchscreen operation, placement on an actual secondary monitor, Arabic native rendering, printers, application crash recovery and complete release readiness remain outside this run.
+
+## Customer-preview closure regression (source prepared)
+
+The same isolated executable can separately run `--customer-preview ipc` and
+`--customer-preview native`. These modes do not initialize SQLite. They start
+an actual fake customer-preview child, verify its rendered content and paired
+IPC, then exercise either the till's production close handler or a QA-only
+child call to native `windowManager.close()`. Both require actual child removal
+and continued parent-window existence/rendering before a success marker.
+This is not a physical titlebar click, kiosk prevent-close qualification, or
+secondary-monitor test. No native pass is claimed until retained run evidence
+exists. The runner removes inherited screenshot-output environment settings.
+
+The production correction replaces process-wide `destroy()` with window-only
+`close()` for authorized IPC closure, and removes the preview native-close
+listener's redundant destruction. macOS already completes a permitted preview
+close; kiosk mode retains its existing prevent-close guard.

@@ -35,6 +35,21 @@ def validate_done(done, token, source, executable, pid):
     if any(child.get(k) != v for k,v in expected.items()):
         raise RuntimeError('Incomplete child-engine evidence')
 
+def validate_preview_done(done, token, source, executable, pid, mode):
+    expected={'status':'passed','token':token,'sourceSha':source,'executable':str(executable),
+              'pid':pid,'mode':mode,'childClosed':True,'parentRendered':True,
+              'databaseOpened':False,'networkCalls':0,'printerCalls':0,'productPathCalls':0}
+    if any(done.get(k)!=v for k,v in expected.items()):
+        raise RuntimeError('Incomplete preview closure evidence')
+    if not done.get('mainWindowId') or not done.get('childWindowId') or done['mainWindowId']==done['childWindowId']:
+        raise RuntimeError('Distinct preview engine required')
+    child=done.get('child',{})
+    expected={'token':token,'sourceSha':source,'executable':str(executable),'pid':pid,
+              'windowId':done['childWindowId'],'renderedPreview':True,'databaseOpened':False,
+              'networkCalls':0,'printerCalls':0,'productPathCalls':0}
+    if any(child.get(k)!=v for k,v in expected.items()):
+        raise RuntimeError('Incomplete preview child evidence')
+
 def await_exact_process(process, executable, timeout=3):
     """Wait for posix_spawn/exec identity; never authorize a mismatched PID."""
     deadline = time.monotonic() + timeout
@@ -62,6 +77,7 @@ def await_exact_process(process, executable, timeout=3):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--print-source-sha',action='store_true')
+    parser.add_argument('--customer-preview',choices=['ipc','native'])
     parser.add_argument('--executable')
     parser.add_argument('--qa-temp')
     args=parser.parse_args()
@@ -81,6 +97,10 @@ def main():
     (root/'qa-only').write_text(token)
     (root/'runner.json').write_text(json.dumps({'sourceSha':sha,'bundleSha256':digest,'bundleManifest':manifest,'executable':str(exe),'token':token},indent=2))
     env=dict(os.environ,CAVE_QA_SOURCE_SHA=sha,CAVE_NATIVE_QA_EXECUTABLE=str(exe),CAVE_KITCHEN_QA_ROOT=str(root),CAVE_KITCHEN_QA_TOKEN=token)
+    env.pop('CAVE_CUSTOMER_PREVIEW_QA',None)
+    env.pop('CAVE_DISPLAY_DEMO_SHOTS',None)
+    if args.customer_preview:
+        env['CAVE_CUSTOMER_PREVIEW_QA']=args.customer_preview
     process=None
     try:
         if helpers.bundle_manifest(exe.parents[2])[1]!=digest or source_sha()!=sha:
@@ -95,10 +115,13 @@ def main():
                     raise RuntimeError('QA failure marker; inspect retained fixture')
                 if (root/'done.json').exists():
                     done=helpers.read_marker(root/'done.json')
-                    validate_done(done,token,sha,exe,process.pid)
+                    if args.customer_preview:
+                        validate_preview_done(done,token,sha,exe,process.pid,args.customer_preview)
+                    else:
+                        validate_done(done,token,sha,exe,process.pid)
                     if source_sha()!=sha or helpers.bundle_manifest(exe.parents[2])[1]!=digest:
                         raise RuntimeError('QA source or bundle changed during run')
-                    print(f'PASS actual paired engines and IPC; retained {root}',flush=True)
+                    print(f"PASS actual paired engines {args.customer_preview or 'kitchen'}; retained {root}",flush=True)
                     return
                 time.sleep(.1)
             raise TimeoutError('Owned QA application did not complete in120s')

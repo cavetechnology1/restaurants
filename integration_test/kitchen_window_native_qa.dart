@@ -3,6 +3,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:window_manager/window_manager.dart';
+import 'package:cave_restaurants/features/customer_display/customer_display_window_app.dart';
+import 'package:cave_restaurants/features/customer_display/display_models.dart';
 import 'package:flutter/services.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -156,6 +159,153 @@ Future<void> main() async {
   _QaBinding();
   try {
     final window = await WindowController.fromCurrentEngine();
+    final previewMode = Platform.environment['CAVE_CUSTOMER_PREVIEW_QA'];
+    if (previewMode != null) {
+      check(['ipc', 'native'].contains(previewMode), 'Unknown preview QA mode');
+      check(
+        Platform.environment['CAVE_DISPLAY_DEMO_SHOTS'] == null,
+        'No screenshot output allowed',
+      );
+      final control = WindowMethodChannel(
+        'qa/customer-preview/$token',
+        mode: ChannelMode.bidirectional,
+      );
+      if (window.arguments.isNotEmpty) {
+        final args = CustomerDisplayWindowArgs.tryParse(window.arguments);
+        check(
+          args != null &&
+              args.preview &&
+              args.bounds == null &&
+              args.config.shopName == 'QA preview only' &&
+              args.config.logoPath == null &&
+              args.config.promoImages.isEmpty &&
+              args.config.shopUrl == null,
+          'Only fake preview args accepted',
+        );
+        await runCustomerDisplayWindow(args!);
+        await control.setMethodCallHandler((call) async {
+          check(
+            call.method == 'native-close' && call.arguments == token,
+            'Unknown QA control',
+          );
+          marker('customer-native-close', {'windowId': window.windowId});
+          // Exercises native windowShouldClose delegate (no redundant Dart listener).
+          await windowManager.close();
+          return null;
+        });
+        await until(
+          () async => rendered('QA preview only'),
+          'Preview not rendered',
+        );
+        check(
+          network.calls == 0 && printerCalls == 0 && pathCalls == 0,
+          'Child forbidden effect',
+        );
+        marker('customer-ready', {
+          'windowId': window.windowId,
+          'databaseOpened': false,
+          'renderedPreview': true,
+          'networkCalls': 0,
+          'printerCalls': 0,
+          'productPathCalls': 0,
+        });
+        return;
+      }
+      runApp(const MaterialApp(home: Scaffold(body: Text('QA parent alive'))));
+      final child = await WindowController.create(
+        WindowConfiguration(
+          hiddenAtLaunch: true,
+          arguments:
+              CustomerDisplayWindowArgs(
+                preview: true,
+                bounds: null,
+                config: const DisplayConfig(shopName: 'QA preview only'),
+              ).encode(),
+        ),
+      );
+      await until(
+        () async => File('$root/customer-ready.json').existsSync(),
+        'Preview did not become ready',
+      );
+      final ready =
+          jsonDecode(File('$root/customer-ready.json').readAsStringSync())
+              as Map;
+      check(
+        ready['token'] == token &&
+            ready['sourceSha'] == source &&
+            ready['windowId'] == child.windowId &&
+            child.windowId != window.windowId,
+        'Foreign preview engine',
+      );
+      final channel = WindowMethodChannel(
+        '$customerDisplayChannelName/preview',
+        mode: ChannelMode.unidirectional,
+      );
+      check(
+        await channel
+                .invokeMethod('ping')
+                .timeout(const Duration(seconds: 5)) ==
+            'pong',
+        'Preview IPC not ready',
+      );
+      try {
+        if (previewMode == 'ipc') {
+          await channel
+              .invokeMethod('close')
+              .timeout(const Duration(seconds: 3));
+        } else {
+          await control
+              .invokeMethod('native-close', token)
+              .timeout(const Duration(seconds: 3));
+        }
+      } on TimeoutException {
+        // Closing destroys the receiving engine; the actual removal below is required.
+      }
+      await until(
+        () async =>
+            !(await WindowController.getAll()).any(
+              (w) => w.windowId == child.windowId,
+            ),
+        'Preview did not close',
+      );
+      final windows = await WindowController.getAll();
+      check(
+        windows.any((w) => w.windowId == window.windowId) &&
+            rendered('QA parent alive'),
+        'Parent did not survive preview closure',
+      );
+      check(
+        network.calls == 0 && printerCalls == 0 && pathCalls == 0,
+        'Main forbidden effect',
+      );
+      if (previewMode == 'native') {
+        final native =
+            jsonDecode(
+                  File('$root/customer-native-close.json').readAsStringSync(),
+                )
+                as Map;
+        check(
+          native['token'] == token &&
+              native['sourceSha'] == source &&
+              native['windowId'] == child.windowId,
+          'Native close not observed',
+        );
+      }
+      marker('done', {
+        'status': 'passed',
+        'mode': previewMode,
+        'mainWindowId': window.windowId,
+        'childWindowId': child.windowId,
+        'childClosed': true,
+        'parentRendered': true,
+        'databaseOpened': false,
+        'networkCalls': 0,
+        'printerCalls': 0,
+        'productPathCalls': 0,
+        'child': ready,
+      });
+      return;
+    }
     if (window.arguments.isNotEmpty) {
       // No SQLite initialization or product auth in this engine, even on errors.
       final args = KitchenWindowArgs.decode(window.arguments);

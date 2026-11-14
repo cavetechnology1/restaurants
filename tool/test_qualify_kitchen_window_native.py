@@ -37,6 +37,21 @@ class EvidenceTests(unittest.TestCase):
         process=Mock();process.poll.return_value=0
         with self.assertRaises(RuntimeError):qa.await_exact_process(process,Path('/fake'))
         process.terminate.assert_not_called();process.kill.assert_not_called()
+    def test_preview_requires_matching_mode_and_live_parent(self):
+        child={'token':'t','sourceSha':'s','executable':'/fake','pid':1,'windowId':'child',
+               'renderedPreview':True,'databaseOpened':False,'networkCalls':0,'printerCalls':0,'productPathCalls':0}
+        done={'status':'passed','token':'t','sourceSha':'s','executable':'/fake','pid':1,
+              'mode':'ipc','childClosed':True,'parentRendered':True,'databaseOpened':False,
+              'networkCalls':0,'printerCalls':0,'productPathCalls':0,'mainWindowId':'main',
+              'childWindowId':'child','child':child}
+        qa.validate_preview_done(done,'t','s',Path('/fake'),1,'ipc')
+        for key,value in {'mode':'native','parentRendered':False,'childClosed':False,
+                          'mainWindowId':'child','databaseOpened':True}.items():
+            changed=copy.deepcopy(done);changed[key]=value
+            with self.assertRaises(RuntimeError):qa.validate_preview_done(changed,'t','s',Path('/fake'),1,'ipc')
+        for key in child:
+            changed=copy.deepcopy(done);del changed['child'][key]
+            with self.assertRaises(RuntimeError):qa.validate_preview_done(changed,'t','s',Path('/fake'),1,'ipc')
     def test_source_fingerprint_is_full_dart_digest(self):
         self.assertRegex(qa.source_sha(),r'^[a-f0-9]{64}$')
 if __name__=='__main__':unittest.main()
