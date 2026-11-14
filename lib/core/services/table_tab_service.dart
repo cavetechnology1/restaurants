@@ -218,9 +218,12 @@ class TableTabService {
           unitPrice: s.unitPrice,
           discount: s.discount,
           note: s.note,
+          kitchenLineId: s.kitchenLineId,
         ),
       );
     }
+    // Reads must not adopt kitchen identities: a legacy immutable checkout
+    // request may still reference this exact null-ID table snapshot.
     return out;
   }
 
@@ -245,6 +248,7 @@ class TableTabService {
           'unitPrice': i.unitPrice,
           'discount': i.discount,
           if (i.note != null) 'note': i.note,
+          if (i.kitchenLineId != null) 'kitchenLineId': i.kitchenLineId,
         },
     ]);
     final updated = await _db.db.update(
@@ -379,6 +383,24 @@ class TableTabService {
     return (now: now, rest: rest);
   }
 
+  static ({List<CartItem> now, List<CartItem> rest}) splitByLineIds(
+    List<CartItem> items,
+    Map<String, double> take,
+  ) {
+    final now = <CartItem>[];
+    final rest = <CartItem>[];
+    for (final i in items) {
+      final t = (take[i.kitchenLineId] ?? 0).clamp(0, i.qty).toDouble();
+      // A line's discount is shared by quantity.
+      final per = i.qty > 0 ? i.discount / i.qty : 0.0;
+      if (t > 0) now.add(i.copyWith(qty: t, discount: per * t));
+      if (i.qty - t > 0.0001) {
+        rest.add(i.copyWith(qty: i.qty - t, discount: per * (i.qty - t)));
+      }
+    }
+    return (now: now, rest: rest);
+  }
+
   /// The table is paid (or cleared): its bill is gone.
   Future<void> close(String table) => exclusive(table, () async {
     await _db.db.delete(
@@ -416,6 +438,7 @@ class TableTabService {
             (e['unitPrice'] as num).toDouble(),
             (e['discount'] as num?)?.toDouble() ?? 0,
             e['note'] as String?,
+            e['kitchenLineId'] as String?,
           ),
       ];
     } catch (_) {
@@ -431,11 +454,13 @@ class _Saved {
     this.unitPrice,
     this.discount,
     this.note,
+    this.kitchenLineId,
   );
   final int productId;
   final double qty;
   final double unitPrice;
   final double discount;
   final String? note;
+  final String? kitchenLineId;
   double get lineTotal => unitPrice * qty - discount;
 }

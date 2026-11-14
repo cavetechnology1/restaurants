@@ -319,4 +319,21 @@ void main() {
       });
     },
   );
+  test('session loss after ticket writes rolls back logical send', () async {
+    var calls = 0;
+    await expectLater(
+      store.send(
+        operationId: 'revoked-send',
+        actorId: 1,
+        billSessionId: 'bill',
+        expectedRevision: 0,
+        tableLabel: 'A',
+        dispatch: const [line],
+        authorize: () => ++calls < 5,
+      ),
+      throwsStateError,
+    );
+    expect(await db.query(LocalKitchenTicketStore.tickets), isEmpty);
+    expect(await db.query(LocalKitchenTicketStore.operations), isEmpty);
+  });
 }

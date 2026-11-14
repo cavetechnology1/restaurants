@@ -1,3 +1,4 @@
+import 'package:uuid/uuid.dart';
 import "package:cave_restaurants/core/services/restaurant_product.dart";
 import 'package:cave_restaurants/core/services/pos_product_boundary.dart';
 import 'package:flutter/foundation.dart';
@@ -668,22 +669,22 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
       if (validateStock && qty > product.stockQty) return false;
       state = [
         ...state,
-        CartItem(product: product, qty: qty, unitPrice: product.sellPrice),
+        CartItem(product: product, qty: qty, unitPrice: product.sellPrice, kitchenLineId: const Uuid().v4()),
       ];
     }
     return true;
   }
 
-  void removeItem(int productId) {
-    state = state.where((i) => i.product.id != productId).toList();
+  void removeItem(int productId, {String? kitchenLineId}) {
+    state = state.where((i) => i.product.id != productId || (kitchenLineId != null && i.kitchenLineId != kitchenLineId)).toList();
   }
 
   /// [maxQty] — when non-null, caps the quantity at that value.
-  void updateQty(int productId, double qty, {double? maxQty}) {
-    final idx = state.indexWhere((i) => i.product.id == productId);
+  void updateQty(int productId, double qty, {double? maxQty, String? kitchenLineId}) {
+    final idx = state.indexWhere((i) => i.product.id == productId && (kitchenLineId == null || i.kitchenLineId == kitchenLineId));
     if (idx >= 0) {
       if (qty <= 0) {
-        removeItem(productId);
+        removeItem(productId, kitchenLineId: kitchenLineId);
       } else {
         // Lower bound is 0 (not 1) so a weight-based item's decoded/edited
         // fractional qty, e.g. 0.348, isn't forced up to a whole unit - the
@@ -710,16 +711,17 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
   }
 
   /// A note for the kitchen on a line ("no onions"); empty removes it.
-  void setNote(int productId, String note) {
+  void setNote(int productId, String note, {String? kitchenLineId}) {
     state = [
       for (final i in state)
-        if (i.product.id == productId)
+        if (i.product.id == productId && (kitchenLineId == null || i.kitchenLineId == kitchenLineId))
           CartItem(
             product: i.product,
             qty: i.qty,
             unitPrice: i.unitPrice,
             discount: i.discount,
             note: note.trim().isEmpty ? null : note.trim(),
+            kitchenLineId: (i.note ?? '') == note.trim() ? i.kitchenLineId : const Uuid().v4(),
           )
         else
           i,

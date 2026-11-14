@@ -12,6 +12,7 @@ List<CartItem> wholeTableBill(List<CartItem> now, List<CartItem>? rest) {
   for (final item in now) {
     final index = merged.indexWhere(
       (line) =>
+          line.kitchenLineId == item.kitchenLineId &&
           line.product.id == item.product.id &&
           line.unitPrice == item.unitPrice &&
           line.note == item.note,

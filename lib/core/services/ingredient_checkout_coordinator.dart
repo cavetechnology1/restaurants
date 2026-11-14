@@ -114,6 +114,7 @@ class IngredientCheckoutPayload {
               'unitPrice': i.unitPrice,
               'discount': i.discount,
               'note': i.note,
+              if (i.kitchenLineId != null) 'kitchenLineId': i.kitchenLineId,
             },
           )
           .toList();
@@ -128,6 +129,7 @@ class IngredientCheckoutPayload {
           unitPrice: (i['unitPrice'] as num).toDouble(),
           discount: (i['discount'] as num).toDouble(),
           note: i['note'] as String?,
+          kitchenLineId: i['kitchenLineId'] as String?,
         );
       }).toList();
   String encode() => IngredientCheckoutAttemptStore.canonicalPayload(
@@ -235,6 +237,7 @@ class IngredientCheckoutPayload {
           i.unitPrice,
           i.discount,
           i.note,
+          if (i.kitchenLineId != null) i.kitchenLineId,
         ],
     ];
     final recipes = effectiveRecipes;

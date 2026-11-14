@@ -149,6 +149,7 @@ class LocalKitchenTicketStore {
     required String tableLabel,
     required List<LocalKitchenLine> dispatch,
     String note = '',
+    bool Function()? authorize,
   }) async {
     _text(operationId, 160);
     _text(billSessionId, 160);
@@ -183,9 +184,12 @@ class LocalKitchenTicketStore {
       'note': note,
       'lines': snapshot.map((l) => l.toJson()).toList(),
     });
+    _authorize(authorize);
     await ensureSchema();
     return db.transaction((tx) async {
+      _authorize(authorize);
       final role = await _actor(tx, actorId);
+      _authorize(authorize);
       if (!roleCan(role, Permission.sell)) {
         throw StateError('Kitchen send denied');
       }
@@ -220,6 +224,7 @@ class LocalKitchenTicketStore {
           cumulative += qty;
         }
       }
+      _authorize(authorize);
       final now = DateTime.now().toUtc().toIso8601String();
       await tx.insert(operations, {
         'operation_id': operationId,
@@ -257,8 +262,16 @@ class LocalKitchenTicketStore {
         'actor_id': actorId,
         'created_at': now,
       });
-      return _load(tx, operationId);
+      final result = await _load(tx, operationId);
+      _authorize(authorize);
+      return result;
     });
+  }
+
+  void _authorize(bool Function()? authorize) {
+    if (authorize != null && !authorize()) {
+      throw StateError("Kitchen session changed");
+    }
   }
 
   Future<LocalKitchenTicket> transition({
@@ -268,6 +281,7 @@ class LocalKitchenTicketStore {
     required int expectedVersion,
     required String status,
     required String reason,
+    bool Function()? authorize,
   }) async {
     _text(operationId, 160);
     _text(ticketId, 160);
@@ -285,17 +299,27 @@ class LocalKitchenTicketStore {
       'status': status,
       'reason': reason,
     });
+    _authorize(authorize);
     await ensureSchema();
     return db.transaction((tx) async {
+      _authorize(authorize);
       final role = await _actor(tx, actorId);
+      _authorize(authorize);
       if (!['owner', 'manager', 'kitchen'].contains(role) ||
           (status == 'cancelled' && role == 'kitchen')) {
         throw StateError('Kitchen transition denied');
       }
       if (await _replay(tx, operationId, 'status', payload)) {
-        return _load(tx, ticketId, throughVersion: expectedVersion + 1);
+        final result = await _load(
+          tx,
+          ticketId,
+          throughVersion: expectedVersion + 1,
+        );
+        _authorize(authorize);
+        return result;
       }
       final current = await _load(tx, ticketId);
+      _authorize(authorize);
       if (current.statusVersion != expectedVersion) {
         throw StateError('Stale kitchen status');
       }
@@ -309,6 +333,7 @@ class LocalKitchenTicketStore {
         throw StateError('Invalid kitchen transition');
       }
       final now = DateTime.now().toUtc().toIso8601String();
+      _authorize(authorize);
       await tx.insert(operations, {
         'operation_id': operationId,
         'kind': 'status',
@@ -317,6 +342,7 @@ class LocalKitchenTicketStore {
         'actor_id': actorId,
         'created_at': now,
       });
+      _authorize(authorize);
       await tx.insert(events, {
         'ticket_id': ticketId,
         'version': expectedVersion + 1,
@@ -326,21 +352,44 @@ class LocalKitchenTicketStore {
         'actor_id': actorId,
         'created_at': now,
       });
-      return _load(tx, ticketId);
+      _authorize(authorize);
+      final result = await _load(tx, ticketId);
+      _authorize(authorize);
+      return result;
     });
   }
 
-  Future<List<LocalKitchenTicket>> list({required int actorId}) async {
+  Future<List<LocalKitchenTicket>> list({
+    required int actorId,
+    int? limit,
+    bool activeOnly = false,
+    bool Function()? authorize,
+  }) async {
+    if (limit != null && (limit < 1 || limit > 1000)) {
+      throw ArgumentError("Invalid kitchen limit");
+    }
+    _authorize(authorize);
     await ensureSchema();
     return db.transaction((tx) async {
+      _authorize(authorize);
       final role = await _actor(tx, actorId);
+      _authorize(authorize);
       if (!roleCan(role, Permission.sell) && role != 'kitchen') {
         throw StateError('Kitchen read denied');
       }
-      final rows = await tx.query(tickets, orderBy: 'created_at,ticket_id');
-      return [
+      final rows = await tx.rawQuery(
+        'SELECT t.* FROM $tickets t '
+        'WHERE (? = 0 OR (SELECT e.status FROM $events e '
+        'WHERE e.ticket_id=t.ticket_id ORDER BY e.version DESC LIMIT 1) '
+        'IN ("queued","preparing","ready")) '
+        'ORDER BY t.created_at,t.ticket_id LIMIT ?',
+        [activeOnly ? 1 : 0, limit ?? -1],
+      );
+      final result = [
         for (final row in rows) await _load(tx, row['ticket_id'] as String),
       ];
+      _authorize(authorize);
+      return result;
     });
   }
 

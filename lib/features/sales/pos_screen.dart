@@ -1,3 +1,7 @@
+import 'package:uuid/uuid.dart';
+import '../../core/database/app_database.dart';
+import '../../core/services/local_kitchen_cashier.dart';
+import '../../core/services/local_kitchen_fulfillment.dart';
 import '../../core/models/offered_payment_snapshot.dart';
 import '../../core/services/order_stock_provenance.dart';
 import '../../core/services/whish_settings.dart';
@@ -42,7 +46,6 @@ import 'package:cave_restaurants/features/sales/whish_till_dialog.dart';
 import 'package:cave_restaurants/core/services/loyalty_cache.dart';
 import 'package:cave_restaurants/core/services/table_tab_service.dart';
 import 'package:cave_restaurants/features/shared/whatsapp_receipt.dart';
-import 'package:cave_restaurants/core/services/kitchen_tickets.dart';
 import 'package:cave_restaurants/core/utils/restaurant.dart';
 import 'package:cave_restaurants/core/utils/search_text.dart';
 import 'package:cave_restaurants/app/theme.dart';
@@ -768,12 +771,15 @@ class _PosScreenState extends ConsumerState<PosScreen>
   /// table), or see each person's share when splitting equally.
   Future<void> _splitBill() async {
     final t = AppLocalizations.of(context);
-    if (!_tableReady || _leavingTable || _checkoutBusy) return;
+    if (!_tableReady || _leavingTable || _checkoutBusy || _ingredientLocked) {
+      return;
+    }
+    _ensureKitchenCartIds();
     if (!await _flushCurrentTable() || !mounted) return;
     final items = ref.read(cartProvider);
     if (items.isEmpty) return;
     final money = ref.read(moneyFormatterProvider);
-    final take = <int, double>{};
+    final take = <String, double>{};
     var people = 2;
     var tab = 0;
     final result = await showDialog<bool>(
@@ -781,7 +787,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       builder:
           (c) => StatefulBuilder(
             builder: (c, setDialog) {
-              final part = TableTabService.splitByItems(items, take).now;
+              final part = TableTabService.splitByLineIds(items, take).now;
               final totals = ref.read(cartProvider.notifier);
               final partSubtotal = totals.subtotalFor(part);
               final allSubtotal = totals.subtotalFor(items);
@@ -837,12 +843,12 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                       IconButton(
                                         icon: const Icon(Icons.remove),
                                         onPressed:
-                                            (take[i.product.id] ?? 0) <= 0
+                                            (take[i.kitchenLineId!] ?? 0) <= 0
                                                 ? null
                                                 : () => setDialog(
                                                   () =>
-                                                      take[i.product.id] =
-                                                          ((take[i.product.id] ??
+                                                      take[i.kitchenLineId!] =
+                                                          ((take[i.kitchenLineId!] ??
                                                                       0) -
                                                                   1)
                                                               .clamp(0, i.qty)
@@ -852,7 +858,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                       SizedBox(
                                         width: 36,
                                         child: Text(
-                                          _qtyText(take[i.product.id] ?? 0),
+                                          _qtyText(take[i.kitchenLineId!] ?? 0),
                                           textAlign: TextAlign.center,
                                           style: const TextStyle(
                                             fontWeight: FontWeight.bold,
@@ -862,12 +868,13 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                       IconButton(
                                         icon: const Icon(Icons.add),
                                         onPressed:
-                                            (take[i.product.id] ?? 0) >= i.qty
+                                            (take[i.kitchenLineId!] ?? 0) >=
+                                                    i.qty
                                                 ? null
                                                 : () => setDialog(
                                                   () =>
-                                                      take[i.product.id] =
-                                                          ((take[i.product.id] ??
+                                                      take[i.kitchenLineId!] =
+                                                          ((take[i.kitchenLineId!] ??
                                                                       0) +
                                                                   1)
                                                               .clamp(0, i.qty)
@@ -877,7 +884,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                       TextButton(
                                         onPressed:
                                             () => setDialog(
-                                              () => take[i.product.id] = i.qty,
+                                              () =>
+                                                  take[i.kitchenLineId!] =
+                                                      i.qty,
                                             ),
                                         child: Text(t.tr('splitAll')),
                                       ),
@@ -951,7 +960,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
           ),
     );
     if (result != true || !mounted) return;
-    final split = TableTabService.splitByItems(items, take);
+    final split = TableTabService.splitByLineIds(items, take);
     // Everything chosen: an ordinary checkout.
     if (split.rest.isEmpty) return;
     setState(() => _splitRest = split.rest);
@@ -1033,7 +1042,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
     );
     controller.dispose();
     if (note == null || !mounted || _checkoutBusy || _splitRest != null) return;
-    ref.read(cartProvider.notifier).setNote(item.product.id, note);
+    ref
+        .read(cartProvider.notifier)
+        .setNote(item.product.id, note, kitchenLineId: item.kitchenLineId);
   }
 
   /// Loads the table's bill into the cart (or leaves a table's bill when
@@ -1098,109 +1109,359 @@ class _PosScreenState extends ConsumerState<PosScreen>
   }
 
   /// Prints a kitchen ticket with what's new on this table's bill.
-  Future<void> _sendToKitchen() async {
-    if (_sendingKitchen || !_tableReady || _leavingTable || _checkoutBusy) {
+  void _ensureKitchenCartIds() {
+    final cart = ref.read(cartProvider);
+    if (_splitRest != null) {
+      if ([...cart, ..._splitRest!].any((i) => i.kitchenLineId == null)) {
+        throw StateError(
+          'Reload the unsplit table before kitchen synchronization',
+        );
+      }
       return;
     }
-    final operationLease = ref.read(tableCheckoutBusyProvider.notifier);
-    operationLease.state = true;
-    setState(() => _sendingKitchen = true);
-    try {
-      if (!await _flushCurrentTable() || !mounted) return;
-      final t = AppLocalizations.of(context);
-      final messenger = ScaffoldMessenger.of(context);
-      final table = widget.table;
-      if (table == null) return;
-      final items = List<CartItem>.unmodifiable(ref.read(cartProvider));
-      final tableGeneration = _tabs.generation(table);
-      final lines = await _tabs.unsent(table, items);
-      if (!mounted) return;
-      if (lines.isEmpty) {
-        CaveToast.showOn(messenger, t.tr('kitchenNothingNew'));
-        return;
+    if (cart.any((i) => i.kitchenLineId == null)) {
+      ref.read(cartProvider.notifier).replaceAll([
+        for (final item in cart)
+          item.kitchenLineId == null
+              ? item.copyWith(kitchenLineId: const Uuid().v4())
+              : item,
+      ]);
+    }
+  }
+
+  LocalKitchenCashier _kitchenFor(Object actor, String table) {
+    final epoch = _tabs.generation(table);
+    return LocalKitchenCashier(
+      LocalKitchenFulfillmentStore(
+        AppDatabase.instance.db,
+        authorize:
+            () =>
+                mounted &&
+                identical(actor, ref.read(currentUserProvider)) &&
+                ref.read(activeTableProvider) == table &&
+                epoch == _tabs.generation(table),
+      ),
+    );
+  }
+
+  Future<bool> _hasLegacyKitchenSent(String table) async {
+    final rows = await AppDatabase.instance.db.query(
+      'table_tabs',
+      columns: ['sent'],
+      where: 'table_name=?',
+      whereArgs: [table],
+    );
+    if (rows.isEmpty) return false;
+    final value = jsonDecode(rows.single['sent'] as String? ?? '{}');
+    if (value is! Map) throw StateError('Invalid legacy sent history');
+    for (final qty in value.values) {
+      if (qty is! num || !qty.isFinite || qty < 0) {
+        throw StateError('Invalid legacy sent quantity');
       }
-      final noteCtrl = TextEditingController();
-      final note = await showDialog<String>(
-        context: context,
-        builder:
-            (ctx) => AlertDialog(
-              title: Text('${t.tr('tableLabel')} $table'),
-              content: SizedBox(
-                width: 360,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final l in lines) ...[
-                      Text(
-                        '${l.qty == l.qty.roundToDouble() ? l.qty.toInt() : l.qty}× ${l.name}',
-                        style: const TextStyle(fontSize: 16),
-                      ),
-                      if (l.note != null)
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(start: 16),
-                          child: Text(
-                            l.note!,
-                            style: TextStyle(
-                              fontStyle: FontStyle.italic,
-                              color: CaveStatus.warning,
-                            ),
+      if (qty > 0) return true;
+    }
+    return false;
+  }
+
+  Future<bool> _kitchenBeforePayment() async {
+    final actor = ref.read(currentUserProvider);
+    final table = widget.table;
+    if (actor == null || table == null) return false;
+    try {
+      final active = await _kitchenFor(
+        actor,
+        table,
+      ).store.active(tableLabel: table, actorId: actor.id);
+      // No speculative adoption of old product-keyed physical-send history.
+      if (active == null && await _hasLegacyKitchenSent(table)) {
+        return mounted && identical(actor, ref.read(currentUserProvider));
+      }
+      return await _synchronizeKitchen() != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<String?> _kitchenReason() async {
+    var value = '';
+    return showDialog<String>(
+      context: context,
+      builder:
+          (ctx) => StatefulBuilder(
+            builder:
+                (ctx, update) => AlertDialog(
+                  title: Text(
+                    ingredientText(
+                      ctx,
+                      'Review kitchen amendment',
+                      'مراجعة تعديل المطبخ',
+                    ),
+                  ),
+                  content: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          ingredientText(
+                            ctx,
+                            'Previously sent food is not automatically cancelled or restocked. Record the reason and ask the kitchen to review the original ticket.',
+                            'لا يُلغى الطعام المرسل ولا يُعاد للمخزون تلقائياً. سجّل السبب واطلب من المطبخ مراجعة التذكرة الأصلية.',
                           ),
                         ),
-                    ],
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: noteCtrl,
-                      autofocus: true,
-                      decoration: InputDecoration(
-                        labelText: t.tr('kitchenNote'),
-                        hintText: t.tr('kitchenNoteHint'),
-                        border: const OutlineInputBorder(),
+                        TextField(
+                          maxLength: 500,
+                          onChanged: (v) => update(() => value = v),
+                          decoration: InputDecoration(
+                            labelText: ingredientText(ctx, 'Reason', 'السبب'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(ingredientText(ctx, 'Cancel', 'إلغاء')),
+                    ),
+                    FilledButton(
+                      onPressed:
+                          value.trim().isEmpty
+                              ? null
+                              : () => Navigator.pop(ctx, value.trim()),
+                      child: Text(
+                        ingredientText(
+                          ctx,
+                          'Record amendment',
+                          'تسجيل التعديل',
+                        ),
                       ),
                     ),
                   ],
                 ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text(t.tr('cancel')),
-                ),
-                FilledButton.icon(
-                  onPressed: () => Navigator.pop(ctx, noteCtrl.text),
-                  icon: const Icon(Icons.print, size: 18),
-                  label: Text(t.tr('kitchenSend')),
-                ),
-              ],
-            ),
-      );
-      noteCtrl.dispose();
-      if (note == null || !mounted || ref.read(activeTableProvider) != table) {
-        return;
-      }
-      final printed = await KitchenTickets(
-        ref.read(printServiceProvider),
-        ref.read(preferencesServiceProvider),
-      ).printAll(
-        title: '${t.tr('tableLabel')} $table',
-        lines: lines,
-        note: note,
-        rtl: t.locale.languageCode == 'ar',
-        preferredPrinterName:
-            ref.read(preferredPrinterNameProvider).valueOrNull,
-      );
-      if (!printed) return;
-      await _tabs.markSent(table, items, expectedGeneration: tableGeneration);
-      if (mounted) CaveToast.showOn(messenger, t.tr('kitchenSent'));
+          ),
+    );
+  }
+
+  Future<LocalKitchenFulfillment?> _synchronizeKitchen() async {
+    try {
+      return await _synchronizeKitchenBody();
     } catch (_) {
       if (mounted) {
         CaveToast.show(
           context,
-          AppLocalizations.of(context).tr('tableSaveFailed'),
+          ingredientText(
+            context,
+            'Kitchen state could not be verified. No new payment was started.',
+            'تعذر التحقق من حالة المطبخ. لم تبدأ دفعة جديدة.',
+          ),
+        );
+      }
+      return null;
+    }
+  }
+
+  Future<LocalKitchenFulfillment?> _synchronizeKitchenBody() async {
+    final table = widget.table;
+    final actor = ref.read(currentUserProvider);
+    if (table == null || actor == null) return null;
+    final bridge = _kitchenFor(actor, table);
+    _ensureKitchenCartIds();
+    final before = ref.read(cartProvider);
+    final existing = await bridge.store.active(
+      tableLabel: table,
+      actorId: actor.id,
+    );
+    if (!mounted ||
+        !identical(actor, ref.read(currentUserProvider)) ||
+        !identical(before, ref.read(cartProvider))) {
+      return null;
+    }
+    if (existing == null && await _hasLegacyKitchenSent(table)) {
+      throw StateError(
+        'Legacy kitchen sent history requires explicit adoption review',
+      );
+    }
+    if (!mounted || !identical(actor, ref.read(currentUserProvider))) {
+      return null;
+    }
+    final additions = <String, int>{};
+    if (existing != null) {
+      for (final item in before) {
+        final id = item.kitchenLineId!;
+        final qty = LocalKitchenCashier.micros(item.qty);
+        final baseline = existing.baseline[id] ?? 0;
+        if (existing.retiredLineIds.contains(id) && qty > baseline) {
+          additions[id] = baseline;
+        }
+      }
+    }
+    if (additions.isNotEmpty) {
+      if (_splitRest != null) {
+        CaveToast.show(
+          context,
+          ingredientText(
+            context,
+            'Cancel the split and review the additional kitchen quantity first.',
+            'ألغِ التقسيم وراجع الكمية الإضافية للمطبخ أولاً.',
+          ),
+        );
+        return null;
+      }
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder:
+            (ctx) => AlertDialog(
+              title: Text(
+                ingredientText(
+                  ctx,
+                  'Send additional quantity as new food?',
+                  'إرسال الكمية الإضافية كطلب جديد؟',
+                ),
+              ),
+              content: Text(
+                ingredientText(
+                  ctx,
+                  'This line was previously reduced after being sent. Keep its existing remaining quantity and give only the additional quantity a new kitchen identity. No earlier food is cancelled or restocked.',
+                  'سبق تخفيض هذا السطر بعد إرساله. ستبقى كميته الحالية وستحصل الكمية الإضافية فقط على هوية جديدة للمطبخ. لن يُلغى طعام سابق أو يُعاد للمخزون.',
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(ingredientText(ctx, 'Cancel', 'إلغاء')),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(
+                    ingredientText(
+                      ctx,
+                      'Confirm additional food',
+                      'تأكيد الطعام الإضافي',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+      );
+      if (confirmed != true ||
+          !mounted ||
+          !identical(actor, ref.read(currentUserProvider)) ||
+          !identical(before, ref.read(cartProvider))) {
+        return null;
+      }
+      final normalized = <CartItem>[];
+      for (final item in before) {
+        final kept = additions[item.kitchenLineId];
+        if (kept == null) {
+          normalized.add(item);
+          continue;
+        }
+        normalized.addAll(
+          LocalKitchenCashier.splitAdditional(
+            item,
+            kept,
+            ref.read(cartProvider.notifier).precision,
+          ),
+        );
+      }
+      ref.read(cartProvider.notifier).replaceAll(normalized);
+    }
+    if (!await _flushCurrentTable() || !mounted) return null;
+    final originalCart = ref.read(cartProvider);
+    final full = _wholeTableBill(originalCart);
+    final epoch = _tabs.generation(table);
+    String reason =
+        additions.isEmpty
+            ? ''
+            : 'Operator explicitly confirmed only additional quantity as new fulfillment';
+    while (true) {
+      try {
+        return await _tabs.exclusive(table, () async {
+          if (!mounted ||
+              !identical(actor, ref.read(currentUserProvider)) ||
+              !identical(originalCart, ref.read(cartProvider)) ||
+              epoch != _tabs.generation(table)) {
+            throw StateError('Kitchen session changed');
+          }
+          return bridge.synchronize(
+            table: table,
+            actorId: actor.id,
+            cart: full,
+            amendmentReason: reason,
+          );
+        });
+      } on KitchenAmendmentRequired {
+        final entered = await _kitchenReason();
+        if (entered == null || !mounted) return null;
+        reason = entered;
+      } catch (_) {
+        if (mounted) {
+          CaveToast.show(
+            context,
+            ingredientText(
+              context,
+              'Kitchen review is required before continuing. Resolve the original pending Send or reopen the table; no payment was started.',
+              'تلزم مراجعة المطبخ قبل المتابعة. عالج الإرسال المعلق الأصلي أو أعد فتح الطاولة؛ لم يبدأ أي دفع.',
+            ),
+          );
+        }
+        return null;
+      }
+    }
+  }
+
+  Future<void> _sendToKitchen() async {
+    if (_sendingKitchen || !_tableReady || _leavingTable || _checkoutBusy) {
+      return;
+    }
+    final lease = ref.read(tableCheckoutBusyProvider.notifier);
+    final actor = ref.read(currentUserProvider);
+    if (actor == null) return;
+    lease.state = true;
+    setState(() => _sendingKitchen = true);
+    try {
+      final state = await _synchronizeKitchen();
+      if (state == null ||
+          !mounted ||
+          !identical(actor, ref.read(currentUserProvider))) {
+        return;
+      }
+      final ticket = await _tabs.exclusive(widget.table!, () {
+        if (!mounted || !identical(actor, ref.read(currentUserProvider))) {
+          throw StateError('Kitchen session changed');
+        }
+        return _kitchenFor(
+          actor,
+          widget.table!,
+        ).send(state: state, actorId: actor.id);
+      });
+      if (mounted && identical(actor, ref.read(currentUserProvider))) {
+        CaveToast.show(
+          context,
+          ingredientText(
+            context,
+            ticket == null
+                ? 'Nothing new to send.'
+                : 'Queued on the local kitchen board. No printing requested.',
+            ticket == null
+                ? 'لا توجد إضافات لإرسالها.'
+                : 'أُضيفت إلى شاشة المطبخ المحلية. لم تُطلب طباعة.',
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        CaveToast.show(
+          context,
+          ingredientText(
+            context,
+            'Kitchen Send remains unresolved. Retry the original Send; no printing or payment was requested.',
+            'إرسال المطبخ غير محسوم. أعد محاولة الإرسال الأصلي؛ لم تُطلب طباعة أو دفعة.',
+          ),
         );
       }
     } finally {
-      operationLease.state = false;
+      if (lease.mounted) lease.state = false;
       if (mounted) setState(() => _sendingKitchen = false);
     }
   }
@@ -1247,6 +1508,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
             onPressed:
                 _splitRest != null || _sendingKitchen ? null : _sendToKitchen,
             icon: const Icon(Icons.soup_kitchen, size: 18),
+            key: const Key('local-kitchen-send'),
             label: Text(t.tr('kitchenSend')),
           ),
           const SizedBox(width: 6),
@@ -1837,6 +2099,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
         .updateQty(
           item.product.id,
           result,
+          kitchenLineId: item.kitchenLineId,
           maxQty: validateStock ? item.product.stockQty : null,
         );
   }
@@ -1953,6 +2216,13 @@ class _PosScreenState extends ConsumerState<PosScreen>
     await _checkIngredientRecovery(allowDuringCheckout: true);
     if (!mounted || _ingredientLocked) return;
     if (!_tableReady || _leavingTable || _sendingKitchen) return;
+    if (widget.table != null) {
+      try {
+        _ensureKitchenCartIds();
+      } catch (_) {
+        return;
+      }
+    }
     if (widget.table != null && (!await _flushCurrentTable() || !mounted)) {
       return;
     }
@@ -1960,11 +2230,15 @@ class _PosScreenState extends ConsumerState<PosScreen>
     final messenger = ScaffoldMessenger.of(context);
     final shiftEnabled = ref.read(shiftFeatureEnabledProvider).value ?? false;
 
-    final cart = ref.read(cartProvider);
+    var cart = ref.read(cartProvider);
     if (cart.isEmpty) return;
 
     final user = ref.read(currentUserProvider);
     if (user == null) return;
+    if (widget.table != null && !await _kitchenBeforePayment()) return;
+    cart = ref.read(cartProvider);
+    if (cart.isEmpty) return;
+    if (!mounted || !identical(user, ref.read(currentUserProvider))) return;
 
     if (shiftEnabled) {
       final activeShift = ref.read(activeShiftProvider).value;
@@ -3869,6 +4143,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                                                       .product
                                                                       .id,
                                                                   item.qty - 1,
+                                                                  kitchenLineId:
+                                                                      item.kitchenLineId,
                                                                 ),
                                                       ),
                                                       IconButton(
@@ -3880,6 +4156,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                                             () => cartNotifier.updateQty(
                                                               item.product.id,
                                                               item.qty + 1,
+                                                              kitchenLineId:
+                                                                  item.kitchenLineId,
                                                               maxQty:
                                                                   validateStock
                                                                       ? item
@@ -3898,6 +4176,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                                           () => cartNotifier
                                                               .removeItem(
                                                                 item.product.id,
+                                                                kitchenLineId:
+                                                                    item.kitchenLineId,
                                                               ),
                                                     ),
                                                   ],

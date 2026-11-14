@@ -1,3 +1,5 @@
+import 'local_kitchen_fulfillment.dart';
+import 'local_kitchen_cashier.dart';
 import 'ingredient_checkout_mode.dart';
 import '../models/offered_payment_snapshot.dart';
 import 'order_stock_provenance.dart';
@@ -272,6 +274,7 @@ class OrderService {
           item.unitPrice,
           item.discount,
           item.note,
+          if (item.kitchenLineId != null) item.kitchenLineId,
         ],
     ];
     final recipeKeys = recipes.keys.toList()..sort();
@@ -584,6 +587,18 @@ class OrderService {
           paid: items,
           remaining: tableRemainingItems!,
         );
+        final kitchen = LocalKitchenFulfillmentStore(_db.db);
+        final fulfillment = await kitchen.activeInTransaction(txn, tableNumber);
+        if (fulfillment != null) {
+          await kitchen.settleInTransaction(
+            txn,
+            operationId: 'sale:$id',
+            billId: fulfillment.billId,
+            actorId: userId,
+            expectedCart: LocalKitchenCashier.lines(expectedTableItems!),
+            remaining: LocalKitchenCashier.lines(tableRemainingItems!),
+          );
+        }
       }
       await InventoryLedger.end(txn);
       // Build the result before commit: decoding/read errors roll back too.

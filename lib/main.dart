@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:cave_restaurants/features/restaurant/kitchen_window/kitchen_window_protocol.dart';
+import 'package:cave_restaurants/features/restaurant/kitchen_window/kitchen_window_app.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -34,15 +36,37 @@ Future<void> main() async {
   // same main(): it draws what the till sends and nothing else (no database,
   // no cloud, no login), so it is started before any of that.
   if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+    String? windowArguments;
     try {
-      final window = await WindowController.fromCurrentEngine();
-      final display = CustomerDisplayWindowArgs.tryParse(window.arguments);
-      if (display != null) {
-        await runCustomerDisplayWindow(display);
-        return;
-      }
+      windowArguments = (await WindowController.fromCurrentEngine()).arguments;
     } catch (_) {
-      // The main window has no window arguments; carry on as the till.
+      // The plugin may not expose a definition for the original main engine.
+      // Do not put child parsing/startup inside this fallback catch.
+    }
+    if (windowArguments != null &&
+        await dispatchSecondaryWindowArguments(
+          windowArguments,
+          kitchen: runKitchenWindow,
+          customer: (raw) async {
+            final display = CustomerDisplayWindowArgs.tryParse(raw);
+            if (display == null) return false;
+            await runCustomerDisplayWindow(display);
+            return true;
+          },
+          rejected:
+              () => runApp(
+                const MaterialApp(
+                  home: Scaffold(
+                    body: Center(
+                      child: Text(
+                        'Secondary window unavailable. Reopen from the main window.',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+        )) {
+      return;
     }
   }
 

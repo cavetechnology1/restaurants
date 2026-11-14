@@ -19,6 +19,7 @@ abstract final class TableSettlement {
         'unitPrice': item.unitPrice,
         'discount': item.discount,
         if (item.note != null) 'note': item.note,
+        if (item.kitchenLineId != null) 'kitchenLineId': item.kitchenLineId,
       },
   ];
 
@@ -46,7 +47,12 @@ abstract final class TableSettlement {
           discount > qty * price + 1e-7) {
         throw const TableSettlementConflict();
       }
-      final key = jsonEncode([item['productId'], price, item['note']]);
+      final key = jsonEncode([
+        item['productId'],
+        price,
+        item['note'],
+        if (item['kitchenLineId'] != null) item['kitchenLineId'],
+      ]);
       final totals = out.putIfAbsent(key, () => [0.0, 0.0]);
       totals[0] += qty;
       totals[1] += discount;

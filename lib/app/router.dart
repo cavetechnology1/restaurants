@@ -28,7 +28,7 @@ import 'package:cave_restaurants/features/reports/purchases_screen.dart';
 import 'package:cave_restaurants/features/reports/daily_summary_screen.dart';
 import 'package:cave_restaurants/core/utils/purchases.dart';
 import 'package:cave_restaurants/features/reports/restock_screen.dart';
-import 'package:cave_restaurants/features/restaurant/kitchen_board_screen.dart';
+import 'package:cave_restaurants/features/restaurant/local_kitchen_board_screen.dart';
 import 'package:cave_restaurants/features/restaurant/tables_screen.dart';
 
 /// Named route constants.
@@ -135,7 +135,10 @@ Widget buildRoutePage(RouteSettings settings) {
       return const PremiumFeature(
         feature: 'TABLE_ORDERING',
         route: Routes.kitchen,
-        child: KitchenBoardScreen(),
+        child: AppShell(
+          currentRoute: Routes.kitchen,
+          body: LocalKitchenBoardScreen(),
+        ),
       );
     default:
       return (const DashboardScreen());

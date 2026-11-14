@@ -996,6 +996,7 @@ class CartItem {
     required this.unitPrice,
     this.discount = 0,
     this.note,
+    this.kitchenLineId,
   });
 
   final ProductEntity product;
@@ -1006,6 +1007,9 @@ class CartItem {
   /// A note for the kitchen ("no onions").
   final String? note;
 
+  /// Stable local fulfillment identity; absent on legacy snapshots.
+  final String? kitchenLineId;
+
   double get lineTotal => (unitPrice * qty) - discount;
 
   CartItem copyWith({
@@ -1014,6 +1018,7 @@ class CartItem {
     double? unitPrice,
     double? discount,
     String? note,
+    String? kitchenLineId,
   }) {
     return CartItem(
       product: product ?? this.product,
@@ -1021,6 +1026,7 @@ class CartItem {
       unitPrice: unitPrice ?? this.unitPrice,
       discount: discount ?? this.discount,
       note: note ?? this.note,
+      kitchenLineId: kitchenLineId ?? this.kitchenLineId,
     );
   }
 }
