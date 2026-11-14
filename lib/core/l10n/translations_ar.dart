@@ -1371,6 +1371,7 @@ const translationsAr = <String, String>{
   'allCategories': 'الكل',
 
   // ── Hardware Setup ─────────────────────────
+  'localPrintQueue': 'قائمة الطباعة المحلية',
   'hardwareSetup': 'الأجهزة',
   'printerSetup': 'طابعة الإيصالات والملصقات',
   'autoDetect': 'اكتشاف تلقائي (موصى به)',

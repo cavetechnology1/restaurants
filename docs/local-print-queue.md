@@ -1,29 +1,33 @@
-# Local printer routing and output audit foundation
+# Offline local printer routing and output audit
 
-This is hardware-unwired source, not an integrated cashier printing feature. It does not modify existing receipt paths or invoke a real printer. The ordinary cashier is not being changed to require a manager: this initial service is explicitly manager-controlled until role-scoped job integration is reviewed.
+The local print queue is reachable from Settings as a separate owner/manager page. Opening it only reads the audit; printer discovery requires an explicit action. Discovery capabilities are scoped to the current session and screen. The old Hardware page, receipt preferences and ordinary receipt output paths are unchanged.
 
-`LocalPrintQueue` receives an explicit local destination catalog and an injected output callback. Owner/manager route revisions separate cashier and kitchen destinations. Jobs freeze their original destination and payload; changing routes affects only future jobs. Missing destinations fail closed, never silently fall back across roles.
+Owners/managers choose exact OS printer-queue identities separately for cashier and kitchen jobs. These identities are not physical serial numbers. Cashier routing here applies only to this audited queue, not the existing receipt path. A kitchen route can be disabled for future tickets to use the chef screen only. Route revisions and prior jobs are immutable; changing or disabling a route never redirects existing jobs.
 
-Every attempt is durably recorded before the callback. A callback error, crash or missing result leaves an unknown physical outcome. A successful callback is labelled `submitted_not_confirmed`, not proof of paper. There is no automatic dispatcher, retry, startup replay or exactly-once physical-output claim.
+New local kitchen tickets atomically record either a frozen print job (original ticket contents and chosen route) or a board-only decision. Existing legacy tickets are not retroactively queued. A failed transaction cannot leave food dispatched without its intended print record. Food dispatch never invokes hardware. The kitchen board exposes a separately confirmed first-print action to staff with existing selling permission. Configuration and reviewed reprints remain owner/manager-only.
 
-A further attempt requires the original attempt reference, an explicit possible-duplicate acknowledgement and a reason. The predecessor uniqueness rule prevents spending the same review twice. Current local role/session checks guard reservation and emission. Main-process same-database in-flight coordination is not a multi-computer or cross-process printing guarantee.
+Every output attempt is durable before preparation or submission. The exact-device adapter renders the versioned canonical ticket using bundled fonts and revalidates the selected device, current session and original ticket immediately before output. Missing, duplicate or unavailable OS queue IDs fail closed with no alternate printer, heuristic, system dialog or file fallback. Cancellation during awaited preparation prevents output. A cancellation after the final check cannot undo physical submission.
 
-Review is paginated, so later queued/ambiguous work is not permanently hidden behind the first 200 records. Eleven fake SQLite tests cover role/routes, frozen destinations, reserve-before-output, session changes, duplicate prevention, explicit reprint review, file-database reopen and pagination. Independent source review approved this bounded source contract.
+A false/failed/lost callback or crash leaves an unknown outcome. A successful callback is labelled `submitted_not_confirmed`, not proof of paper. Neither startup nor repeated Send automatically retries printing. Further attempts require the original attempt reference, an explicit possible-duplicate acknowledgement and a reason. A canceled kitchen ticket is blocked from output, including through manager review. No refund, restock, preparation or financial outcome is inferred from printing.
 
-## Isolated UI checkpoint
+Canonical ticket JSON is frozen. Rendered PDF bytes can differ across renderer/application versions; unsupported schema versions fail rather than guessing. Bundled Arabic/mixed-script rendering is tested without live hardware. Bounded oversized documents fail visibly rather than truncate. The PDF format does not establish thermal cutter or printer-model compatibility.
 
-`LocalPrintReviewScreen` now provides owner/manager-only configuration and paginated review around the same service. The authorized `latestRoutes()` reader supplies saved selections. Cashier and kitchen destinations remain separate, and route confirmation explains that existing jobs retain their frozen destination. Cancel restores the displayed saved choice; a failed save remains visible until an explicit refresh.
+The queue requires one main-process database authority. In-flight coordination is not a cross-process/multi-computer guarantee. Review is paginated. Captured-session checks protect navigation and role changes; retired adapters cannot emit later.
 
-Output actions require an explicitly injected adapter. Initial attempts require confirmation; reprints additionally require a reason and acknowledgement that duplicate paper may result. Unknown output remains blocked from automatic retry. Session changes redact dialogs, removing the screen closes its sensitive dialog, and adapter identity is checked immediately before emission after durable reservation. Repeated confirmation cannot spend one action twice.
+Qualification covers fake SQLite transactions, old-route schema upgrade, disable/re-enable, replay/reopen, canceled/unknown outcomes, fake exact-device adapters, bundled-font rendering and widget actions. No real printer has been invoked for this work. Physical paper, printer-model and touchscreen qualification remain outstanding. Existing receipt paths and ingredient activation are unchanged.
 
-Production integration remains intentionally incomplete:
+## Verified integration checkpoint
 
-- No public route or menu registers this screen.
-- The production catalog provider is empty; no discovery is invoked.
-- The production output provider is unavailable; no hardware adapter is installed.
-- No existing receipt, kitchen printing, or legacy printer preference path is changed.
-- Ordinary cashier/waiter job issuance is not wired. Its future authorization must use the trusted sale/ticket source and existing staff permissions; the manager-only prototype must not silently impose manager approval on ordinary printing.
+The final frozen 15-file regression run passed **121 tests** in 44 seconds;
+analysis of all 18 changed Dart files was clean. Coverage includes the actual
+manager/settings and staff kitchen-board widgets, atomic dispatch/print linkage,
+legacy immutable-route migration, file reopen/unknown outcomes, exact-device
+fake adapters, bundled Arabic PDF rendering, existing cashier full/split flows,
+projection, settlement, recovery and chef-window contracts. Independent source
+and test review approved this bounded integration. Earlier async test-fixture
+failures are retained; deterministic real-SQLite waits and disposed-scope
+fail-closed handling were corrected before the passing combined rerun.
 
-Eleven fake-SQLite widget tests plus the eleven queue tests passed (22 total). Widget coverage includes explicit attempts/reprints, failed output, cancelled and failed route selection, session redaction, screen removal, adapter retirement after reservation, repeated confirmation, pagination, unavailable-adapter/staff denial, and narrow Arabic RTL at 2x text scale. SQL sentinel triggers verify that economic tables remain unchanged. Targeted analysis is clean.
-
-These are isolated automated widget/service results, not packaged-native UI, hardware, paper-output, customer-data, or production acceptance. Actual receipt integration and hardware qualification are still pending.
+This checkpoint is automated fake-data/widget qualification. No physical device
+was discovered or printed to, and it does not establish new packaged-native
+printer UI or hardware acceptance.

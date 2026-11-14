@@ -1,10 +1,31 @@
 import 'dart:convert';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import '../auth/permissions.dart';
 
-/// Deliberately unwired to hardware and existing receipt paths. A submitted
+/// Explicit output uses a reviewed exact-device adapter. Existing receipt
+/// paths remain unchanged. A submitted
 /// callback is NOT proof of paper. Missing results are permanently ambiguous;
 /// only an explicit audited reprint may create another attempt.
 enum LocalPrintRole { cashier, kitchen }
+
+enum KitchenPrintDisposition {
+  boardOnly,
+  queued,
+  attemptedUnknown,
+  submitted,
+  canceled,
+}
+
+class KitchenPrintStatus {
+  const KitchenPrintStatus(
+    this.disposition, {
+    this.jobId,
+    this.destination,
+    this.attemptId,
+  });
+  final KitchenPrintDisposition disposition;
+  final String? jobId, destination, attemptId;
+}
 
 class LocalPrintEnvelope {
   const LocalPrintEnvelope(
@@ -12,17 +33,22 @@ class LocalPrintEnvelope {
     this.attemptId,
     this.role,
     this.destination,
-    this.payload,
-  );
+    this.payload, {
+    this.authorizeOutput,
+  });
   final String jobId, attemptId, destination, payload;
   final LocalPrintRole role;
+
+  /// Ephemeral capability, never serialized. Exact adapters must invoke this
+  /// after their awaited preparation immediately before physical submission.
+  final Future<void> Function()? authorizeOutput;
 }
 
 typedef LocalPrintOutput = Future<void> Function(LocalPrintEnvelope envelope);
 
-/// Initial source-only policy: all operations are manager controlled. This is
-/// not wired as the ordinary cashier receipt path. Future integration must
-/// separately authorize role-scoped job issuance; it must not elevate staff.
+/// Configuration, arbitrary-job issuance and reviewed reprints are manager
+/// controlled. Selling staff may first-print only atomically linked immutable
+/// kitchen tickets. Captured-session checks guard every durable attempt.
 /// One main-process database owner is required. The synchronous authorization
 /// closure must bind the captured session, not merely report any signed-in user.
 class LocalPrintQueue {
@@ -41,10 +67,18 @@ class LocalPrintQueue {
   static const attempts = 'local_print_attempts_v1';
   static const results = 'local_print_results_v1';
 
-  Future<void> ensureSchema() => db.transaction((tx) async {
+  static const kitchenLinks = 'local_kitchen_print_links_v1';
+  Future<void> ensureSchema() => db.transaction(ensureSchemaOn);
+  static Future<void> ensureSchemaOn(DatabaseExecutor tx) async {
     await tx.execute('''CREATE TABLE IF NOT EXISTS $routes(
       revision INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL,
       destination TEXT NOT NULL, actor_id INTEGER NOT NULL)''');
+    final routeColumns = await tx.rawQuery('PRAGMA table_info($routes)');
+    if (!routeColumns.any((c) => c['name'] == 'enabled')) {
+      await tx.execute(
+        'ALTER TABLE $routes ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1))',
+      );
+    }
     await tx.execute(
       '''CREATE TABLE IF NOT EXISTS $jobs(
       job_id TEXT PRIMARY KEY, role TEXT NOT NULL, route_revision INTEGER NOT NULL,
@@ -58,7 +92,9 @@ class LocalPrintQueue {
     await tx.execute('''CREATE TABLE IF NOT EXISTS $results(
       attempt_id TEXT PRIMARY KEY, status TEXT NOT NULL,
       created_at TEXT NOT NULL)''');
-    for (final table in [routes, jobs, attempts, results]) {
+    await tx.execute('''CREATE TABLE IF NOT EXISTS $kitchenLinks(
+      ticket_id TEXT PRIMARY KEY, job_id TEXT UNIQUE)''');
+    for (final table in [routes, jobs, attempts, results, kitchenLinks]) {
       for (final action in ['UPDATE', 'DELETE']) {
         await tx.execute(
           '''CREATE TRIGGER IF NOT EXISTS ${table}_${action.toLowerCase()}
@@ -66,7 +102,7 @@ class LocalPrintQueue {
         );
       }
     }
-  });
+  }
 
   static void _text(String value, int max) {
     if (value.trim().isEmpty ||
@@ -88,6 +124,243 @@ class LocalPrintQueue {
       throw StateError('Print manager required');
     }
     if (!authorize()) throw StateError('Print session changed');
+  }
+
+  static Future<String> _kitchenPayload(
+    DatabaseExecutor tx,
+    String ticketId,
+  ) async {
+    final rows = await tx.query(
+      'local_kitchen_tickets_v1',
+      where: 'ticket_id=?',
+      whereArgs: [ticketId],
+    );
+    if (rows.length != 1) throw StateError('Kitchen ticket missing');
+    final lines = await tx.query(
+      'local_kitchen_lines_v1',
+      where: 'ticket_id=?',
+      whereArgs: [ticketId],
+      orderBy: 'line_id',
+    );
+    if (lines.isEmpty) throw StateError('Kitchen lines missing');
+    final t = rows.single;
+    return jsonEncode({
+      'version': 1,
+      'type': 'local_kitchen_ticket',
+      'ticketId': ticketId,
+      'billId': t['bill_id'],
+      'revision': t['revision'],
+      'table': t['table_label'],
+      'note': t['note'],
+      'actorId': t['actor_id'],
+      'createdAt': t['created_at'],
+      'lines': [
+        for (final l in lines)
+          {
+            'lineId': l['line_id'],
+            'productId': l['product_id'],
+            'name': l['name'],
+            'note': l['note'],
+            'quantityMicros': l['quantity_micros'],
+          },
+      ],
+    });
+  }
+
+  /// Called only within the new-ticket transaction. A null link permanently
+  /// records board-only dispatch; later configuration never prints old food.
+  static Future<void> freezeKitchenTicketOn(
+    DatabaseExecutor tx,
+    String ticketId,
+  ) async {
+    final ticket = await tx.query(
+      'local_kitchen_tickets_v1',
+      where: 'ticket_id=?',
+      whereArgs: [ticketId],
+    );
+    if (ticket.length != 1) throw StateError('Kitchen ticket missing');
+    final actorId = ticket.single['actor_id'] as int;
+    final actor = await tx.query(
+      'users',
+      where: 'id=? AND is_active=1',
+      whereArgs: [actorId],
+    );
+    if (actor.length != 1 ||
+        !roleCan(actor.single['role'] as String?, Permission.sell)) {
+      throw StateError('Kitchen print issue denied');
+    }
+    final prior = await tx.query(
+      kitchenLinks,
+      where: 'ticket_id=?',
+      whereArgs: [ticketId],
+    );
+    if (prior.isNotEmpty) throw StateError('Kitchen print link already frozen');
+    final config = await tx.query(
+      routes,
+      where: 'role=?',
+      whereArgs: ['kitchen'],
+      orderBy: 'revision DESC',
+      limit: 1,
+    );
+    String? jobId;
+    if (config.isNotEmpty && config.single['enabled'] == 1) {
+      final payload = await _kitchenPayload(tx, ticketId);
+      if (utf8.encode(payload).length > 131072) {
+        throw StateError('Kitchen print payload too large');
+      }
+      jobId = 'kitchen:$ticketId';
+      await tx.insert(jobs, {
+        'job_id': jobId,
+        'role': 'kitchen',
+        'route_revision': config.single['revision'],
+        'destination': config.single['destination'],
+        'payload': payload,
+        'actor_id': actorId,
+      });
+    }
+    await tx.insert(kitchenLinks, {'ticket_id': ticketId, 'job_id': jobId});
+  }
+
+  Future<void> _sellingActor(DatabaseExecutor tx, int actorId) async {
+    if (!authorize()) throw StateError('Print session changed');
+    final rows = await tx.query(
+      'users',
+      where: 'id=? AND is_active=1',
+      whereArgs: [actorId],
+    );
+    if (rows.length != 1 ||
+        !roleCan(rows.single['role'] as String?, Permission.sell)) {
+      throw StateError('Kitchen print denied');
+    }
+    if (!authorize()) throw StateError('Print session changed');
+  }
+
+  Future<void> _trustedKitchenJob(DatabaseExecutor tx, String jobId) async {
+    final links = await tx.query(
+      kitchenLinks,
+      where: 'job_id=?',
+      whereArgs: [jobId],
+    );
+    if (links.length != 1) throw StateError('Not a trusted kitchen print job');
+    final id = links.single['ticket_id'] as String;
+    final job = await tx.query(jobs, where: 'job_id=?', whereArgs: [jobId]);
+    if (job.length != 1 ||
+        job.single['role'] != 'kitchen' ||
+        job.single['payload'] != await _kitchenPayload(tx, id)) {
+      throw StateError('Kitchen print identity conflict');
+    }
+    final status = await tx.query(
+      'local_kitchen_status_v1',
+      where: 'ticket_id=?',
+      whereArgs: [id],
+      orderBy: 'version DESC',
+      limit: 1,
+    );
+    if (status.isEmpty || status.single['status'] == 'cancelled') {
+      throw StateError('Kitchen ticket cancelled or invalid');
+    }
+  }
+
+  /// Bounded read for the board; submitted means callback returned, not paper.
+  Future<KitchenPrintStatus> kitchenStatus({
+    required int actorId,
+    required String ticketId,
+  }) async {
+    _text(ticketId, 160);
+    await ensureSchema();
+    return db.transaction((tx) async {
+      await _sellingActor(tx, actorId);
+      await _kitchenPayload(
+        tx,
+        ticketId,
+      ); // Reject nonexistent/invalid tickets.
+      final statuses = await tx.query(
+        'local_kitchen_status_v1',
+        where: 'ticket_id=?',
+        whereArgs: [ticketId],
+        orderBy: 'version DESC',
+        limit: 1,
+      );
+      if (statuses.isEmpty) throw StateError('Kitchen status missing');
+      final link = await tx.query(
+        kitchenLinks,
+        where: 'ticket_id=?',
+        whereArgs: [ticketId],
+      );
+      final jobId = link.isEmpty ? null : link.single['job_id'] as String?;
+      final canceled = statuses.single['status'] == 'cancelled';
+      KitchenPrintStatus result;
+      if (jobId == null) {
+        result = KitchenPrintStatus(
+          canceled
+              ? KitchenPrintDisposition.canceled
+              : KitchenPrintDisposition.boardOnly,
+        );
+      } else {
+        final job = await tx.query(jobs, where: 'job_id=?', whereArgs: [jobId]);
+        if (job.length != 1 ||
+            job.single['payload'] != await _kitchenPayload(tx, ticketId)) {
+          throw StateError('Kitchen print identity conflict');
+        }
+        final latest = await tx.rawQuery(
+          '''SELECT a.*,r.status FROM $attempts a LEFT JOIN $results r ON a.attempt_id=r.attempt_id
+          WHERE a.job_id=? AND NOT EXISTS(SELECT 1 FROM $attempts b WHERE b.predecessor='attempt:'||a.attempt_id)''',
+          [jobId],
+        );
+        if (latest.length > 1) throw StateError('Invalid print attempt chain');
+        result = KitchenPrintStatus(
+          canceled
+              ? KitchenPrintDisposition.canceled
+              : latest.isEmpty
+              ? KitchenPrintDisposition.queued
+              : latest.single['status'] == 'submitted_not_confirmed'
+              ? KitchenPrintDisposition.submitted
+              : KitchenPrintDisposition.attemptedUnknown,
+          jobId: jobId,
+          destination: job.single['destination'] as String,
+          attemptId:
+              latest.isEmpty ? null : latest.single['attempt_id'] as String,
+        );
+      }
+      await _sellingActor(tx, actorId);
+      return result;
+    });
+  }
+
+  /// Current selling staff may issue only the first attempt of a trusted job.
+  /// An existing attempt (including crash/unknown) requires manager review.
+  Future<void> initialKitchenAttempt({
+    required int actorId,
+    required String ticketId,
+    required String attemptId,
+    required LocalPrintOutput output,
+  }) async {
+    _text(ticketId, 160);
+    await _attempt(
+      actorId: actorId,
+      jobId: 'kitchen:$ticketId',
+      attemptId: attemptId,
+      output: output,
+      trustedKitchen: true,
+    );
+  }
+
+  /// Append an explicit disabled route. Existing jobs keep their frozen device.
+  Future<void> clearDestination({
+    required int actorId,
+    required LocalPrintRole role,
+  }) async {
+    await ensureSchema();
+    await db.transaction((tx) async {
+      await _actor(tx, actorId);
+      await tx.insert(routes, {
+        'role': role.name,
+        'destination': '',
+        'actor_id': actorId,
+        'enabled': 0,
+      });
+      await _actor(tx, actorId);
+    });
   }
 
   Future<void> selectDestination({
@@ -144,7 +417,9 @@ class LocalPrintQueue {
         orderBy: 'revision DESC',
         limit: 1,
       );
-      if (config.isEmpty) throw StateError('No explicit printer selection');
+      if (config.isEmpty || config.single['enabled'] != 1) {
+        throw StateError('No explicit printer selection');
+      }
       await tx.insert(jobs, {
         'job_id': jobId,
         'role': role.name,
@@ -168,9 +443,45 @@ class LocalPrintQueue {
     String? priorAttempt,
     String reason = '',
     bool acknowledgePossibleDuplicate = false,
+  }) => _attempt(
+    actorId: actorId,
+    jobId: jobId,
+    attemptId: attemptId,
+    output: output,
+    priorAttempt: priorAttempt,
+    reason: reason,
+    acknowledgePossibleDuplicate: acknowledgePossibleDuplicate,
+  );
+
+  Future<void> _authorizeOutput(
+    int actorId,
+    String jobId,
+    bool trustedKitchen,
+  ) async {
+    await (trustedKitchen ? _sellingActor(db, actorId) : _actor(db, actorId));
+    if (trustedKitchen ||
+        (await db.query(
+          kitchenLinks,
+          where: 'job_id=?',
+          whereArgs: [jobId],
+        )).isNotEmpty) {
+      await _trustedKitchenJob(db, jobId);
+    }
+    await (trustedKitchen ? _sellingActor(db, actorId) : _actor(db, actorId));
+  }
+
+  Future<void> _attempt({
+    required int actorId,
+    required String jobId,
+    required String attemptId,
+    required LocalPrintOutput output,
+    String? priorAttempt,
+    String reason = '',
+    bool acknowledgePossibleDuplicate = false,
+    bool trustedKitchen = false,
   }) async {
     _text(attemptId, 160);
-    _text(jobId, 160);
+    _text(jobId, 180);
     if (priorAttempt != null) {
       if (!acknowledgePossibleDuplicate) {
         throw StateError(
@@ -184,7 +495,17 @@ class LocalPrintQueue {
     try {
       await ensureSchema();
       final envelope = await db.transaction((tx) async {
-        await _actor(tx, actorId);
+        await (trustedKitchen
+            ? _sellingActor(tx, actorId)
+            : _actor(tx, actorId));
+        if (trustedKitchen ||
+            (await tx.query(
+              kitchenLinks,
+              where: 'job_id=?',
+              whereArgs: [jobId],
+            )).isNotEmpty) {
+          await _trustedKitchenJob(tx, jobId);
+        }
         final row = await tx.query(jobs, where: 'job_id=?', whereArgs: [jobId]);
         if (row.length != 1) throw StateError('Print job missing');
         if (!destinations.contains(row.single['destination'])) {
@@ -211,7 +532,9 @@ class LocalPrintQueue {
           'actor_id': actorId,
           'created_at': DateTime.now().toUtc().toIso8601String(),
         });
-        await _actor(tx, actorId);
+        await (trustedKitchen
+            ? _sellingActor(tx, actorId)
+            : _actor(tx, actorId));
         final r = row.single;
         return LocalPrintEnvelope(
           jobId,
@@ -219,10 +542,20 @@ class LocalPrintQueue {
           LocalPrintRole.values.byName(r['role'] as String),
           r['destination'] as String,
           r['payload'] as String,
+          authorizeOutput:
+              () => _authorizeOutput(actorId, jobId, trustedKitchen),
         );
       });
       // Crash here leaves a durable unknown attempt. Never infer no output.
-      await _actor(db, actorId);
+      await (trustedKitchen ? _sellingActor(db, actorId) : _actor(db, actorId));
+      if (trustedKitchen ||
+          (await db.query(
+            kitchenLinks,
+            where: 'job_id=?',
+            whereArgs: [jobId],
+          )).isNotEmpty) {
+        await _trustedKitchenJob(db, jobId);
+      }
       if (!authorize()) throw StateError('Print session changed');
       try {
         await output(envelope);
@@ -254,8 +587,9 @@ class LocalPrintQueue {
       await _actor(tx, actorId);
       return Map.unmodifiable({
         for (final r in rows)
-          LocalPrintRole.values.byName(r['role'] as String):
-              r['destination'] as String,
+          if (r['enabled'] == 1)
+            LocalPrintRole.values.byName(r['role'] as String):
+                r['destination'] as String,
       });
     });
   }

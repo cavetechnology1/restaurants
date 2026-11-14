@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'local_kitchen_recovery_panel.dart';
+import 'local_kitchen_print_action.dart';
 import '../../core/models/entities.dart';
 import '../customer_display/customer_display_service.dart' show MonitorInfo;
 import 'kitchen_window/kitchen_window_service.dart';
@@ -379,6 +380,7 @@ class _LocalKitchenBoardScreenState
                               ),
                             ),
                           if (ticket.note.isNotEmpty) Text(ticket.note),
+                          LocalKitchenPrintAction(key: ValueKey('print-action-${ticket.ticketId}'), ticket: ticket),
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 12,

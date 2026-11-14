@@ -1378,6 +1378,7 @@ const translationsEn = <String, String>{
   'allCategories': 'All',
 
   // ── Hardware Setup ─────────────────────────
+  'localPrintQueue': 'Local print queue',
   'hardwareSetup': 'Hardware',
   'printerSetup': 'Receipt & Label Printer',
   'autoDetect': 'Auto-detect (Recommended)',

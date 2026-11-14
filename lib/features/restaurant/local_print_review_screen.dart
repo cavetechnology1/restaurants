@@ -10,6 +10,9 @@ import 'ingredient_inventory_screen.dart' show ingredientText;
 // Deliberately empty/unavailable in production: no hardware discovery, output,
 // public route or legacy printer preference integration.
 final localPrintCatalogProvider = Provider<Set<String>>((ref) => const {});
+final localPrintLabelsProvider = Provider<Map<String, String>>(
+  (ref) => const {},
+);
 final localPrintOutputProvider = Provider<LocalPrintOutput?>((ref) => null);
 final localPrintQueueFactoryProvider =
     Provider<LocalPrintQueue Function(bool Function(), Set<String>)>(
@@ -110,7 +113,7 @@ class _LocalPrintReviewScreenState
     }
   }
 
-  Future<void> _save(LocalPrintRole role, String destination) async {
+  Future<void> _save(LocalPrintRole role, String? destination) async {
     final a = ref.read(currentUserProvider);
     if (_busy || !_allowed(a)) return;
     setState(() => _busy = true);
@@ -128,7 +131,7 @@ class _LocalPrintReviewScreenState
                   title: Text(t('Save printer route?', 'حفظ مسار الطابعة؟')),
                   content: Text(
                     valid
-                        ? '${role.name}: $destination\n${t('Only future queued jobs use this route. Existing jobs keep their destination.', 'يستخدم هذا المسار للمهام الجديدة فقط. تبقى وجهة المهام الحالية كما هي.')}'
+                        ? '${role.name}: ${destination ?? t('Board only for future tickets', 'الشاشة فقط للتذاكر القادمة')}\n${t('Only future queued jobs use this route. Existing jobs keep their destination.', 'يستخدم هذا المسار للمهام الجديدة فقط. تبقى وجهة المهام الحالية كما هي.')}'
                         : t(
                           'Session changed. Close this dialog.',
                           'تغيرت الجلسة. أغلق الحوار.',
@@ -161,9 +164,15 @@ class _LocalPrintReviewScreenState
           !identical(a, ref.read(currentUserProvider))) {
         return;
       }
-      await _queue(
-        a!,
-      ).selectDestination(actorId: a.id, role: role, destination: destination);
+      if (destination == null) {
+        await _queue(a!).clearDestination(actorId: a.id, role: role);
+      } else {
+        await _queue(a!).selectDestination(
+          actorId: a.id,
+          role: role,
+          destination: destination,
+        );
+      }
     } catch (_) {
       if (mounted) {
         setState(
@@ -317,7 +326,12 @@ class _LocalPrintReviewScreenState
                 for (final id in catalog.toList()..sort())
                   DropdownMenuItem(
                     value: id,
-                    child: Text(id, overflow: TextOverflow.ellipsis),
+                    child: Text(
+                      ref.watch(localPrintLabelsProvider).containsKey(id)
+                          ? '${ref.watch(localPrintLabelsProvider)[id]} ($id)'
+                          : id,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
               ],
               onChanged:
@@ -326,6 +340,29 @@ class _LocalPrintReviewScreenState
                       : (value) {
                         if (value != null) _save(role, value);
                       },
+            ),
+          ),
+        TextButton(
+          key: const Key('print-kitchen-disable'),
+          onPressed:
+              _busy ||
+                      _error != null ||
+                      !visible ||
+                      !_routes.containsKey(LocalPrintRole.kitchen)
+                  ? null
+                  : () => _save(LocalPrintRole.kitchen, null),
+          child: Text(
+            t(
+              'Use board only for future kitchen tickets',
+              'استخدام الشاشة فقط لتذاكر المطبخ القادمة',
+            ),
+          ),
+        ),
+        if (visible && !_routes.containsKey(LocalPrintRole.kitchen))
+          Text(
+            t(
+              'Future kitchen tickets: board only. Previously queued jobs keep their original printer.',
+              'تذاكر المطبخ القادمة: الشاشة فقط. تحتفظ المهام السابقة بطابعتها الأصلية.',
             ),
           ),
         if (_error != null) Text(_error!, key: const Key('print-review-error')),

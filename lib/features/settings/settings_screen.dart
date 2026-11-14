@@ -19,6 +19,7 @@ import 'widgets/backup_tab.dart';
 import 'widgets/maintenance_tab.dart';
 import 'widgets/currency_tab.dart';
 import 'widgets/hardware_tab.dart';
+import '../restaurant/local_print_hardware_screen.dart';
 import 'widgets/others_tab.dart';
 import 'widgets/security_tab.dart';
 import 'package:cave_restaurants/features/shared/premium_feature.dart';
@@ -47,6 +48,7 @@ abstract final class SettingsPages {
   static const users = 'users';
   static const receipt = 'receipt';
   static const hardware = 'hardware';
+  static const localPrintQueue = 'localPrintQueue';
   static const customerDisplay = 'customerDisplay';
 
   /// The App page: language, appearance, fonts and updates as its tabs. The
@@ -181,6 +183,13 @@ final _groups = <_GroupDef>[
       'hardwareSetup',
       Icons.print_outlined,
       () => const HardwareTab(),
+      Permission.manageShopSettings,
+    ),
+    _PageDef(
+      SettingsPages.localPrintQueue,
+      'localPrintQueue',
+      Icons.print_outlined,
+      () => const LocalPrintHardwareScreen(),
       Permission.manageShopSettings,
     ),
     _PageDef(

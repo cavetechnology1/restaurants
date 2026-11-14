@@ -440,6 +440,37 @@ void main() {
       expect(output, isEmpty);
     },
   );
+  testWidgets(
+    'board-only cancellation retains route; confirmation disables future route without altering old job',
+    (t) async {
+      await mount(t);
+      await tap(t, find.byKey(const Key('print-kitchen-disable')));
+      await tap(t, find.text('Cancel'));
+      await ready(t);
+      expect(
+        (await t.runAsync(() => queue.latestRoutes(actorId: 1)))![LocalPrintRole
+            .kitchen],
+        'fake-kitchen',
+      );
+      await tap(t, find.byKey(const Key('print-kitchen-disable')));
+      expect(
+        find.textContaining('Board only for future tickets'),
+        findsOneWidget,
+      );
+      await tap(t, find.byKey(const Key('print-route-confirm')));
+      await ready(t);
+      expect(
+        (await t.runAsync(
+          () => queue.latestRoutes(actorId: 1),
+        ))!.containsKey(LocalPrintRole.kitchen),
+        isFalse,
+      );
+      final old = (await t.runAsync(() => queue.review(actorId: 1)))!.single;
+      expect(old['destination'], 'fake-kitchen');
+      expect(old['status'], 'queued');
+      expect(output, isEmpty);
+    },
+  );
   testWidgets('narrow RTL large text remains usable and cancel is inert', (
     t,
   ) async {
