@@ -195,6 +195,105 @@ void main() {
       expect(writes, 1);
     },
   );
+  test(
+    'locale argument preserves legacy default and accepts only English/Arabic',
+    () {
+      final legacy =
+          jsonDecode(KitchenWindowArgs(token, 'Fake', null).encode())
+              as Map<String, dynamic>;
+      legacy.remove('language');
+      expect(KitchenWindowArgs.decode(jsonEncode(legacy)).language, 'en');
+      expect(
+        KitchenWindowArgs.decode(
+          KitchenWindowArgs(token, 'طاهٍ', null, language: 'ar').encode(),
+        ).language,
+        'ar',
+      );
+      legacy['language'] = 'untrusted';
+      expect(
+        () => KitchenWindowArgs.decode(jsonEncode(legacy)),
+        throwsFormatException,
+      );
+    },
+  );
+  testWidgets(
+    'Arabic chef board is RTL and retains uncertainty through refresh',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(480, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final locked = ValueNotifier(false);
+      addTearDown(locked.dispose);
+      final commands = <Map<String, Object?>>[];
+      Future<dynamic> request(String method, Map<String, Object?> data) async {
+        if (method == 'list') {
+          return {
+            'locked': false,
+            'canAdvance': true,
+            'tickets': [
+              {
+                'id': 'ar-ticket',
+                'version': 1,
+                'table': 'طاولة ١',
+                'note': '',
+                'status': 'queued',
+                'lines': [
+                  {'name': 'حساء تجريبي', 'note': 'دون ملح', 'quantity': 1},
+                ],
+              },
+            ],
+          };
+        }
+        commands.add(Map.of(data));
+        if (commands.length == 1) throw StateError('Fake lost reply');
+        return {'locked': false, 'ok': true};
+      }
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+            child: KitchenWindowBoard(
+              args: KitchenWindowArgs(
+                token,
+                'طاهٍ تجريبي',
+                null,
+                language: 'ar',
+              ),
+              locked: locked,
+              request: request,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        Directionality.of(tester.element(find.textContaining('المطبخ المحلي'))),
+        TextDirection.rtl,
+      );
+      expect(find.textContaining('بانتظار التحضير'), findsOneWidget);
+      final action = find.text('تحديد الحالة: قيد التحضير');
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining('لم تتأكد الحالة'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.textContaining('لم تتأكد الحالة'), findsOneWidget);
+      final retry = find.text('إعادة محاولة عملية الحالة نفسها');
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pump();
+      await tester.pump();
+      expect(commands, hasLength(2));
+      expect(commands[0], commands[1]);
+      locked.value = true;
+      await tester.pump();
+      expect(find.textContaining('حساء تجريبي'), findsNothing);
+      expect(find.textContaining('المطبخ مقفل'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
   testWidgets('malformed nested IPC clears board without widget exception', (
     tester,
   ) async {

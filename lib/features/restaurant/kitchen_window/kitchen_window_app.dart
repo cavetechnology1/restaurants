@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:window_manager/window_manager.dart';
 import 'kitchen_window_protocol.dart';
@@ -29,6 +30,13 @@ Future<void> runKitchenWindow(KitchenWindowArgs args) async {
   });
   runApp(
     MaterialApp(
+      locale: Locale(args.language),
+      supportedLocales: const [Locale('en'), Locale('ar')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
       home: KitchenWindowBoard(
         args: args,
@@ -39,10 +47,13 @@ Future<void> runKitchenWindow(KitchenWindowArgs args) async {
     ),
   );
   await windowManager.waitUntilReadyToShow(
-    const WindowOptions(
-      size: Size(1000, 700),
-      minimumSize: Size(480, 400),
-      title: 'Cave Restaurants - Local kitchen',
+    WindowOptions(
+      size: const Size(1000, 700),
+      minimumSize: const Size(480, 400),
+      title:
+          args.language == 'ar'
+              ? 'مطاعم كهف - المطبخ المحلي'
+              : 'Cave Restaurants - Local kitchen',
     ),
     () async {
       if (args.bounds != null) await windowManager.setBounds(args.bounds!);
@@ -72,6 +83,15 @@ class _KitchenWindowBoardState extends State<KitchenWindowBoard> {
   String? _error;
   Map<String, Object?>? _pending;
   int _generation = 0;
+  String t(String en, String ar) => widget.args.language == 'ar' ? ar : en;
+  String statusLabel(String value) => switch (value) {
+    'queued' => t('queued', 'بانتظار التحضير'),
+    'preparing' => t('preparing', 'قيد التحضير'),
+    'ready' => t('ready', 'جاهز'),
+    'served' => t('served', 'تم التقديم'),
+    'cancelled' => t('cancelled', 'ملغى'),
+    _ => value,
+  };
   @override
   void initState() {
     super.initState();
@@ -117,13 +137,16 @@ class _KitchenWindowBoardState extends State<KitchenWindowBoard> {
         _canAdvance = r['canAdvance'] == true;
         _overflow = r['overflow'] == true;
         _tickets = rows;
-        _error = null;
+        if (_pending == null) _error = null;
       });
     } catch (_) {
       if (mounted && generation == _generation && !widget.locked.value) {
         setState(() {
           _tickets = [];
-          _error = 'Disconnected. Refresh to reconnect; no action was assumed.';
+          _error = t(
+            'Disconnected. Refresh to reconnect; no action was assumed.',
+            'انقطع الاتصال. حدّث لإعادة الاتصال؛ لم يُفترض تنفيذ أي إجراء.',
+          );
         });
       }
     } finally {
@@ -173,8 +196,10 @@ class _KitchenWindowBoardState extends State<KitchenWindowBoard> {
       if (mounted && generation == _generation && !widget.locked.value) {
         setState(
           () =>
-              _error =
-                  'Status not confirmed. Retry uses the same operation; do not repeat elsewhere.',
+              _error = t(
+                'Status not confirmed. Retry uses the same operation; do not repeat elsewhere.',
+                'لم تتأكد الحالة. إعادة المحاولة تستخدم العملية نفسها؛ لا تكررها في مكان آخر.',
+              ),
         );
       }
     } finally {
@@ -184,19 +209,36 @@ class _KitchenWindowBoardState extends State<KitchenWindowBoard> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Directionality(
+    textDirection:
+        widget.args.language == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+    child: _buildBoard(context),
+  );
+
+  Widget _buildBoard(BuildContext context) {
     if (widget.locked.value) {
-      return const Scaffold(
+      return Scaffold(
         body: Center(
-          child: Text('Kitchen locked. Reopen from the signed-in main window.'),
+          child: Text(
+            t(
+              'Kitchen locked. Reopen from the signed-in main window.',
+              'المطبخ مقفل. أعد فتحه من النافذة الرئيسية بعد تسجيل الدخول.',
+            ),
+          ),
         ),
       );
     }
     return Scaffold(
       appBar: AppBar(
-        title: Text('Local kitchen · Operating as ${widget.args.staffName}'),
+        title: Text(
+          t(
+            'Local kitchen · Operating as ${widget.args.staffName}',
+            'المطبخ المحلي · المستخدم ${widget.args.staffName}',
+          ),
+        ),
         actions: [
           IconButton(
+            tooltip: t('Refresh', 'تحديث'),
             onPressed: _busy ? null : _refresh,
             icon: const Icon(Icons.refresh),
           ),
@@ -204,17 +246,23 @@ class _KitchenWindowBoardState extends State<KitchenWindowBoard> {
       ),
       body: Column(
         children: [
-          const Padding(
-            padding: EdgeInsets.all(8),
+          Padding(
+            padding: const EdgeInsets.all(8),
             child: Text(
-              'This window changes kitchen status only. It does not sell, refund, print or change stock.',
+              t(
+                'This window changes kitchen status only. It does not sell, refund, print or change stock.',
+                'تغيّر هذه النافذة حالة المطبخ فقط. لا تُجري مبيعات أو استرداداً أو طباعة ولا تغيّر المخزون.',
+              ),
             ),
           ),
           if (_overflow)
-            const Padding(
-              padding: EdgeInsets.all(8),
+            Padding(
+              padding: const EdgeInsets.all(8),
               child: Text(
-                'More than 200 active tickets. Some are not shown; use the main window to review the queue.',
+                t(
+                  'More than 200 active tickets. Some are not shown; use the main window to review the queue.',
+                  'يوجد أكثر من ٢٠٠ طلب نشط. بعضها غير معروض؛ راجع قائمة الانتظار في النافذة الرئيسية.',
+                ),
               ),
             ),
           if (_error != null)
@@ -222,7 +270,12 @@ class _KitchenWindowBoardState extends State<KitchenWindowBoard> {
           if (_pending != null)
             FilledButton(
               onPressed: _busy ? null : _retry,
-              child: const Text('Retry same status operation'),
+              child: Text(
+                t(
+                  'Retry same status operation',
+                  'إعادة محاولة عملية الحالة نفسها',
+                ),
+              ),
             ),
           Expanded(
             child: ListView(
@@ -235,7 +288,7 @@ class _KitchenWindowBoardState extends State<KitchenWindowBoard> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${t['table']} · ${t['status']}',
+                            '${t['table']} · ${statusLabel(t['status'] as String)}',
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
                           if (t['note'] != '') Text('${t['note']}'),
@@ -264,7 +317,7 @@ class _KitchenWindowBoardState extends State<KitchenWindowBoard> {
                                           }[t['status']]!,
                                         ),
                                 child: Text(
-                                  'Mark ${const {'queued': 'preparing', 'preparing': 'ready', 'ready': 'served'}[t['status']]}',
+                                  '${widget.args.language == 'ar' ? 'تحديد الحالة:' : 'Mark'} ${statusLabel(const {'queued': 'preparing', 'preparing': 'ready', 'ready': 'served'}[t['status']]!)}',
                                 ),
                               ),
                             ),

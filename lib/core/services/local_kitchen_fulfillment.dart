@@ -72,17 +72,140 @@ class LocalKitchenFulfillmentStore {
   final Database db;
   final LocalKitchenTicketStore tickets;
   static const table = 'local_kitchen_fulfillment_v1';
+  static const heads = 'local_kitchen_fulfillment_heads_v1';
+  static const projection = 'local_kitchen_fulfillment_projection_v1';
+
   Future<void> ensureSchema() async {
     await tickets.ensureSchema();
-    await db.execute('''CREATE TABLE IF NOT EXISTS $table(
-      operation_id TEXT PRIMARY KEY,bill_id TEXT NOT NULL,revision INTEGER NOT NULL,
-      kind TEXT NOT NULL,payload TEXT NOT NULL,actor_id INTEGER NOT NULL,created_at TEXT NOT NULL,
-      UNIQUE(bill_id,revision))''');
-    for (final action in ['UPDATE', 'DELETE']) {
-      await db.execute(
-        "CREATE TRIGGER IF NOT EXISTS ${table}_$action BEFORE $action ON $table BEGIN SELECT RAISE(ABORT,'Immutable fulfillment history'); END",
+    await db.transaction((tx) async {
+      final existing = await tx.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN (?,?,?)",
+        [table, heads, projection],
+      );
+      if (existing.isNotEmpty && !existing.any((r) => r['name'] == table)) {
+        throw StateError('Fulfillment history is missing');
+      }
+      await tx.execute('''CREATE TABLE IF NOT EXISTS $table(
+        operation_id TEXT PRIMARY KEY,bill_id TEXT NOT NULL,revision INTEGER NOT NULL,
+        kind TEXT NOT NULL,payload TEXT NOT NULL,actor_id INTEGER NOT NULL,created_at TEXT NOT NULL,
+        UNIQUE(bill_id,revision))''');
+      for (final action in ['UPDATE', 'DELETE']) {
+        await tx.execute(
+          "CREATE TRIGGER IF NOT EXISTS ${table}_$action BEFORE $action ON $table BEGIN SELECT RAISE(ABORT,'Immutable fulfillment history'); END",
+        );
+      }
+      final installed = await tx.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+        [projection],
+      );
+      if (installed.isEmpty) {
+        await _installProjection(tx);
+        await _rebuild(tx);
+      } else {
+        await _ready(tx);
+      }
+    });
+  }
+
+  Future<void> _installProjection(DatabaseExecutor tx) async {
+    await tx.execute(
+      '''CREATE TABLE $projection(
+      singleton INTEGER PRIMARY KEY CHECK(singleton=1), dirty INTEGER NOT NULL CHECK(dirty IN(0,1)))''',
+    );
+    await tx.insert(projection, {'singleton': 1, 'dirty': 1});
+    await tx.execute('''CREATE TABLE $heads(
+      bill_id TEXT PRIMARY KEY, table_label TEXT NOT NULL, revision INTEGER NOT NULL,
+      closed INTEGER NOT NULL CHECK(closed IN(0,1)), discoverable INTEGER NOT NULL CHECK(discoverable IN(0,1)),
+      opened_at TEXT NOT NULL, open_operation TEXT NOT NULL)''');
+    await tx.execute(
+      'CREATE UNIQUE INDEX ${heads}_active ON $heads(table_label) WHERE closed=0',
+    );
+    await tx.execute(
+      'CREATE INDEX ${heads}_discovery ON $heads(discoverable,opened_at,open_operation)',
+    );
+    for (final action in ['INSERT', 'UPDATE', 'DELETE']) {
+      await tx.execute(
+        '''CREATE TRIGGER ${heads}_${action.toLowerCase()} AFTER $action ON $heads
+        BEGIN UPDATE $projection SET dirty=1 WHERE singleton=1; END''',
       );
     }
+    await tx.execute(
+      '''CREATE TRIGGER ${table}_projection_insert AFTER INSERT ON $table
+      BEGIN UPDATE $projection SET dirty=1 WHERE singleton=1; END''',
+    );
+  }
+
+  Future<void> _ready(DatabaseExecutor tx) async {
+    // A lost projection table must never masquerade as an unused legacy DB.
+    await tx.rawQuery('SELECT bill_id FROM $heads LIMIT 1');
+    final rows = await tx.query(projection);
+    if (rows.length != 1 ||
+        rows.single['singleton'] != 1 ||
+        rows.single['dirty'] != 0) {
+      throw StateError('Fulfillment projection requires verified rebuild');
+    }
+  }
+
+  Future<void> _writeHead(
+    DatabaseExecutor tx,
+    LocalKitchenFulfillment value,
+  ) async {
+    final eligible =
+        value.pendingOperation != null ||
+        (value.closed &&
+            value.ordered.values.any(
+              (line) =>
+                  line.quantityMicros > (value.dispatched[line.lineId] ?? 0),
+            ));
+    final row = <String, Object?>{
+      'bill_id': value.billId,
+      'table_label': value.tableLabel,
+      'revision': value.revision,
+      'closed': value.closed ? 1 : 0,
+      'discoverable': eligible ? 1 : 0,
+      'opened_at': value.history.first['created_at'],
+      'open_operation': value.history.first['operation_id'],
+    };
+    // UPDATE rather than REPLACE: never remove an unrelated conflicting head.
+    if (await tx.update(
+          heads,
+          row,
+          where: 'bill_id=?',
+          whereArgs: [value.billId],
+        ) ==
+        0) {
+      await tx.insert(heads, row);
+    }
+  }
+
+  Future<void> _rebuild(DatabaseExecutor tx) async {
+    await tx.update(projection, {'dirty': 1});
+    await tx.delete(
+      heads,
+    ); // Derived cache only; immutable history is untouched.
+    final bills = await tx.rawQuery('SELECT DISTINCT bill_id FROM $table');
+    for (final row in bills) {
+      await _writeHead(tx, await _project(tx, row['bill_id'] as String));
+    }
+    await tx.update(projection, {'dirty': 0}, where: 'singleton=1');
+  }
+
+  /// Explicit local repair of derived data, never a history repair or deletion.
+  /// A corrupt/gapped history or conflicting active table rolls back the rebuild.
+  Future<void> rebuildProjection({required int actorId}) async {
+    await db.transaction((tx) async {
+      await _actor(tx, actorId);
+      final actor = await tx.query(
+        'users',
+        where: 'id=?',
+        whereArgs: [actorId],
+      );
+      if (!roleCan(actor.single['role'] as String?, Permission.manageCatalog)) {
+        throw StateError('Projection rebuild requires manager');
+      }
+      await _rebuild(tx);
+      _authorized();
+    });
   }
 
   Future<void> _actor(DatabaseExecutor tx, int actor) async {
@@ -172,6 +295,7 @@ class LocalKitchenFulfillmentStore {
     int actor,
   ) async {
     _authorized();
+    await _ready(tx);
     await tx.insert(table, {
       'operation_id': op,
       'bill_id': bill,
@@ -181,6 +305,8 @@ class LocalKitchenFulfillmentStore {
       'actor_id': actor,
       'created_at': DateTime.now().toUtc().toIso8601String(),
     });
+    await _writeHead(tx, await _project(tx, bill));
+    await tx.update(projection, {'dirty': 0}, where: 'singleton=1');
     _authorized();
   }
 
@@ -204,13 +330,21 @@ class LocalKitchenFulfillmentStore {
       if (await _replay(tx, operationId, 'open', payload)) {
         return;
       }
-      final all = await tx.query(table, where: "kind='open'");
-      for (final row in all) {
-        final other = await _project(tx, row['bill_id'] as String);
-        if (other.billId == billId ||
-            (!other.closed && other.tableLabel == tableLabel)) {
-          throw StateError('Bill/table already active');
-        }
+      await _ready(tx);
+      final prior = await tx.query(
+        heads,
+        where: 'bill_id=?',
+        whereArgs: [billId],
+        limit: 1,
+      );
+      final active = await tx.query(
+        heads,
+        where: 'table_label=? AND closed=0',
+        whereArgs: [tableLabel],
+        limit: 1,
+      );
+      if (prior.isNotEmpty || active.isNotEmpty) {
+        throw StateError('Bill/table already active');
       }
       await _append(tx, operationId, billId, 1, 'open', payload, actorId);
     });
@@ -507,32 +641,33 @@ class LocalKitchenFulfillmentStore {
     return ticket;
   }
 
-  /// Read-only lookup; no schema creation in an existing sale transaction.
+  /// Indexed candidate lookup; no schema creation in an existing sale transaction.
+  /// Only the selected bill's audit history is replayed. Single-bill replay still
+  /// grows with that bill's lifetime; unrelated historical bills are not scanned.
   Future<LocalKitchenFulfillment?> activeInTransaction(
     DatabaseExecutor tx,
     String tableLabel,
   ) async {
     final schema = await tx.rawQuery(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
-      [table],
+      "SELECT name FROM sqlite_master WHERE type='table' AND name IN (?,?,?)",
+      [table, heads, projection],
     );
     if (schema.isEmpty) return null;
-    final rows = await tx.query(
-      table,
-      where: "kind='open'",
-      orderBy: 'created_at,operation_id',
-    );
-    LocalKitchenFulfillment? found;
-    for (final row in rows) {
-      final value = await _project(tx, row['bill_id'] as String);
-      if (!value.closed && value.tableLabel == tableLabel) {
-        if (found != null) {
-          throw StateError('Multiple active fulfillment sessions');
-        }
-        found = value;
-      }
+    if (!schema.any((r) => r['name'] == table)) {
+      throw StateError('Fulfillment history is missing');
     }
-    return found;
+    await _ready(tx);
+    final rows = await tx.query(
+      heads,
+      where: 'table_label=? AND closed=0',
+      whereArgs: [tableLabel],
+      limit: 2,
+    );
+    if (rows.length > 1) {
+      throw StateError('Multiple active fulfillment sessions');
+    }
+    if (rows.isEmpty) return null;
+    return _verifiedHead(tx, rows.single);
   }
 
   Future<LocalKitchenFulfillment?> active({
@@ -542,7 +677,9 @@ class LocalKitchenFulfillmentStore {
     await ensureSchema();
     return db.transaction((tx) async {
       await _actor(tx, actorId);
-      return activeInTransaction(tx, tableLabel);
+      final value = await activeInTransaction(tx, tableLabel);
+      _authorized();
+      return value;
     });
   }
 
@@ -559,26 +696,19 @@ class LocalKitchenFulfillmentStore {
     await ensureSchema();
     return db.transaction((tx) async {
       await _actor(tx, actorId);
+      await _ready(tx);
       final rows = await tx.query(
-        table,
-        where: "kind='open'",
-        orderBy: 'created_at,operation_id',
+        heads,
+        where: 'discoverable=1',
+        orderBy: 'opened_at,open_operation',
+        limit: limit,
+        offset: offset,
       );
       final result = <LocalKitchenFulfillment>[];
-      var skipped = 0;
       for (final row in rows) {
-        final value = await _project(tx, row['bill_id'] as String);
-        final eligible =
-            value.pendingOperation != null ||
-            (value.closed &&
-                value.ordered.values.any(
-                  (l) => l.quantityMicros > (value.dispatched[l.lineId] ?? 0),
-                ));
-        if (!eligible) continue;
-        if (skipped++ < offset) continue;
-        result.add(value);
-        if (result.length == limit) break;
+        result.add(await _verifiedHead(tx, row));
       }
+      _authorized();
       return List.unmodifiable(result);
     });
   }
@@ -590,8 +720,33 @@ class LocalKitchenFulfillmentStore {
     await ensureSchema();
     return db.transaction((tx) async {
       await _actor(tx, actorId);
-      return _project(tx, billId);
+      final value = await _project(tx, billId);
+      _authorized();
+      return value;
     });
+  }
+
+  Future<LocalKitchenFulfillment> _verifiedHead(
+    DatabaseExecutor tx,
+    Map<String, Object?> head,
+  ) async {
+    final value = await _project(tx, head['bill_id'] as String);
+    final eligible =
+        value.pendingOperation != null ||
+        (value.closed &&
+            value.ordered.values.any(
+              (line) =>
+                  line.quantityMicros > (value.dispatched[line.lineId] ?? 0),
+            ));
+    if (head['revision'] != value.revision ||
+        head['table_label'] != value.tableLabel ||
+        head['closed'] != (value.closed ? 1 : 0) ||
+        head['discoverable'] != (eligible ? 1 : 0) ||
+        head['opened_at'] != value.history.first['created_at'] ||
+        head['open_operation'] != value.history.first['operation_id']) {
+      throw StateError('Fulfillment head disagrees with immutable history');
+    }
+    return value;
   }
 
   Future<LocalKitchenFulfillment> _project(
@@ -612,9 +767,34 @@ class LocalKitchenFulfillmentStore {
     final retired = <String>{};
     var closed = false;
     Map<String, Object?>? pending;
+    var expectedRevision = 1;
     for (final row in rows) {
+      if (row['revision'] != expectedRevision++ ||
+          !const {
+            'open',
+            'edit',
+            'settle',
+            'dispatch',
+            'ack',
+          }.contains(row['kind']) ||
+          (row['kind'] == 'open' && row['revision'] != 1)) {
+        throw StateError('Invalid fulfillment history sequence');
+      }
       final p = jsonDecode(row['payload'] as String) as Map<String, dynamic>;
+      if (row['kind'] != 'ack' && p['billId'] != bill) {
+        throw StateError('Fulfillment history bill mismatch');
+      }
+      if (row['kind'] == 'open') {
+        _id(p['tableLabel'] as String);
+      }
       if (row['kind'] == 'edit') {
+        if (closed || pending != null) {
+          throw StateError('Edit in invalid fulfillment state');
+        }
+        _lines([
+          for (final raw in p['cart'] as List)
+            LocalKitchenCartLine.fromJson(Map<String, dynamic>.from(raw)),
+        ]);
         retired.addAll((p['retired'] as List? ?? const []).cast<String>());
         final next = {
           for (final raw in p['cart'] as List)
@@ -624,6 +804,18 @@ class LocalKitchenFulfillmentStore {
         };
         for (final id in {...baseline.keys, ...next.keys}) {
           final old = ordered[id], line = next[id] ?? old!;
+          final qty =
+              (old?.quantityMicros ?? 0) +
+              (next[id]?.quantityMicros ?? 0) -
+              (baseline[id] ?? 0);
+          if (qty < 0 ||
+              qty > LocalKitchenTicketStore.maxMicros ||
+              (old != null &&
+                  (old.productId != line.productId ||
+                      old.name != line.name ||
+                      old.note != line.note))) {
+            throw StateError('Invalid fulfillment history line');
+          }
           ordered[id] = LocalKitchenCartLine(
             lineId: id,
             productId: line.productId,
@@ -639,6 +831,36 @@ class LocalKitchenFulfillmentStore {
           ..clear()
           ..addAll({for (final l in next.values) l.lineId: l.quantityMicros});
       } else if (row['kind'] == 'settle') {
+        final expected = [
+          for (final raw in p['expected'] as List)
+            LocalKitchenCartLine.fromJson(Map<String, dynamic>.from(raw)),
+        ];
+        final rest = [
+          for (final raw in p['remaining'] as List)
+            LocalKitchenCartLine.fromJson(Map<String, dynamic>.from(raw)),
+        ];
+        _lines(expected);
+        _lines(rest);
+        if (closed ||
+            pending != null ||
+            jsonEncode(_sorted(baseline)) !=
+                jsonEncode(
+                  _sorted({
+                    for (final l in expected) l.lineId: l.quantityMicros,
+                  }),
+                )) {
+          throw StateError('Invalid fulfillment settlement history');
+        }
+        for (final l in [...expected, ...rest]) {
+          final old = ordered[l.lineId];
+          if (old == null ||
+              old.productId != l.productId ||
+              old.name != l.name ||
+              old.note != l.note ||
+              l.quantityMicros > (baseline[l.lineId] ?? 0)) {
+            throw StateError('Invalid fulfillment settlement identity');
+          }
+        }
         baseline
           ..clear()
           ..addAll({
@@ -647,8 +869,18 @@ class LocalKitchenFulfillmentStore {
           });
         closed = baseline.isEmpty;
       } else if (row['kind'] == 'dispatch') {
+        if (pending != null) {
+          throw StateError('Overlapping fulfillment dispatch');
+        }
+        _lines([
+          for (final raw in p['lines'] as List)
+            LocalKitchenCartLine.fromJson(Map<String, dynamic>.from(raw)),
+        ]);
         pending = row;
       } else if (row['kind'] == 'ack') {
+        if (pending == null || p['dispatch'] != pending['operation_id']) {
+          throw StateError('Invalid fulfillment acknowledgement');
+        }
         pending = null;
       }
     }

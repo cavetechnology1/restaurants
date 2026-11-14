@@ -203,6 +203,8 @@ class _LocalKitchenBoardScreenState
         actor: actor,
         currentUser: currentUser,
         monitorId: selection.isEmpty ? null : selection,
+        language:
+            Localizations.localeOf(context).languageCode == 'ar' ? 'ar' : 'en',
       );
     } catch (_) {
       if (mounted) {

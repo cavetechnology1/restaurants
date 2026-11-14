@@ -16,6 +16,7 @@ abstract class KitchenWindowLauncher {
     required UserSession actor,
     required UserSession? Function() currentUser,
     String? monitorId,
+    String language = 'en',
   });
   Future<void> close();
 }
@@ -39,6 +40,7 @@ class KitchenWindowService implements KitchenWindowLauncher {
     required UserSession actor,
     required UserSession? Function() currentUser,
     String? monitorId,
+    String language = 'en',
   }) async {
     if (_opening) throw StateError('Kitchen window is opening');
     _opening = true;
@@ -54,7 +56,12 @@ class KitchenWindowService implements KitchenWindowLauncher {
             32,
             (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
           ).join();
-      final args = KitchenWindowArgs(token, actor.displayName, target?.bounds);
+      final args = KitchenWindowArgs(
+        token,
+        actor.displayName,
+        target?.bounds,
+        language: language == 'ar' ? 'ar' : 'en',
+      );
       late KitchenWindowGateway gateway;
       bool valid() => gateway.valid;
       gateway = KitchenWindowGateway(

@@ -4,14 +4,20 @@ import 'dart:ui';
 const kitchenWindowType = 'local_kitchen_window';
 
 class KitchenWindowArgs {
-  const KitchenWindowArgs(this.token, this.staffName, this.bounds);
-  final String token, staffName;
+  const KitchenWindowArgs(
+    this.token,
+    this.staffName,
+    this.bounds, {
+    this.language = 'en',
+  });
+  final String token, staffName, language;
   final Rect? bounds;
   String get channel => 'cave_restaurants/local_kitchen/$token';
   String encode() => jsonEncode({
     'type': kitchenWindowType,
     'token': token,
     'staff': staffName,
+    'language': language,
     if (bounds != null)
       'bounds': [bounds!.left, bounds!.top, bounds!.width, bounds!.height],
   });
@@ -32,7 +38,8 @@ class KitchenWindowArgs {
         j['token'] is! String ||
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(j['token']) ||
         j['staff'] is! String ||
-        (j['staff'] as String).length > 256) {
+        (j['staff'] as String).length > 256 ||
+        !['en', 'ar'].contains(j['language'] ?? 'en')) {
       throw const FormatException('Invalid kitchen window');
     }
     Rect? bounds;
@@ -52,7 +59,12 @@ class KitchenWindowArgs {
         (b[3] as num).toDouble(),
       );
     }
-    return KitchenWindowArgs(j['token'], j['staff'], bounds);
+    return KitchenWindowArgs(
+      j['token'],
+      j['staff'],
+      bounds,
+      language: j['language'] ?? 'en',
+    );
   }
 }
 

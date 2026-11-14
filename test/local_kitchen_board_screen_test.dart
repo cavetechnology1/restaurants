@@ -48,6 +48,7 @@ class _Launcher implements KitchenWindowLauncher {
   bool supported = true;
   int opened = 0;
   String? monitor;
+  String? openedLanguage;
   UserSession? actor;
   UserSession? Function()? current;
   Completer<List<MonitorInfo>>? pending;
@@ -69,8 +70,10 @@ class _Launcher implements KitchenWindowLauncher {
     required UserSession actor,
     required UserSession? Function() currentUser,
     String? monitorId,
+    String language = 'en',
   }) async {
     opened++;
+    openedLanguage = language;
     this.actor = actor;
     current = currentUser;
     monitor = monitorId;
@@ -264,6 +267,25 @@ void main() {
       expect(identical(launcher.current!(), launcher.actor), false);
     },
   );
+  testWidgets('Arabic launcher forwards locale with movable screen fallback', (
+    t,
+  ) async {
+    await mount(t, arabic: true);
+    final open = find.byKey(const Key('local-kitchen-open-window'));
+    await t.ensureVisible(open);
+    await t.tap(open);
+    await until(t, find.byKey(const Key('kitchen-window-confirm')));
+    final confirm = find.byKey(const Key('kitchen-window-confirm'));
+    await t.ensureVisible(confirm);
+    await t.tap(confirm);
+    for (var i = 0; i < 12; i++) {
+      await drain(t);
+    }
+    expect(launcher.opened, 1);
+    expect(launcher.openedLanguage, 'ar');
+    expect(launcher.monitor, isNull);
+    expect(t.takeException(), isNull);
+  });
   testWidgets(
     'chef launcher session change during selection redacts and prevents open',
     (t) async {

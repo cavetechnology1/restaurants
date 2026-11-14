@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Opt-in same-PC two-engine QA; never builds, installs or deletes fixtures."""
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+import uuid
+
+REPO = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('native_helpers', Path(__file__).with_name('qualify_ingredient_native_restart.py'))
+helpers = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(helpers)
+
+def source_sha():
+    names = sorted([p.relative_to(REPO).as_posix() for p in (REPO/'lib').rglob('*.dart')] + ['integration_test/kitchen_window_native_qa.dart'])
+    digest = hashlib.sha256()
+    for name in names:
+        digest.update(name.encode()+b'\0'+(REPO/name).read_bytes()+b'\0')
+    return digest.hexdigest()
+
+def validate_done(done, token, source, executable, pid):
+    if any(done.get(k) != v for k,v in {'status':'passed','token':token,'sourceSha':source,'executable':str(executable),'pid':pid,'childClosed':True,'statusEvents':2,'economicUnchanged':True,'networkCalls':0,'printerCalls':0,'productPathCalls':0}.items()):
+        raise RuntimeError('Incomplete main-engine evidence')
+    if not isinstance(done.get('mainWindowId'), str) or not done.get('childWindowId') or done['childWindowId'] == done['mainWindowId']:
+        raise RuntimeError('Distinct native engine IDs required')
+    child = done.get('child', {})
+    expected={'status':'passed','token':token,'sourceSha':source,'executable':str(executable),'pid':pid,'windowId':done['childWindowId'],'networkCalls':0,'printerCalls':0,'productPathCalls':0,'databaseOpened':False,'renderedLock':True}
+    if any(child.get(k) != v for k,v in expected.items()):
+        raise RuntimeError('Incomplete child-engine evidence')
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--print-source-sha',action='store_true')
+    parser.add_argument('--executable')
+    parser.add_argument('--qa-temp')
+    args=parser.parse_args()
+    sha=source_sha()
+    if args.print_source_sha:
+        print(sha);return
+    if not args.executable or not args.qa_temp:
+        parser.error('Exact QA executable and dedicated QA temp required')
+    exe=helpers.validate_executable(args.executable)
+    base=helpers.validate_temp(args.qa_temp)
+    if shutil.disk_usage(REPO).free < 2*1024**3:
+        raise RuntimeError('Two GiB reserve required')
+    subprocess.run(['/usr/bin/codesign','--verify','--deep','--strict',str(exe.parents[2])],check=True)
+    manifest,digest=helpers.bundle_manifest(exe.parents[2])
+    root=Path(tempfile.mkdtemp(prefix='restaurants-kitchen-window-qa-',dir=base)).resolve()
+    token=uuid.uuid4().hex
+    (root/'qa-only').write_text(token)
+    (root/'runner.json').write_text(json.dumps({'sourceSha':sha,'bundleSha256':digest,'bundleManifest':manifest,'executable':str(exe),'token':token},indent=2))
+    env=dict(os.environ,CAVE_QA_SOURCE_SHA=sha,CAVE_NATIVE_QA_EXECUTABLE=str(exe),CAVE_KITCHEN_QA_ROOT=str(root),CAVE_KITCHEN_QA_TOKEN=token)
+    process=None
+    try:
+        if helpers.bundle_manifest(exe.parents[2])[1]!=digest or source_sha()!=sha:
+            raise RuntimeError('QA source or bundle changed before launch')
+        with (root/'native.log').open('w') as log:
+            process=subprocess.Popen([str(exe)],stdout=log,stderr=subprocess.STDOUT,env=env)
+            end=time.monotonic()+120
+            while time.monotonic()<end:
+                helpers.verify_process(process,exe)
+                if (root/'failed.json').exists():
+                    raise RuntimeError('QA failure marker; inspect retained fixture')
+                if (root/'done.json').exists():
+                    done=helpers.read_marker(root/'done.json')
+                    validate_done(done,token,sha,exe,process.pid)
+                    if source_sha()!=sha or helpers.bundle_manifest(exe.parents[2])[1]!=digest:
+                        raise RuntimeError('QA source or bundle changed during run')
+                    print(f'PASS actual paired engines and IPC; retained {root}',flush=True)
+                    return
+                time.sleep(.1)
+            raise TimeoutError('Owned QA application did not complete in120s')
+    finally:
+        if process is not None and process.poll() is None:
+            helpers.verify_process(process,exe)
+            process.terminate()
+            try: process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                helpers.verify_process(process,exe)
+                process.kill();process.wait(timeout=10)
+        if process is not None:
+            (root/'cleanup.json').write_text(json.dumps({'pid':process.pid,'exit':process.returncode,'token':token}))
+        print(f'Fixtures retained: {root}',flush=True)
+
+if __name__=='__main__':
+    main()
