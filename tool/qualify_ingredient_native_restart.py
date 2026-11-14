@@ -105,10 +105,12 @@ def wait_marker(process, exe, root, name, timeout):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--print-source-sha', action='store_true')
+    parser.add_argument('--table-ui', action='store_true', help='Actual table and split cashier restart cases')
     parser.add_argument('--cashier-ui', action='store_true', help='Three actual cashier UI kill/relaunch cases')
     parser.add_argument('--executable')
     parser.add_argument('--qa-temp')
     args = parser.parse_args()
+    args.cashier_ui = args.cashier_ui or args.table_ui
     sha = source_sha()
     if args.print_source_sha:
         print(sha)
@@ -121,7 +123,7 @@ def main():
     manifest, bundle_sha = bundle_manifest(exe.parents[2])
     git_head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip()
     diff_sha = hashlib.sha256(subprocess.check_output(['git', 'diff', 'HEAD', '--binary'], cwd=REPO)).hexdigest()
-    boundaries = ('ui_unpaid', 'ui_recorded', 'ui_receipt') if args.cashier_ui else BOUNDARIES
+    boundaries = ('table_unpaid', 'table_recorded', 'table_receipt', 'table_full_receipt') if args.table_ui else ('ui_unpaid', 'ui_recorded', 'ui_receipt') if args.cashier_ui else BOUNDARIES
     for boundary in boundaries:
         if shutil.disk_usage(base).free < 2 * 1024**3:
             raise RuntimeError('2GiB reserve required')
@@ -167,12 +169,14 @@ def main():
                         if process.wait(timeout=20) != -signal.SIGKILL:
                             raise RuntimeError('Worker did not terminate by requested SIGKILL')
                     else:
-                        unpaid = boundary in ('begun', 'no_cash', 'ui_unpaid')
+                        unpaid = boundary in ('begun', 'no_cash', 'ui_unpaid', 'table_unpaid')
+                        if args.table_ui and marker.get('tableRemainingQuantity') != (2 if unpaid else 0 if boundary == 'table_full_receipt' else 1):
+                            raise RuntimeError('Incorrect authoritative table remainder')
                         if (args.cashier_ui and marker.get('actualCashierUiVerified') is not True):
                             raise RuntimeError('Missing actual cashier UI evidence')
                         if (marker.get('status') != 'passed' or marker.get('requestKey') != ready['requestKey'] or
                                 marker.get('orders') != (0 if unpaid else 1) or
-                                marker.get('ingredientBalanceMicro') != (1000000000 if unpaid else 950000000) or
+                                marker.get('ingredientBalanceMicro') != (1000000000 if unpaid else 900000000 if boundary == 'table_full_receipt' else 950000000) or
                                 marker.get('journalTerminal') != ('no_cash' if unpaid else 'reviewed')):
                             raise RuntimeError('Incomplete or incorrect reopened invariants')
                         print(f'PASS {boundary}; retained evidence {root}', flush=True)

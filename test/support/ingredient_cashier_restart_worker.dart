@@ -21,6 +21,8 @@ import 'package:cave_restaurants/core/services/ingredient_payment_journal.dart';
 import 'package:cave_restaurants/features/restaurant/ingredient_checkout_adapter.dart';
 import 'package:cave_restaurants/features/restaurant/ingredient_cashier_bridge.dart';
 import 'package:cave_restaurants/features/sales/pos_screen.dart';
+import 'package:cave_restaurants/core/services/table_tab_service.dart';
+import 'package:cave_restaurants/features/restaurant/table_session.dart';
 
 void main() {
   testWidgets('isolated actual cashier process restart', (tester) async {
@@ -55,6 +57,12 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
   final token = Platform.environment['CAVE_QA_CRASH_TOKEN']!;
   final boundary = Platform.environment['CAVE_QA_CRASH_CASE']!;
   final mode = Platform.environment['CAVE_QA_CRASH_MODE']!;
+  final table = boundary.startsWith('table_');
+  final full = boundary == 'table_full_receipt';
+  final unpaid = boundary.endsWith('_unpaid');
+  final recorded = boundary.endsWith('_recorded');
+  final receipt = boundary.endsWith('_receipt');
+  const tableName = 'QA A';
   final temp = Directory.systemTemp.resolveSymbolicLinksSync();
   if (!RegExp(r'^[a-f0-9]{32}$').hasMatch(token) ||
       Directory(root).resolveSymbolicLinksSync() != root ||
@@ -63,7 +71,15 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
       FileSystemEntity.isLinkSync('$root/qa-only') ||
       File('$root/qa-only').readAsStringSync() != token ||
       !['seed', 'verify'].contains(mode) ||
-      !['ui_unpaid', 'ui_recorded', 'ui_receipt'].contains(boundary)) {
+      ![
+        'ui_unpaid',
+        'ui_recorded',
+        'ui_receipt',
+        'table_unpaid',
+        'table_recorded',
+        'table_receipt',
+        'table_full_receipt',
+      ].contains(boundary)) {
     throw StateError('Explicit owned UI QA fixture required');
   }
   PathProviderPlatform.instance = _Paths(root);
@@ -119,17 +135,35 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
     ingredient =
         (await db.query('restaurant_ingredients_v1')).single['id'] as String;
   });
+  if (table && mode == 'seed') {
+    await tester.runAsync(() async {
+      await TableTabService().save('QA control B', [
+        CartItem(product: product, qty: 3, unitPrice: 4),
+      ]);
+      await TableTabService().save(tableName, [
+        CartItem(product: product, qty: 2, unitPrice: 4),
+      ]);
+      await AppDatabase.instance.db.update(
+        'table_tabs',
+        {
+          'sent': jsonEncode({'${product.id}': 2}),
+        },
+        where: 'table_name=?',
+        whereArgs: [tableName],
+      );
+    });
+  }
   final pause = _PauseBeforeCommit(currentUser: () => actor);
-  final container = ProviderContainer(
+  var container = ProviderContainer(
     overrides: [
       ingredientCashierEnabledProvider.overrideWithValue(true),
       shiftFeatureEnabledProvider.overrideWith((ref) async => false),
-      if (mode == 'seed' && boundary == 'ui_recorded')
+      if (mode == 'seed' && recorded)
         ingredientCashierAdapterProvider.overrideWithValue(pause),
     ],
   );
   container.read(currentUserProvider.notifier).state = actor;
-  if (mode == 'seed') {
+  if (mode == 'seed' && !table) {
     container.read(cartProvider.notifier).replaceAll([
       CartItem(product: product, qty: 1, unitPrice: 4),
     ]);
@@ -159,13 +193,60 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
           ...GlobalMaterialLocalizations.delegates,
         ],
         home: Scaffold(
-          body: WorkspaceScope(navigate: (_) {}, child: const PosScreen()),
+          body: WorkspaceScope(
+            navigate: (_) {},
+            child: PosScreen(table: table ? tableName : null),
+          ),
         ),
       ),
     ),
   );
   final db = AppDatabase.instance.db;
+  Future<void> assertTable(int qty) async {
+    if (!table) return;
+    final control =
+        (await db.query(
+          'table_tabs',
+          where: 'table_name=?',
+          whereArgs: ['QA control B'],
+        )).single;
+    expect((jsonDecode(control['items'] as String) as List).single['qty'], 3);
+    final rows = await db.query(
+      'table_tabs',
+      where: 'table_name=?',
+      whereArgs: [tableName],
+    );
+    if (qty == 0) {
+      expect(rows, isEmpty);
+    } else {
+      expect(rows, hasLength(1));
+      expect(
+        (jsonDecode(rows.single['items'] as String) as List).single['qty'],
+        qty,
+      );
+      expect(jsonDecode(rows.single['sent'] as String), {'${product.id}': qty});
+    }
+  }
+
   if (mode == 'seed') {
+    if (table) {
+      await until(find.text('Split bill'));
+      if (!full) {
+        await tester.tap(find.text('Split bill'));
+        await until(find.text('Pay this part'));
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.widgetWithIcon(IconButton, Icons.add),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.text('Pay this part'));
+        await drain();
+        expect(container.read(cartProvider).single.qty, 1);
+        expect(container.read(tableSplitRestProvider)!.single.qty, 1);
+      }
+    }
     final pay = find.widgetWithIcon(FilledButton, Icons.payment);
     await until(pay);
     await tester.ensureVisible(pay);
@@ -181,10 +262,10 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
           of: find.text('Confirm'),
           matching: find.byType(AlertDialog),
         ),
-        matching: find.text(boundary == 'ui_unpaid' ? 'Cancel' : 'Confirm'),
+        matching: find.text(unpaid ? 'Cancel' : 'Confirm'),
       ),
     );
-    if (boundary == 'ui_recorded') {
+    if (recorded) {
       for (var i = 0; i < 160 && !pause.reached; i++) {
         await drain();
       }
@@ -192,7 +273,7 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
     } else {
       await until(
         find.text(
-          boundary == 'ui_unpaid'
+          unpaid
               ? 'Cash outcome is unknown. Do not collect again.'
               : 'Review recorded receipt',
         ),
@@ -202,11 +283,9 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
     await tester.runAsync(() async {
       final journal = (await db.query(IngredientPaymentJournal.table)).single;
       expect(journal['terminal_kind'], isNull);
-      expect(journal['final_payload'] == null, boundary == 'ui_unpaid');
-      expect(
-        (await db.query('orders')).length,
-        boundary == 'ui_receipt' ? 1 : 0,
-      );
+      expect(journal['final_payload'] == null, unpaid);
+      expect((await db.query('orders')).length, receipt ? 1 : 0);
+      await assertTable(receipt ? (full ? 0 : 1) : 2);
       File('$root/ready.tmp').writeAsStringSync(
         jsonEncode({
           'pid': pid,
@@ -222,16 +301,17 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
         }),
         flush: true,
       );
+      await assertTable(receipt ? (full ? 0 : 1) : 2);
       File('$root/ready.tmp').renameSync('$root/ready.json');
       await Completer<void>().future;
     });
     throw StateError('Seed must be killed');
   }
-  expect(container.read(cartProvider), isEmpty);
+  if (!table) expect(container.read(cartProvider), isEmpty);
   final label =
-      boundary == 'ui_unpaid'
+      unpaid
           ? 'Cash outcome is unknown. Do not collect again.'
-          : boundary == 'ui_recorded'
+          : recorded
           ? 'Retry recorded checkout'
           : 'Review recorded receipt';
   await until(find.text(label));
@@ -248,9 +328,10 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
     expect(journal['basis'], ready['basis']);
     expect(journal['final_payload'], ready['finalPayload']);
     expect(journal['terminal_kind'], isNull);
-    expect((await db.query('orders')).length, boundary == 'ui_receipt' ? 1 : 0);
+    expect((await db.query('orders')).length, receipt ? 1 : 0);
+    await assertTable(receipt ? (full ? 0 : 1) : 2);
   });
-  if (boundary == 'ui_recorded') {
+  if (recorded) {
     await tester.tap(find.text('Retry recorded checkout'));
     await until(find.text('Review recorded receipt'));
   }
@@ -260,7 +341,7 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
     await drain();
   }
   expect(find.text('Confirm'), findsNothing);
-  if (boundary == 'ui_unpaid') {
+  if (unpaid) {
     await tester.tap(find.text('Declare no cash collected'));
     await until(find.text('Confirm no cash collected'));
     await tester.enterText(
@@ -270,16 +351,74 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
     await tester.tap(find.text('Confirm no cash collected'));
     await until(find.widgetWithIcon(FilledButton, Icons.payment));
   }
-  if (boundary != 'ui_unpaid') {
+  if (!unpaid) {
     await tester.tap(find.text('Review recorded receipt'));
-    await until(find.text('Clear current cart'));
-    await tester.tap(find.text('Clear current cart'));
+    if (!table) {
+      await until(find.text('Clear current cart'));
+      await tester.tap(find.text('Clear current cart'));
+    }
     await until(find.widgetWithIcon(FilledButton, Icons.payment));
+  }
+  if (table) {
+    // Drain delayed autosave, detach, and reopen the same authoritative bill.
+    for (var i = 0; i < 16; i++) {
+      await drain();
+    }
+    await tester.pumpWidget(const SizedBox());
+    for (var i = 0; i < 16; i++) {
+      await drain();
+    }
+    container.dispose();
+    for (var i = 0; i < 12; i++) {
+      await drain();
+    }
+    container = ProviderContainer(
+      overrides: [
+        ingredientCashierEnabledProvider.overrideWithValue(true),
+        shiftFeatureEnabledProvider.overrideWith((ref) async => false),
+      ],
+    );
+    container.read(currentUserProvider.notifier).state = actor;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          home: Scaffold(
+            body: WorkspaceScope(
+              navigate: (_) {},
+              child: const PosScreen(table: tableName),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 24; i++) {
+      await drain();
+    }
+    final expectedQty =
+        unpaid
+            ? 2
+            : full
+            ? 0
+            : 1;
+    expect(
+      container
+          .read(cartProvider)
+          .fold<double>(0, (sum, item) => sum + item.qty),
+      expectedQty,
+    );
+    await tester.runAsync(() => assertTable(expectedQty));
+    expect(find.text('Retry recorded checkout'), findsNothing);
+    expect(find.text('Review recorded receipt'), findsNothing);
   }
   late Map<String, Object?> evidence;
   await tester.runAsync(() async {
     final journal = (await db.query(IngredientPaymentJournal.table)).single;
-    final unpaid = boundary == 'ui_unpaid';
+
     expect(journal['request_key'], ready['requestKey']);
     expect(journal['basis'], ready['basis']);
     expect(journal['final_payload'], ready['finalPayload']);
@@ -289,13 +428,24 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
     final ingredients = RestaurantIngredientService(db);
     expect(
       await ingredients.balanceMicroUnits(ingredient),
-      unpaid ? 1000000000 : 950000000,
+      unpaid
+          ? 1000000000
+          : full
+          ? 900000000
+          : 950000000,
     );
     if (!unpaid) {
       final consumption = await db.query('ingredient_sale_consumption_v1');
       expect(consumption, hasLength(1));
-      expect(consumption.single['consumed_micro'], 50000000);
+      expect(consumption.single['consumed_micro'], full ? 100000000 : 50000000);
     }
+    await assertTable(
+      unpaid
+          ? 2
+          : full
+          ? 0
+          : 1,
+    );
     expect((await db.query('products')).single['stock_qty'], 20);
     evidence = {
       'status': 'passed',
@@ -307,13 +457,30 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
       'sourceSha': Platform.environment['CAVE_QA_SOURCE_SHA'],
       'requestKey': ready['requestKey'],
       'orders': unpaid ? 0 : 1,
-      'ingredientBalanceMicro': unpaid ? 1000000000 : 950000000,
+      'ingredientBalanceMicro':
+          unpaid
+              ? 1000000000
+              : full
+              ? 900000000
+              : 950000000,
       'journalTerminal': unpaid ? 'no_cash' : 'reviewed',
       'actualCashierUiVerified': true,
-      'ordersBeforeRecovery': boundary == 'ui_receipt' ? 1 : 0,
+      'tableRemainingQuantity':
+          table
+              ? (unpaid
+                  ? 2
+                  : full
+                  ? 0
+                  : 1)
+              : null,
+      'ordersBeforeRecovery': receipt ? 1 : 0,
       'journalBeforeResolution': null,
       'operatorResolution':
-          unpaid ? 'no_cash_with_reason' : 'receipt_review_and_clear',
+          unpaid
+              ? 'no_cash_with_reason'
+              : table
+              ? 'receipt_review_and_authoritative_reload'
+              : 'receipt_review_and_clear',
     };
   });
   expect(tester.takeException(), isNull);

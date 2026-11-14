@@ -14,12 +14,14 @@ import uuid
 REPO = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--journal', action='store_true', help='Qualify dormant durable payment-journal boundaries')
+parser.add_argument('--table-ui', action='store_true', help='Actual table and split cashier restart cases')
 parser.add_argument('--cashier-ui', action='store_true', help='Three isolated actual cashier UI restart cases')
 args = parser.parse_args()
+args.cashier_ui = args.cashier_ui or args.table_ui
 WORKER = ('test/support/ingredient_cashier_restart_worker.dart' if args.cashier_ui else
           'test/support/ingredient_journal_restart_worker.dart' if args.journal
           else 'test/support/ingredient_process_restart_worker.dart')
-BOUNDARIES = (['ui_unpaid', 'ui_recorded', 'ui_receipt'] if args.cashier_ui else ['begun', 'recorded', 'sale', 'ack', 'no_cash', 'reviewed'] if args.journal
+BOUNDARIES = (['table_unpaid', 'table_recorded', 'table_receipt', 'table_full_receipt'] if args.table_ui else ['ui_unpaid', 'ui_recorded', 'ui_receipt'] if args.cashier_ui else ['begun', 'recorded', 'sale', 'ack', 'no_cash', 'reviewed'] if args.journal
               else ['prepared', 'sale', 'ack', 'abandoned'])
 FLUTTER = shutil.which('flutter')
 if not FLUTTER:
