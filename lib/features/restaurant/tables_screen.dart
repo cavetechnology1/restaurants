@@ -491,6 +491,26 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                       },
                       labels: {
                         'title': t.tr('floorPlanTitle'),
+                        'free':
+                            t.locale.languageCode == 'ar'
+                                ? 'لا توجد فاتورة مفتوحة'
+                                : 'No open bill',
+                        'busy':
+                            t.locale.languageCode == 'ar'
+                                ? 'فاتورة مفتوحة'
+                                : 'Open bill',
+                        'ready':
+                            t.locale.languageCode == 'ar'
+                                ? 'جاهز في المطبخ'
+                                : 'Kitchen ready',
+                        'attention':
+                            t.locale.languageCode == 'ar'
+                                ? 'تنبيه حدّده الموظف'
+                                : 'Staff-marked attention',
+                        'decorativeSeating':
+                            t.locale.languageCode == 'ar'
+                                ? 'أشكال الكراسي توضيحية ولا تحدّد عدد المقاعد.'
+                                : 'Chair shapes are illustrative, not seat counts.',
                         'status':
                             t.locale.languageCode == 'ar'
                                 ? 'حالة الخدمة'
