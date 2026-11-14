@@ -23,3 +23,31 @@ Full or partial payment uses the existing order transaction. Persisted bill cont
 Kitchen tickets are separate from payment accounting. A failed print is not marked sent; physical printer delivery remains subject to printer acknowledgement and operator review. No claim of distributed/multi-register synchronization is made.
 
 Validation for waiter-safety increment: 45 combined fake-data regression tests passed, including SQLite transaction rollback/concurrency, split/session persistence through route replacement, layout/Arabic coverage and ordinary tender regressions. Static analysis reports no errors or warnings (four inherited style notices). Route tests use the real shared providers with a lightweight navigation harness, not full POS end-to-end automation. Full-app manual smoke tests and native builds remain release gates.
+
+## Current-bill service states
+
+The floor plan now separates open-bill occupancy from service attention. Queued,
+preparing and ready counts describe persisted kitchen tickets for the validated
+current fulfillment bill ID, never all historical tickets with the same table
+label. Earlier paid orders remain separate in the kitchen board. A failed status
+read is shown as unknown, not as an empty or ready table.
+
+Signed-in staff with the existing sell permission can explicitly mark or clear
+waiter attention and bill requested. The UI labels these as **staff-marked**:
+they do not prove that a customer called, that food was served, or that payment
+was requested or received automatically. Each action records its actor, time,
+bill ID and immutable operation key in a local append-only audit. Expected bill
+and signal revisions reject stale sheets; retries retain the same operation.
+If a save response is uncertain, refresh or retry rather than assuming failure.
+
+These actions require an established current fulfillment session from the
+existing cashier table-order workflow. An open legacy or not-yet-synchronized
+cart without that identity still shows its open-bill information but cannot be
+marked implicitly. Closing or reusing a table does not delete historical marks
+or carry them onto its next bill. No stock, money, payment, printer output,
+customer-call integration or waiter assignment is changed by service marks.
+
+Focused qualification uses fake SQLite and widget tests for replay, stale and
+reused sessions, role/session changes, read-only status lookup, immutable audit,
+Arabic large text and nonmutation. This does not qualify a customer call system,
+multiple registers or physical hardware.

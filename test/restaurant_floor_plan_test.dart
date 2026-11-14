@@ -206,4 +206,57 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets(
+    'service status keeps RTL readable and review separate from open bill',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var opened = 0, reviewed = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          builder:
+              (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(2)),
+                child: child!,
+              ),
+          home: Scaffold(
+            body: Directionality(
+              textDirection: TextDirection.rtl,
+              child: SingleChildScrollView(
+                child: TableFloorPlan(
+                  tables: const ['١'],
+                  positions: const {},
+                  onSave: (_) async {},
+                  onOpen: (_) => opened++,
+                  tableDetails: (_) => 'فاتورة مفتوحة',
+                  busyTables: const {'١'},
+                  attentionTables: const {'١'},
+                  readyTables: const {'١'},
+                  statusDetails:
+                      (_) =>
+                          'انتباه النادل · موظف · انتظار ١ · تحضير ٢ · جاهزة ٣',
+                  onStatus: (_) => reviewed++,
+                  labels: const {...labels, 'status': 'حالة الخدمة'},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('حالة الخدمة'));
+      await tester.tap(find.text('حالة الخدمة'));
+      expect(reviewed, 1);
+      expect(opened, 0);
+      expect(
+        Directionality.of(tester.element(find.text('حالة الخدمة'))),
+        TextDirection.rtl,
+      );
+    },
+  );
 }

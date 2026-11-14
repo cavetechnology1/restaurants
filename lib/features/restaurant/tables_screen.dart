@@ -1,3 +1,6 @@
+import '../../core/database/app_database.dart';
+import '../../core/services/restaurant_table_status.dart';
+import 'table_status_dialog.dart';
 import 'dart:async';
 import 'package:cave_restaurants/core/auth/permissions.dart';
 import 'package:cave_restaurants/core/services/restaurant_floor_plan.dart';
@@ -34,6 +37,10 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
   List<String>? _tables;
   Map<String, TablePosition> _positions = {};
   Map<String, TableTabSummary> _open = const {};
+  Map<String, RestaurantTableStatus> _statuses = const {};
+  Object? _statusActor;
+  bool _statusFailed = false;
+  int _loadGeneration = 0;
   List<TableOrder> _qrOrders = const [];
   bool _qrLoading = false;
   String? _busyOrder;
@@ -46,7 +53,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
     super.initState();
     _load();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted && TickerMode.valuesOf(context).enabled) _loadQr();
+      if (mounted && TickerMode.valuesOf(context).enabled) _load();
     });
   }
 
@@ -73,16 +80,91 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
+    final actor = ref.read(currentUserProvider);
     final tables = await RestaurantSettings.tables();
     final open = await _svc.openTabs();
     final positions = await RestaurantFloorPlan.load();
-    if (!mounted) return;
+    Map<String, RestaurantTableStatus> statuses = const {};
+    var failed = false;
+    bool valid() =>
+        mounted &&
+        generation == _loadGeneration &&
+        identical(actor, ref.read(currentUserProvider));
+    if (actor != null && roleCan(actor.role, Permission.sell)) {
+      try {
+        statuses = await RestaurantTableStatusStore(
+          AppDatabase.instance.db,
+          authorize: valid,
+        ).read(actorId: actor.id, tables: {...tables, ...open.keys});
+      } catch (_) {
+        failed = true;
+      }
+    }
+    if (!valid()) return;
     setState(() {
       _tables = tables;
       _open = open;
       _positions = positions;
+      _statuses = statuses;
+      _statusActor = actor;
+      _statusFailed = failed;
     });
     _loadQr();
+  }
+
+  String _statusText(String table, bool ar) {
+    if (!identical(_statusActor, ref.read(currentUserProvider)) ||
+        _statusFailed) {
+      return ar
+          ? 'حالة الخدمة غير معروفة · حدّث'
+          : 'Service status unknown · refresh';
+    }
+    final s = _statuses[table];
+    final parts = <String>[
+      _open.containsKey(table)
+          ? (ar ? 'فاتورة مفتوحة' : 'Open bill')
+          : (ar ? 'لا توجد فاتورة مفتوحة' : 'No open bill'),
+      if ((s?.queued ?? 0) > 0)
+        ar ? 'انتظار ${s!.queued}' : 'Queued ${s!.queued}',
+      if ((s?.preparing ?? 0) > 0)
+        ar ? 'تحضير ${s!.preparing}' : 'Preparing ${s!.preparing}',
+      if ((s?.ready ?? 0) > 0) ar ? 'جاهزة ${s!.ready}' : 'Ready ${s!.ready}',
+      if (s?.waiterAttention ?? false)
+        ar ? 'انتباه النادل · موظف' : 'Waiter attention · staff',
+      if (s?.billRequested ?? false)
+        ar ? 'طلب الفاتورة · موظف' : 'Bill requested · staff',
+    ];
+    return parts.join(' · ');
+  }
+
+  Future<void> _reviewStatus(String table) async {
+    final actor = ref.read(currentUserProvider);
+    if (actor == null ||
+        !roleCan(actor.role, Permission.sell) ||
+        !identical(actor, _statusActor) ||
+        _statusFailed) {
+      return;
+    }
+    final s = _statuses[table] ?? const RestaurantTableStatus();
+    bool valid() => mounted && identical(actor, ref.read(currentUserProvider));
+    var dialogActive = true;
+    await showDialog<bool>(
+      context: context,
+      builder:
+          (_) => TableStatusDialog(
+            actor: actor,
+            table: table,
+            status: s,
+            store: RestaurantTableStatusStore(
+              AppDatabase.instance.db,
+              authorize: () => dialogActive && valid(),
+            ),
+            arabic: AppLocalizations.of(context).locale.languageCode == 'ar',
+          ),
+    );
+    dialogActive = false;
+    if (valid()) await _load();
   }
 
   Future<void> _loadQr() async {
@@ -233,6 +315,26 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                     ],
                   ),
                   Text(t.tr('tablesSubtitle')),
+                  const SizedBox(height: 8),
+                  Text(
+                    t.locale.languageCode == 'ar'
+                        ? 'الألوان: طلب موظف، أو تذكرة جاهزة. حالات المطبخ تخص الجلسة الحالية فقط. الطلبات المدفوعة السابقة تُراجع في لوحة المطبخ.'
+                        : 'Colors highlight staff attention or ready tickets. Kitchen counts belong only to the current bill session. Earlier paid orders remain separate in the kitchen board.',
+                  ),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed:
+                          () => Navigator.pushNamed(context, Routes.kitchen),
+                      icon: const Icon(Icons.soup_kitchen_outlined),
+                      label: Text(
+                        t.locale.languageCode == 'ar'
+                            ? 'لوحة المطبخ والطلبات السابقة'
+                            : 'Kitchen board and earlier orders',
+                      ),
+                    ),
+                  ),
+
                   const SizedBox(height: 16),
                   // Off the plan: open bills can still be closed.
                   if (!(ref.watch(restaurantPlanProvider).valueOrNull ?? true))
@@ -353,6 +455,34 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                       },
                       onOpen: _openTable,
                       busyTables: _open.keys.toSet(),
+                      attentionTables:
+                          identical(
+                                    _statusActor,
+                                    ref.watch(currentUserProvider),
+                                  ) &&
+                                  !_statusFailed
+                              ? {
+                                for (final e in _statuses.entries)
+                                  if (e.value.waiterAttention ||
+                                      e.value.billRequested)
+                                    e.key,
+                              }
+                              : const {},
+                      readyTables:
+                          identical(
+                                    _statusActor,
+                                    ref.watch(currentUserProvider),
+                                  ) &&
+                                  !_statusFailed
+                              ? {
+                                for (final e in _statuses.entries)
+                                  if (e.value.ready > 0) e.key,
+                              }
+                              : const {},
+                      statusDetails:
+                          (table) =>
+                              _statusText(table, t.locale.languageCode == 'ar'),
+                      onStatus: _reviewStatus,
                       tableDetails: (table) {
                         final tab = _open[table];
                         return tab == null
@@ -361,6 +491,10 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                       },
                       labels: {
                         'title': t.tr('floorPlanTitle'),
+                        'status':
+                            t.locale.languageCode == 'ar'
+                                ? 'حالة الخدمة'
+                                : 'Service status',
                         'edit': t.tr('floorPlanEdit'),
                         'save': t.tr('save'),
                         'cancel': t.tr('cancel'),

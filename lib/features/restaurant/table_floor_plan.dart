@@ -15,8 +15,15 @@ class TableFloorPlan extends StatefulWidget {
     required this.busyTables,
     required this.labels,
     this.canEdit = false,
+    this.statusDetails,
+    this.onStatus,
+    this.attentionTables = const {},
+    this.readyTables = const {},
   });
   final bool canEdit;
+  final Set<String> attentionTables, readyTables;
+  final String Function(String)? statusDetails;
+  final ValueChanged<String>? onStatus;
   final List<String> tables;
   final Map<String, TablePosition> positions;
   final Future<void> Function(Map<String, TablePosition>) onSave;
@@ -138,7 +145,8 @@ class _TableFloorPlanState extends State<TableFloorPlan> {
               1.0,
               MediaQuery.textScalerOf(context).scale(20) / 20,
             );
-            final tileHeight = 116.0 * textScale;
+            final tileHeight =
+                (widget.statusDetails == null ? 116.0 : 248.0) * textScale;
             final height = math.max(
               tileHeight + 100.0,
               (widget.tables.length / 4).ceil() * (tileHeight + 29),
@@ -198,7 +206,11 @@ class _TableFloorPlanState extends State<TableFloorPlan> {
                                   textDirection: contentDirection,
                                   child: Material(
                                     color:
-                                        busy
+                                        widget.attentionTables.contains(name)
+                                            ? cs.errorContainer
+                                            : widget.readyTables.contains(name)
+                                            ? cs.tertiaryContainer
+                                            : busy
                                             ? cs.primaryContainer
                                             : cs.surfaceContainerHigh,
                                     borderRadius: BorderRadius.circular(18),
@@ -211,7 +223,7 @@ class _TableFloorPlanState extends State<TableFloorPlan> {
                                       child: Semantics(
                                         button: !_editing,
                                         label:
-                                            '${label('table')} $name, ${widget.tableDetails(name)}',
+                                            '${label('table')} $name, ${widget.tableDetails(name)}, ${widget.statusDetails?.call(name) ?? ''}',
                                         child: Padding(
                                           padding: const EdgeInsets.all(12),
                                           child: Column(
@@ -243,6 +255,31 @@ class _TableFloorPlanState extends State<TableFloorPlan> {
                                                   ),
                                                 ],
                                               ),
+                                              if (widget.statusDetails !=
+                                                  null) ...[
+                                                const SizedBox(height: 6),
+                                                Text(
+                                                  widget.statusDetails!(name),
+                                                  maxLines: 4,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style:
+                                                      Theme.of(
+                                                        context,
+                                                      ).textTheme.labelMedium,
+                                                ),
+                                                if (!_editing &&
+                                                    widget.onStatus != null)
+                                                  TextButton(
+                                                    onPressed:
+                                                        () => widget.onStatus!(
+                                                          name,
+                                                        ),
+                                                    child: Text(
+                                                      label('status'),
+                                                    ),
+                                                  ),
+                                              ],
                                               const Spacer(),
                                               Text(
                                                 widget.tableDetails(name),
