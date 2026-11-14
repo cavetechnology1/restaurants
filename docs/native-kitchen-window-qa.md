@@ -92,3 +92,23 @@ startup; this is a functional pass, not an error-log-clean claim. These are
 isolated fake preview/chef windows, not physical titlebar/touchscreen,
 secondary-monitor, fullscreen kiosk or printer qualification. Ingredient
 consumption activation and unrelated release gates remain unchanged.
+
+## Main-board acceptance mode (source ready, native execution pending)
+
+`--main-board` is exclusive with preview modes. It mounts the actual local
+kitchen board with fake SQLite/provider overrides. The printer factory throws
+and counts if called. QA activates the actual widget callbacks to open the
+first-print confirmation and cancel it, then checks zero attempts/discovery.
+It appends an owner-authorized disabled kitchen route and a second ticket,
+checks its screen-only status and absence of a print action, and opens the
+real chef window through the board's named-staff confirmation. The child then
+performs the existing exact-key transition/retry and session-lock checks.
+The main engine verifies child closure, three total status events (two sends,
+one transition), one frozen print job, zero attempts, unchanged fake economic
+rows and zero printer/network/product-storage calls.
+
+This uses programmatic activation of actual widget callbacks, not a physical
+pointer/touch event or printer. Route disabling uses the real queue service,
+not a Settings screen exercise. The provider scope is unmounted/disposed before
+its fake database closes. No native result is implied by source analysis or
+runner evidence-validation tests.

@@ -52,6 +52,14 @@ class EvidenceTests(unittest.TestCase):
         for key in child:
             changed=copy.deepcopy(done);del changed['child'][key]
             with self.assertRaises(RuntimeError):qa.validate_preview_done(changed,'t','s',Path('/fake'),1,'ipc')
+    def test_main_board_requires_cancel_screen_only_and_zero_printing(self):
+        d=self.evidence();d.update(statusEvents=3,mainBoard=True,printCancel=True,screenOnly=True,printAttempts=0,hardwareRequests=0)
+        qa.validate_done(d,'token','sha',Path('/fake'),123,main_board=True)
+        for key in ['mainBoard','printCancel','screenOnly','printAttempts','hardwareRequests']:
+            changed=copy.deepcopy(d);del changed[key]
+            with self.assertRaises(RuntimeError):qa.validate_done(changed,'token','sha',Path('/fake'),123,main_board=True)
+        d['printAttempts']=1
+        with self.assertRaises(RuntimeError):qa.validate_done(d,'token','sha',Path('/fake'),123,main_board=True)
     def test_source_fingerprint_is_full_dart_digest(self):
         self.assertRegex(qa.source_sha(),r'^[a-f0-9]{64}$')
 if __name__=='__main__':unittest.main()

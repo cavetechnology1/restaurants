@@ -3,6 +3,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_restaurants/core/providers/providers.dart';
+import 'package:cave_restaurants/core/services/local_print_queue.dart';
+import 'package:cave_restaurants/core/services/local_kitchen_fulfillment.dart';
+import 'package:cave_restaurants/features/restaurant/local_kitchen_board_screen.dart';
+import 'package:cave_restaurants/features/restaurant/local_kitchen_recovery_panel.dart';
+import 'package:cave_restaurants/features/restaurant/local_print_review_screen.dart';
+import 'package:cave_restaurants/features/restaurant/local_print_hardware_screen.dart';
+
 import 'package:window_manager/window_manager.dart';
 import 'package:cave_restaurants/features/customer_display/customer_display_window_app.dart';
 import 'package:cave_restaurants/features/customer_display/display_models.dart';
@@ -95,6 +104,31 @@ bool rendered(String value) {
   return found;
 }
 
+Element? findElement(bool Function(Widget) match) {
+  Element? found;
+  void visit(Element e) {
+    if (match(e.widget)) found = e;
+    e.visitChildren(visit);
+  }
+
+  WidgetsBinding.instance.rootElement?.visitChildren(visit);
+  return found;
+}
+
+Future<void> activate(Key key) async {
+  await until(
+    () async =>
+        findElement(
+          (w) => w.key == key && w is ButtonStyleButton && w.onPressed != null,
+        ) !=
+        null,
+    'Actual enabled widget missing: $key',
+  );
+  final e = findElement((w) => w.key == key && w is ButtonStyleButton)!;
+  (e.widget as ButtonStyleButton).onPressed!();
+  await Future<void>.delayed(const Duration(milliseconds: 100));
+}
+
 Future<void> main() async {
   const source = String.fromEnvironment('CAVE_QA_SOURCE_SHA');
   final expected = Platform.environment['CAVE_NATIVE_QA_EXECUTABLE'];
@@ -160,6 +194,8 @@ Future<void> main() async {
   try {
     final window = await WindowController.fromCurrentEngine();
     final previewMode = Platform.environment['CAVE_CUSTOMER_PREVIEW_QA'];
+    final mainBoard = Platform.environment['CAVE_MAIN_BOARD_QA'] == '1';
+    check(!mainBoard || previewMode == null, 'Exclusive QA mode required');
     if (previewMode != null) {
       check(['ipc', 'native'].contains(previewMode), 'Unknown preview QA mode');
       check(
@@ -343,11 +379,13 @@ Future<void> main() async {
           );
       final first = await request('list', {});
       check(
-        first['locked'] == false && (first['tickets'] as List).length == 1,
+        first['locked'] == false &&
+            (first['tickets'] as List).length == (mainBoard ? 2 : 1),
         'Child paired read failed',
       );
       await until(
-        () async => rendered('QA Chef') && rendered('QA soup'),
+        () async =>
+            rendered(mainBoard ? 'QA Owner' : 'QA Chef') && rendered('QA soup'),
         'Child board did not render original staff/ticket',
       );
       final command = {
@@ -366,8 +404,14 @@ Future<void> main() async {
       );
       final next = await request('list', {});
       check(
-        (next['tickets'] as List).single['version'] == 2 &&
-            (next['tickets'] as List).single['status'] == 'preparing',
+        (next['tickets'] as List).singleWhere(
+                  (t) => t['id'] == 'qa-ticket',
+                )['version'] ==
+                2 &&
+            (next['tickets'] as List).singleWhere(
+                  (t) => t['id'] == 'qa-ticket',
+                )['status'] ==
+                'preparing',
         'Wrong child status',
       );
       marker('child-advanced', {
@@ -407,6 +451,8 @@ Future<void> main() async {
     );
     sqfliteFfiInit();
     Map<String, Object?>? completion;
+    ProviderContainer? boardScope;
+    var hardwareRequests = 0;
     final db = await databaseFactoryFfi.openDatabase('$root/fake-kitchen.db');
     try {
       await db.execute(
@@ -429,6 +475,18 @@ Future<void> main() async {
         await db.insert(table, {'id': 1, 'marker': 'unchanged'});
       }
       final store = LocalKitchenTicketStore(db);
+      final queue = LocalPrintQueue(
+        db,
+        authorize: () => true,
+        destinations: {'fake-kitchen'},
+      );
+      if (mainBoard) {
+        await queue.selectDestination(
+          actorId: 2,
+          role: LocalPrintRole.kitchen,
+          destination: 'fake-kitchen',
+        );
+      }
       await store.send(
         operationId: 'qa-ticket',
         actorId: 2,
@@ -450,11 +508,107 @@ Future<void> main() async {
         displayName: 'QA Chef',
         role: 'kitchen',
       );
-      await KitchenWindowService.instance.open(
-        store: store,
-        actor: current,
-        currentUser: () => current,
-      );
+      if (mainBoard) {
+        current = const UserSession(
+          id: 2,
+          username: 'qa-owner',
+          displayName: 'QA Owner',
+          role: 'owner',
+        );
+        boardScope = ProviderContainer(
+          overrides: [
+            localKitchenTicketStoreProvider.overrideWithValue(store),
+            localKitchenRecoveryStoreFactoryProvider.overrideWithValue(
+              (authorize) =>
+                  LocalKitchenFulfillmentStore(db, authorize: authorize),
+            ),
+            localPrintQueueFactoryProvider.overrideWithValue(
+              (authorize, catalog) => LocalPrintQueue(
+                db,
+                authorize: authorize,
+                destinations: catalog,
+              ),
+            ),
+            localPrintHardwareFactoryProvider.overrideWithValue((authorize) {
+              hardwareRequests++;
+              throw StateError('QA hardware access forbidden');
+            }),
+          ],
+        );
+        boardScope.read(currentUserProvider.notifier).state = current;
+        runApp(
+          UncontrolledProviderScope(
+            container: boardScope,
+            child: const MaterialApp(
+              home: Scaffold(body: LocalKitchenBoardScreen()),
+            ),
+          ),
+        );
+        await activate(const ValueKey('kitchen-print-qa-ticket'));
+        await until(
+          () async =>
+              rendered('Print kitchen ticket?') && rendered('fake-kitchen'),
+          'Print confirmation not rendered',
+        );
+        final cancel = findElement(
+          (w) =>
+              w is TextButton &&
+              w.child is Text &&
+              (w.child as Text).data == 'Cancel',
+        );
+        check(cancel != null, 'Actual print Cancel missing');
+        (cancel!.widget as TextButton).onPressed!();
+        await until(
+          () async => !rendered('Print kitchen ticket?'),
+          'Print dialog not canceled',
+        );
+        check(
+          (await db.query(LocalPrintQueue.attempts)).isEmpty &&
+              hardwareRequests == 0,
+          'Cancel attempted printing',
+        );
+        await queue.clearDestination(actorId: 2, role: LocalPrintRole.kitchen);
+        await store.send(
+          operationId: 'qa-screen-only',
+          actorId: 2,
+          billSessionId: 'qa-screen-bill',
+          expectedRevision: 0,
+          tableLabel: 'Screen only',
+          dispatch: const [
+            LocalKitchenLine(
+              lineId: 'screen-line',
+              productId: 2,
+              name: 'QA salad',
+              quantityMicros: 1000000,
+            ),
+          ],
+        );
+        await until(
+          () async => rendered(
+            'Chef screen only; no printer was assigned to this ticket.',
+          ),
+          'Board-only status not rendered',
+        );
+        check(
+          findElement(
+                (w) => w.key == const ValueKey('kitchen-print-qa-screen-only'),
+              ) ==
+              null,
+          'Board-only print action offered',
+        );
+        await activate(const Key('local-kitchen-open-window'));
+        await until(
+          () async => rendered('QA Owner'),
+          'Named operator confirmation missing',
+        );
+        await activate(const Key('kitchen-window-confirm'));
+      } else {
+        await KitchenWindowService.instance.open(
+          store: store,
+          actor: current,
+          currentUser: () => current,
+        );
+      }
       await until(
         () async => File('$root/child-advanced.json').existsSync(),
         'Child did not advance',
@@ -477,10 +631,12 @@ Future<void> main() async {
       final args = KitchenWindowArgs.decode(children.single.arguments);
       check(args.token == advanced['binding'], 'Child binding mismatch');
       check(
-        (await db.query(LocalKitchenTicketStore.events)).length == 2,
+        (await db.query(LocalKitchenTicketStore.events)).length ==
+            (mainBoard ? 3 : 2),
         'Duplicate kitchen transition',
       );
       current = null;
+      boardScope?.read(currentUserProvider.notifier).state = null;
       await until(
         () async => File('$root/child-done.json').existsSync(),
         'Child did not clear after session lock',
@@ -514,13 +670,33 @@ Future<void> main() async {
         network.calls == 0 && printerCalls == 0 && pathCalls == 0,
         'Main forbidden effect',
       );
+      if (mainBoard) {
+        check(
+          (await db.query(LocalPrintQueue.attempts)).isEmpty &&
+              hardwareRequests == 0,
+          'Unexpected print activity',
+        );
+        check(
+          (await db.query(LocalPrintQueue.jobs)).length == 1,
+          'Wrong frozen print job count',
+        );
+        runApp(const SizedBox.shrink());
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        boardScope?.dispose();
+        boardScope = null;
+      }
       await db.close();
       completion = {
         'status': 'passed',
         'mainWindowId': window.windowId,
         'childWindowId': advanced['windowId'],
         'childClosed': true,
-        'statusEvents': 2,
+        'statusEvents': mainBoard ? 3 : 2,
+        if (mainBoard) 'mainBoard': true,
+        if (mainBoard) 'printCancel': true,
+        if (mainBoard) 'screenOnly': true,
+        if (mainBoard) 'printAttempts': 0,
+        if (mainBoard) 'hardwareRequests': hardwareRequests,
         'economicUnchanged': true,
         'networkCalls': 0,
         'printerCalls': 0,
@@ -529,6 +705,11 @@ Future<void> main() async {
       };
     } finally {
       await KitchenWindowService.instance.close();
+      if (boardScope != null) {
+        runApp(const SizedBox.shrink());
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        boardScope.dispose();
+      }
       if (db.isOpen) await db.close();
     }
     marker('done', completion);

@@ -25,11 +25,13 @@ def source_sha():
         digest.update(name.encode()+b'\0'+(REPO/name).read_bytes()+b'\0')
     return digest.hexdigest()
 
-def validate_done(done, token, source, executable, pid):
-    if any(done.get(k) != v for k,v in {'status':'passed','token':token,'sourceSha':source,'executable':str(executable),'pid':pid,'childClosed':True,'statusEvents':2,'economicUnchanged':True,'networkCalls':0,'printerCalls':0,'productPathCalls':0}.items()):
+def validate_done(done, token, source, executable, pid, main_board=False):
+    if any(done.get(k) != v for k,v in {'status':'passed','token':token,'sourceSha':source,'executable':str(executable),'pid':pid,'childClosed':True,'statusEvents':3 if main_board else 2,'economicUnchanged':True,'networkCalls':0,'printerCalls':0,'productPathCalls':0}.items()):
         raise RuntimeError('Incomplete main-engine evidence')
     if not isinstance(done.get('mainWindowId'), str) or not done.get('childWindowId') or done['childWindowId'] == done['mainWindowId']:
         raise RuntimeError('Distinct native engine IDs required')
+    if main_board and any(done.get(k)!=v for k,v in {'mainBoard':True,'printCancel':True,'screenOnly':True,'printAttempts':0,'hardwareRequests':0}.items()):
+        raise RuntimeError('Incomplete main board acceptance evidence')
     child = done.get('child', {})
     expected={'status':'passed','token':token,'sourceSha':source,'executable':str(executable),'pid':pid,'windowId':done['childWindowId'],'networkCalls':0,'printerCalls':0,'productPathCalls':0,'databaseOpened':False,'renderedLock':True}
     if any(child.get(k) != v for k,v in expected.items()):
@@ -77,10 +79,13 @@ def await_exact_process(process, executable, timeout=3):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--print-source-sha',action='store_true')
+    parser.add_argument('--main-board',action='store_true')
     parser.add_argument('--customer-preview',choices=['ipc','native'])
     parser.add_argument('--executable')
     parser.add_argument('--qa-temp')
     args=parser.parse_args()
+    if args.main_board and args.customer_preview:
+        parser.error('QA modes are exclusive')
     sha=source_sha()
     if args.print_source_sha:
         print(sha);return
@@ -97,6 +102,8 @@ def main():
     (root/'qa-only').write_text(token)
     (root/'runner.json').write_text(json.dumps({'sourceSha':sha,'bundleSha256':digest,'bundleManifest':manifest,'executable':str(exe),'token':token},indent=2))
     env=dict(os.environ,CAVE_QA_SOURCE_SHA=sha,CAVE_NATIVE_QA_EXECUTABLE=str(exe),CAVE_KITCHEN_QA_ROOT=str(root),CAVE_KITCHEN_QA_TOKEN=token)
+    env.pop('CAVE_MAIN_BOARD_QA',None)
+    if args.main_board: env['CAVE_MAIN_BOARD_QA']='1'
     env.pop('CAVE_CUSTOMER_PREVIEW_QA',None)
     env.pop('CAVE_DISPLAY_DEMO_SHOTS',None)
     if args.customer_preview:
@@ -118,7 +125,7 @@ def main():
                     if args.customer_preview:
                         validate_preview_done(done,token,sha,exe,process.pid,args.customer_preview)
                     else:
-                        validate_done(done,token,sha,exe,process.pid)
+                        validate_done(done,token,sha,exe,process.pid,main_board=args.main_board)
                     if source_sha()!=sha or helpers.bundle_manifest(exe.parents[2])[1]!=digest:
                         raise RuntimeError('QA source or bundle changed during run')
                     print(f"PASS actual paired engines {args.customer_preview or 'kitchen'}; retained {root}",flush=True)
