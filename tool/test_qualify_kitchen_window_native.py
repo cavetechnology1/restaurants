@@ -39,7 +39,7 @@ class EvidenceTests(unittest.TestCase):
         process.terminate.assert_not_called();process.kill.assert_not_called()
     def test_preview_requires_matching_mode_and_live_parent(self):
         child={'token':'t','sourceSha':'s','executable':'/fake','pid':1,'windowId':'child',
-               'renderedPreview':True,'databaseOpened':False,'networkCalls':0,'printerCalls':0,'productPathCalls':0}
+               'renderedPreview':True,'pairedControl':True,'databaseOpened':False,'networkCalls':0,'printerCalls':0,'productPathCalls':0}
         done={'status':'passed','token':'t','sourceSha':'s','executable':'/fake','pid':1,
               'mode':'ipc','childClosed':True,'parentRendered':True,'databaseOpened':False,
               'networkCalls':0,'printerCalls':0,'productPathCalls':0,'mainWindowId':'main',

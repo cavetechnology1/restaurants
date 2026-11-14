@@ -193,6 +193,13 @@ Future<void> main() async {
           await windowManager.close();
           return null;
         });
+        check(
+          await control
+                  .invokeMethod('pair-check', token)
+                  .timeout(const Duration(seconds: 5)) ==
+              'paired',
+          'QA preview control pair not registered',
+        );
         await until(
           () async => rendered('QA preview only'),
           'Preview not rendered',
@@ -205,12 +212,21 @@ Future<void> main() async {
           'windowId': window.windowId,
           'databaseOpened': false,
           'renderedPreview': true,
+          'pairedControl': true,
           'networkCalls': 0,
           'printerCalls': 0,
           'productPathCalls': 0,
         });
         return;
       }
+      // Bidirectional callers must register; construction alone does not pair.
+      await control.setMethodCallHandler((call) async {
+        check(
+          call.method == 'pair-check' && call.arguments == token,
+          'Unknown child QA control',
+        );
+        return 'paired';
+      });
       runApp(const MaterialApp(home: Scaffold(body: Text('QA parent alive'))));
       final child = await WindowController.create(
         WindowConfiguration(
@@ -291,6 +307,7 @@ Future<void> main() async {
           'Native close not observed',
         );
       }
+      await control.setMethodCallHandler(null);
       marker('done', {
         'status': 'passed',
         'mode': previewMode,

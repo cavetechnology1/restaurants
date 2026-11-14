@@ -45,7 +45,7 @@ def validate_preview_done(done, token, source, executable, pid, mode):
         raise RuntimeError('Distinct preview engine required')
     child=done.get('child',{})
     expected={'token':token,'sourceSha':source,'executable':str(executable),'pid':pid,
-              'windowId':done['childWindowId'],'renderedPreview':True,'databaseOpened':False,
+              'windowId':done['childWindowId'],'renderedPreview':True,'pairedControl':True,'databaseOpened':False,
               'networkCalls':0,'printerCalls':0,'productPathCalls':0}
     if any(child.get(k)!=v for k,v in expected.items()):
         raise RuntimeError('Incomplete preview child evidence')
