@@ -93,7 +93,7 @@ isolated fake preview/chef windows, not physical titlebar/touchscreen,
 secondary-monitor, fullscreen kiosk or printer qualification. Ingredient
 consumption activation and unrelated release gates remain unchanged.
 
-## Main-board acceptance mode (source ready, native execution pending)
+## Main-board acceptance mode
 
 `--main-board` is exclusive with preview modes. It mounts the actual local
 kitchen board with fake SQLite/provider overrides. The printer factory throws
@@ -112,3 +112,23 @@ pointer/touch event or printer. Route disabling uses the real queue service,
 not a Settings screen exercise. The provider scope is unmounted/disposed before
 its fake database closes. No native result is implied by source analysis or
 runner evidence-validation tests.
+
+### Verified native main-board run, 2026-11-14
+
+Source `9e88ab3b6a17f63b43731ff864a527967589a7b2` passed the actual
+main-board mode and a separate paired-chef regression. The signed isolated QA
+bundle manifest SHA-256 was
+`fa8d0047e4d7f002f7d03b3ffb4f723b44a0043c2af7d91e52783a07ceb2b1f0`;
+709 source files and unchanged source/bundle identities were recorded.
+Main-board evidence includes two distinct window engines, canceled print
+confirmation, screen-only ticket, zero output attempts/discovery requests,
+three logical ticket events, session lock, child close and unchanged economic
+sentinels. Both owned processes exited and were independently verified absent.
+
+Evidence remains under the local `restaurants-native-main-board-20261114-final`
+prefix and two marked QA fixtures. The initial plugin invalid-engine-handle
+warning remains, so this is a functional acceptance pass rather than clean logs.
+The Dart debug VM service is local; zero network counts refer to guarded app
+HTTP calls, not an operating-system network-isolation claim. No physical
+printer or touchscreen was accessed. This does not qualify the newer floor-plan
+service-state controls natively: those currently have fake SQLite/widget tests.

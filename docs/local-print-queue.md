@@ -1,6 +1,6 @@
 # Offline local printer routing and output audit
 
-The local print queue is reachable from Settings as a separate owner/manager page. Opening it only reads the audit; printer discovery requires an explicit action. Discovery capabilities are scoped to the current session and screen. The old Hardware page, receipt preferences and ordinary receipt output paths are unchanged.
+The local print queue is reachable from Settings as a separate owner/manager page. Opening it only reads the audit; printer discovery requires an explicit action. Discovery capabilities are scoped to the current session and screen. This queue is separate from ordinary receipt output; the later cashier selection-safety increment is documented below.
 
 Owners/managers choose exact OS printer-queue identities separately for cashier and kitchen jobs. These identities are not physical serial numbers. Cashier routing here applies only to this audited queue, not the existing receipt path. A kitchen route can be disabled for future tickets to use the chef screen only. Route revisions and prior jobs are immutable; changing or disabling a route never redirects existing jobs.
 
@@ -14,7 +14,7 @@ Canonical ticket JSON is frozen. Rendered PDF bytes can differ across renderer/a
 
 The queue requires one main-process database authority. In-flight coordination is not a cross-process/multi-computer guarantee. Review is paginated. Captured-session checks protect navigation and role changes; retired adapters cannot emit later.
 
-Qualification covers fake SQLite transactions, old-route schema upgrade, disable/re-enable, replay/reopen, canceled/unknown outcomes, fake exact-device adapters, bundled-font rendering and widget actions. No real printer has been invoked for this work. Physical paper, printer-model and touchscreen qualification remain outstanding. Existing receipt paths and ingredient activation are unchanged.
+Qualification covers fake SQLite transactions, old-route schema upgrade, disable/re-enable, replay/reopen, canceled/unknown outcomes, fake exact-device adapters, bundled-font rendering and widget actions. No real printer has been invoked for this work. Physical paper, printer-model and touchscreen qualification remain outstanding. Ingredient activation is unchanged; see the separate receipt-selection qualification below.
 
 ## Verified integration checkpoint
 
