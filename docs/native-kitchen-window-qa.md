@@ -1,4 +1,4 @@
-# Same-PC two-engine kitchen QA (source prepared, not yet run)
+# Same-PC two-engine kitchen QA
 
 Dedicated entrypoint: `integration_test/kitchen_window_native_qa.dart`.
 Opt-in runner: `tool/qualify_kitchen_window_native.py`.
@@ -36,3 +36,17 @@ by this source preparation or the proposed same-screen IPC run.
 ## First native attempt (2026-11-14)
 
 The separate QA bundle built and passed strict deep signature verification. The child produced real IPC/status and rendered session-lock markers, but the run did not complete and is **not a pass**. Investigation identified that the installed macOS window_manager `destroy()` calls application termination; the child handler now uses window-only `close()`. The runner also now waits a bounded three seconds for the spawned process to acquire the exact expected executable identity, while retaining exact checks before signalling and throughout execution. Persistent mismatch never authorizes a signal. Seven pure runner tests pass. Original failure artifacts are retained; native survival must be verified in a fresh run.
+
+
+## Verified bounded native pass (2026-11-14)
+
+A fresh separate QA build at source `804d9b7d3a9ad7802e3762e5e781f6d6ddf43b96` passed the actual same-PC two-engine run after the child-close fix. Independent review matched all 688 recorded source-file hashes and the complete bundle manifest. Strict deep code-signature verification passed. AppInfo and Podfile.lock were restored unchanged.
+
+- Source fingerprint: `338460787335af68e88237939b0621c7c1996700e32663565a5f045a6c74d555`.
+- Bundle SHA-256: `90053730787c662d3728dfc99c8e99524361e224d95a92b185d12fbc4d01adbc`.
+- Actual distinct main/child window IDs were verified. The child rendered the original fake staff/ticket, sent status through the real paired IPC and replayed the same operation without a duplicate transition.
+- Main-session invalidation locked IPC and cleared rendered child ticket data. Closing the child left the main engine alive to verify its disappearance and write completion.
+- Two status events mean initial queued plus one preparing transition. Six fake economic tables remained unchanged; both engines recorded zero guarded network, printer and product-path calls. The child did not open SQLite.
+- The runner stopped its verified owned PID 4771 with exit -15 after completion. Failure and success fixtures are retained separately; no production deployment or ingredient activation occurred.
+
+The successful log retains one startup plugin invalid-engine-handle warning before engine initialization. This is a functional qualification pass, not an error-log-clean claim. Physical touchscreen operation, placement on an actual secondary monitor, Arabic native rendering, printers, application crash recovery and complete release readiness remain outside this run.
