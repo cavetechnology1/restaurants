@@ -1,15 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:cave_restaurants/core/l10n/app_localizations.dart';
 import 'settings_shared.dart';
+import 'restaurants_plan_status_card.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/auth/permissions.dart';
+import '../../../core/providers/providers.dart';
+import '../../restaurant/ingredient_inventory_screen.dart' show ingredientText;
 import '../../restaurant/restaurant_service_map.dart';
 
 /// Honest availability page; no dead login or purchase buttons. The legacy
 /// Shops account/subscription screens must not be used for independent POS.
-class PosServicesPage extends StatelessWidget {
+class PosServicesPage extends ConsumerWidget {
   const PosServicesPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final actor = ref.watch(currentUserProvider);
+    if (actor == null ||
+        !roleCan(actor.role, Permission.manageAccountAndCloud)) {
+      return Text(
+        ingredientText(context, 'Owner access required', 'يلزم حساب المالك'),
+      );
+    }
     final t = AppLocalizations.of(context);
     return SingleChildScrollView(
       padding: kSettingsPagePadding,
@@ -32,12 +44,7 @@ class PosServicesPage extends StatelessWidget {
             t.tr('posAccountsPending'),
           ),
           const SizedBox(height: 16),
-          _section(
-            context,
-            Icons.workspace_premium_outlined,
-            t.tr('posPlansTitle'),
-            t.tr('posPlansPending'),
-          ),
+          const RestaurantsPlanStatusCard(),
         ],
       ),
     );

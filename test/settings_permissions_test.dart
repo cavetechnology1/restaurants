@@ -196,9 +196,10 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: page, matching: find.text('POS plans')),
+      find.descendant(of: page, matching: find.text('Cave Restaurants plans')),
       findsOneWidget,
     );
+    expect(find.text('Online plan checks are not configured.'), findsOneWidget);
     expect(find.text('Cloud Sync'), findsNothing);
     expect(tester.takeException(), isNull);
   });
