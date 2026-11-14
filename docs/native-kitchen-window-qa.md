@@ -67,3 +67,28 @@ The production correction replaces process-wide `destroy()` with window-only
 `close()` for authorized IPC closure, and removes the preview native-close
 listener's redundant destruction. macOS already completes a permitted preview
 close; kiosk mode retains its existing prevent-close guard.
+
+## Customer preview qualification, 2026-11-14
+
+On source `49b1291f85ec008b3362cf4b521282b36622fbd7`, the dedicated
+QA bundle passed three actual paired-engine runs: preview IPC close, preview
+native-delegate close, and the existing kitchen-window regression. Both preview
+modes verified the child disappeared while the original parent remained rendered;
+no product database was opened and guarded network, printer and product-storage
+calls remained zero. The kitchen regression again verified the paired ticket
+transition/retry and staff-session lock. Owned test processes were cleaned up.
+
+The first native-delegate attempt failed before close because the QA main engine
+had not registered its bidirectional control channel. The failure was retained;
+the harness now registers both engines and requires a token-bound handshake in
+its evidence. Assertions were not removed. The final bundle manifest SHA-256 is
+`2695a357e3083294994e64b1ec6203a3524c584b8b473e9f20c331a0334df6d0`,
+with 691 source files recorded by the build wrapper. Logs and manifests are
+retained locally under the `restaurants-native-customer-preview-paired-20261114`
+QA evidence prefix. Strict deep signature verification passed.
+
+The existing initial invalid-engine-handle plugin warning remains before engine
+startup; this is a functional pass, not an error-log-clean claim. These are
+isolated fake preview/chef windows, not physical titlebar/touchscreen,
+secondary-monitor, fullscreen kiosk or printer qualification. Ingredient
+consumption activation and unrelated release gates remain unchanged.
