@@ -30,6 +30,28 @@ class NativeRestartGuardsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 HARNESS.select_boundaries(foreign=True, **{mode: True})
 
+    def test_foreign_ui_is_distinct_and_allows_off_recovery(self):
+        expected = ('foreign_table_card_recorded', 'foreign_ui_whish_unpaid')
+        self.assertEqual(HARNESS.select_boundaries(foreign_ui=True), expected)
+        self.assertEqual(HARNESS.select_boundaries(foreign_ui=True, recovery_off=True), expected)
+        for mode in ('foreign', 'noncash', 'whish', 'cashier', 'table'):
+            with self.assertRaises(ValueError):
+                HARNESS.select_boundaries(foreign_ui=True, **{mode: True})
+
+    def test_foreign_ui_evidence_requires_settlement_and_kitchen_invariants(self):
+        marker = dict(foreignSnapshotVerified=True, actualCashierUiVerified=True,
+                      frozenRate=3, liveRate=9, paymentMethod='card', observedAmount=2,
+                      orders=1, journalTerminal='reviewed', tableRemainingQuantity=1,
+                      logicalKitchenUnchanged=True)
+        HARNESS.validate_foreign_ui_marker(marker, 'foreign_table_card_recorded')
+        for key in marker:
+            bad = dict(marker)
+            bad.pop(key)
+            with self.assertRaises(RuntimeError):
+                HARNESS.validate_foreign_ui_marker(bad, 'foreign_table_card_recorded')
+        marker.update(paymentMethod='whish', observedAmount=4)
+        HARNESS.validate_foreign_ui_marker(marker, 'foreign_ui_whish_unpaid')
+
     def test_whish_backend_is_explicit_and_disjoint(self):
         self.assertEqual(HARNESS.select_boundaries(whish=True), ('whish_begun', 'whish_recorded', 'whish_ack'))
         for flag in ('noncash', 'cashier', 'table', 'recovery_off'):

@@ -102,7 +102,11 @@ def wait_marker(process, exe, root, name, timeout):
     verify_process(process, exe)
     return read_marker(root / name)
 
-def select_boundaries(*, foreign=False, noncash=False, whish=False, cashier=False, table=False, recovery_off=False):
+def select_boundaries(*, foreign_ui=False, foreign=False, noncash=False, whish=False, cashier=False, table=False, recovery_off=False):
+    if foreign_ui:
+        if foreign or noncash or whish or cashier or table:
+            raise ValueError('Foreign UI requires exclusive mode')
+        return ('foreign_table_card_recorded', 'foreign_ui_whish_unpaid')
     if foreign:
         if noncash or whish or cashier or table or recovery_off:
             raise ValueError('Foreign backend requires exclusive mode')
@@ -121,10 +125,25 @@ def select_boundaries(*, foreign=False, noncash=False, whish=False, cashier=Fals
         return ('table_unpaid', 'table_recorded', 'table_receipt', 'table_full_receipt')
     return ('ui_unpaid', 'ui_recorded', 'ui_receipt') if cashier else BOUNDARIES
 
+def validate_foreign_ui_marker(marker, boundary):
+    card = boundary == 'foreign_table_card_recorded'
+    if boundary not in ('foreign_table_card_recorded', 'foreign_ui_whish_unpaid'):
+        raise ValueError('Unknown foreign UI boundary')
+    if (marker.get('foreignSnapshotVerified') is not True or
+            marker.get('actualCashierUiVerified') is not True or
+            marker.get('frozenRate') != 3 or marker.get('liveRate') != 9 or
+            marker.get('paymentMethod') != ('card' if card else 'whish') or
+            marker.get('observedAmount') != (2 if card else 4) or
+            marker.get('orders') != 1 or marker.get('journalTerminal') != 'reviewed' or
+            (card and (marker.get('tableRemainingQuantity') != 1 or
+                       marker.get('logicalKitchenUnchanged') is not True))):
+        raise RuntimeError('Wrong actual foreign UI evidence')
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--print-source-sha', action='store_true')
     parser.add_argument('--whish-journal', action='store_true', help='Three fake full-total manual Whish backend boundaries')
+    parser.add_argument('--foreign-ui', action='store_true', help='Two actual foreign cashier UI restart cases')
     parser.add_argument('--foreign-journal', action='store_true', help='Two frozen foreign payment backend boundaries')
     parser.add_argument('--noncash-journal', action='store_true', help='Six card/due backend boundaries, not fresh UI')
     parser.add_argument('--recovery-off', action='store_true', help='UI seed ON, verify/remount OFF')
@@ -134,10 +153,10 @@ def main():
     parser.add_argument('--qa-temp')
     args = parser.parse_args()
     try:
-        boundaries = select_boundaries(foreign=args.foreign_journal, noncash=args.noncash_journal, whish=args.whish_journal, cashier=args.cashier_ui, table=args.table_ui, recovery_off=args.recovery_off)
+        boundaries = select_boundaries(foreign_ui=args.foreign_ui, foreign=args.foreign_journal, noncash=args.noncash_journal, whish=args.whish_journal, cashier=args.cashier_ui, table=args.table_ui, recovery_off=args.recovery_off)
     except ValueError as error:
         parser.error(str(error))
-    args.cashier_ui = args.cashier_ui or args.table_ui
+    args.cashier_ui = args.cashier_ui or args.table_ui or args.foreign_ui
     sha = source_sha()
     if args.print_source_sha:
         print(sha)
@@ -197,6 +216,8 @@ def main():
                             raise RuntimeError('Worker did not terminate by requested SIGKILL')
                     else:
                         unpaid = boundary in ('begun', 'no_cash', 'ui_unpaid', 'table_unpaid', 'card_begun', 'due_begun', 'whish_begun', 'foreign_whish_begun')
+                        if args.foreign_ui:
+                            validate_foreign_ui_marker(marker, boundary)
                         if args.foreign_journal and (marker.get('foreignSnapshotVerified') is not True or marker.get('frozenRate') != 3 or marker.get('liveRate') != 9 or marker.get('paymentMethod') != boundary.split('_')[1] or marker.get('observedAmount') != (4 if unpaid else 2)):
                             raise RuntimeError('Wrong frozen foreign evidence')
                         if args.recovery_off and (marker.get('recoveryModeOff') is not True or marker.get('newSaleEnabled') is not False):

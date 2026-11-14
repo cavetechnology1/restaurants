@@ -40,3 +40,38 @@ and dedicated QA-container temporary-directory arguments. Existing executable,
 PID, token, source fingerprint, whole-bundle, completion and failure-marker
 checks remain unchanged. Fixtures are retained. No real provider, refund,
 printer, customer record or payment is involved.
+
+## Actual cashier UI host-process follow-up
+
+The separate `--foreign-ui --recovery-off` mode now passed two actual cashier
+UI SIGKILL/reopen cases in host Flutter test processes:
+
+- Partial-table card: actual local Send creates one logical two-unit kitchen
+  ticket, repeat Send does not duplicate it, and one unit is selected for payment.
+  The operator records EUR 6 at the original rate 3 toward a USD 4 sale; the
+  process is killed before commit. Restart with live rate 9 and new-sale mode OFF
+  retries only the original recorded request, reviews one receipt and deducts
+  50g once. The payable table remainder is one; original kitchen ticket/lines
+  stay unchanged, with ordered/dispatched two, payable baseline one and no
+  pending dispatch. The control table stays unchanged.
+- Unknown Whish: the actual original-currency payment dialog is canceled and the
+  process is killed with unresolved outcome, not inferred nonpayment. After
+  restart with changed live rate/recipient and new-sale mode OFF, recovery shows
+  the original offer. A fake operator explicitly records an already-confirmed
+  original EUR 12 transfer, then retries/reviews one USD 4 sale and one 50g
+  consumption. No provider is contacted or charged.
+
+Both passed again on the final frozen source in `restaurants-foreign-ui-final.log`,
+including assertions that printer routes, jobs and attempts remain empty. The
+marked SQLite fixtures remain retained. Twelve runner guard tests passed;
+analysis found zero errors/warnings and one unchanged braces-style informational
+notice. The existing cashier/split/mode baseline passed 21 tests separately. Earlier fixture failures remain preserved: an overlaid Pay tap,
+legacy sent-counter expectations incompatible with real logical Send, Whish
+option readiness, and an incorrect expected warning string were corrected.
+No production code or warning was changed to make these tests pass.
+
+This is actual cashier UI in host test processes, **not packaged-native evidence**.
+The native runner has the matching guarded selector, but must be rebuilt and run
+against the latest fingerprint before claiming native qualification. Automatic
+consumption remains OFF. Physical payment, printing, touchscreen targeting and
+multi-register operation are not covered by these two cases.

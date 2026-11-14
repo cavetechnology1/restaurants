@@ -1,3 +1,6 @@
+import 'package:cave_restaurants/core/services/local_kitchen_fulfillment.dart';
+import 'package:cave_restaurants/core/services/whish_settings.dart';
+import 'package:cave_restaurants/core/services/ingredient_checkout_coordinator.dart';
 import 'package:cave_restaurants/core/services/product_stock_config.dart';
 import 'package:cave_restaurants/core/services/order_stock_provenance.dart';
 // Fake-data UI driver only. No product main, real payment or printer.
@@ -65,11 +68,21 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
   final offValue = Platform.environment['CAVE_QA_RECOVERY_OFF'] ?? '0';
   if (!['0', '1'].contains(offValue)) throw StateError('Invalid recovery mode');
   final recoveryOff = offValue == '1';
-  final table = boundary.startsWith('table_');
+  final foreign = boundary.startsWith('foreign_');
+  final whish = boundary == 'foreign_ui_whish_unpaid';
+  final table =
+      boundary.startsWith('table_') ||
+      boundary == 'foreign_table_card_recorded';
   final full = boundary == 'table_full_receipt';
   final unpaid = boundary.endsWith('_unpaid');
   final recorded = boundary.endsWith('_recorded');
   final receipt = boundary.endsWith('_receipt');
+  final noCash = unpaid && !foreign;
+  final ownsInput = !tester.testTextInput.isRegistered;
+  if (ownsInput) {
+    tester.testTextInput.register();
+    addTearDown(tester.testTextInput.unregister);
+  }
   const tableName = 'QA A';
   final temp = Directory.systemTemp.resolveSymbolicLinksSync();
   if (!RegExp(r'^[a-f0-9]{32}$').hasMatch(token) ||
@@ -80,6 +93,8 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
       File('$root/qa-only').readAsStringSync() != token ||
       !['seed', 'verify'].contains(mode) ||
       ![
+        'foreign_table_card_recorded',
+        'foreign_ui_whish_unpaid',
         'ui_unpaid',
         'ui_recorded',
         'ui_receipt',
@@ -162,7 +177,7 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
       await AppDatabase.instance.db.update(
         'table_tabs',
         {
-          'sent': jsonEncode({'${product.id}': 2}),
+          'sent': jsonEncode(foreign ? <String, int>{} : {'${product.id}': 2}),
         },
         where: 'table_name=?',
         whereArgs: [tableName],
@@ -172,6 +187,54 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
   final pause = _PauseBeforeCommit(currentUser: () => actor);
   var container = ProviderContainer(
     overrides: [
+      if (foreign)
+        currencyListProvider.overrideWith(
+          (ref) async => [
+            CurrencyEntity(
+              code: 'USD',
+              name: 'Dollar',
+              symbol: r'$',
+              rateToBase: 1,
+              isBase: true,
+            ),
+            CurrencyEntity(
+              code: 'EUR',
+              name: 'Euro',
+              symbol: 'E',
+              rateToBase: mode == 'seed' ? 3 : 9,
+            ),
+          ],
+        ),
+      if (foreign)
+        activeCurrencyListProvider.overrideWith(
+          (ref) async => [
+            CurrencyEntity(
+              code: 'USD',
+              name: 'Dollar',
+              symbol: r'$',
+              rateToBase: 1,
+              isBase: true,
+            ),
+            CurrencyEntity(
+              code: 'EUR',
+              name: 'Euro',
+              symbol: 'E',
+              rateToBase: mode == 'seed' ? 3 : 9,
+            ),
+          ],
+        ),
+      if (foreign)
+        posDisplayCurrencyProvider.overrideWith((ref) async => 'EUR'),
+      if (whish)
+        whishSettingsProvider.overrideWith(
+          (ref) async => WhishSettings(
+            enabled: true,
+            phone:
+                mode == 'seed'
+                    ? 'QA-ORIGINAL-RECIPIENT'
+                    : 'QA-CHANGED-RECIPIENT',
+          ),
+        ),
       ingredientCashierEnabledProvider.overrideWithValue(
         !(mode == 'verify' && recoveryOff),
       ),
@@ -242,13 +305,45 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
         (jsonDecode(rows.single['items'] as String) as List).single['qty'],
         qty,
       );
-      expect(jsonDecode(rows.single['sent'] as String), {'${product.id}': qty});
+      expect(
+        jsonDecode(rows.single['sent'] as String),
+        foreign ? <String, int>{} : {'${product.id}': qty},
+      );
     }
   }
 
   if (mode == 'seed') {
     if (table) {
       await until(find.text('Split bill'));
+      if (foreign) {
+        final send = find.byKey(const Key('local-kitchen-send'));
+        await until(send);
+        await tester.ensureVisible(send);
+        await tester.tap(send);
+        var queued = false;
+        for (var i = 0; i < 160 && !queued; i++) {
+          await drain();
+          queued =
+              (await tester.runAsync(
+                () async =>
+                    (await db.query('local_kitchen_tickets_v1')).length == 1,
+              ))!;
+        }
+        expect(queued, true);
+        await tester.tap(send);
+        for (var i = 0; i < 12; i++) {
+          await drain();
+        }
+        await tester.runAsync(() async {
+          expect(await db.query('local_kitchen_tickets_v1'), hasLength(1));
+          expect(
+            (await db.query(
+              'local_kitchen_lines_v1',
+            )).single['quantity_micros'],
+            2000000,
+          );
+        });
+      }
       if (!full) {
         await tester.tap(find.text('Split bill'));
         await until(find.text('Pay this part'));
@@ -265,24 +360,82 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
         expect(container.read(tableSplitRestProvider)!.single.qty, 1);
       }
     }
+    if (foreign) {
+      final method = find.byType(DropdownButtonFormField<String>);
+      await until(method);
+      if (whish) {
+        for (var i = 0; i < 160; i++) {
+          final dropdown = tester.widget<DropdownButtonFormField<String>>(
+            method,
+          );
+          final inner = find.descendant(
+            of: method,
+            matching: find.byType(DropdownButton<String>),
+          );
+          if (dropdown.onChanged != null &&
+              inner.evaluate().isNotEmpty &&
+              tester
+                  .widget<DropdownButton<String>>(inner)
+                  .items!
+                  .any((x) => x.value == 'whish'))
+            break;
+          await drain();
+        }
+      }
+      await tester.ensureVisible(method);
+      await tester.tap(method);
+      for (var i = 0; i < 12; i++) {
+        await drain();
+      }
+      await tester.tap(find.text(whish ? 'Whish' : 'Card').last);
+      for (var i = 0; i < 12; i++) {
+        await drain();
+      }
+    }
     final pay = find.widgetWithIcon(FilledButton, Icons.payment);
     await until(pay);
     await tester.ensureVisible(pay);
-    await tester.tap(pay);
+    await until(pay.hitTestable());
+    await tester.tap(pay.hitTestable());
     await until(find.textContaining('QA flour'));
     await tester.tap(find.textContaining('QA flour'));
     await tester.pump();
     await tester.tap(find.text('Use selected versions'));
-    await until(find.text('Confirm'));
-    await tester.tap(
-      find.descendant(
-        of: find.ancestor(
-          of: find.text('Confirm'),
-          matching: find.byType(AlertDialog),
+    if (foreign) {
+      await until(
+        find.text(whish ? 'Pay with Whish' : 'Record confirmed card payment'),
+      );
+      if (whish) {
+        await tester.tap(find.text('Cancel').hitTestable());
+      } else {
+        final amount = find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(amount, '6');
+        await drain();
+        expect(tester.widget<TextField>(amount).controller!.text, '6');
+        await tester.tap(
+          find
+              .descendant(
+                of: find.byType(AlertDialog),
+                matching: find.text('Confirm'),
+              )
+              .hitTestable(),
+        );
+      }
+    } else {
+      await until(find.text('Confirm'));
+      await tester.tap(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Confirm'),
+            matching: find.byType(AlertDialog),
+          ),
+          matching: find.text(unpaid ? 'Cancel' : 'Confirm'),
         ),
-        matching: find.text(unpaid ? 'Cancel' : 'Confirm'),
-      ),
-    );
+      );
+    }
     if (recorded) {
       for (var i = 0; i < 160 && !pause.reached; i++) {
         await drain();
@@ -292,7 +445,9 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
       await until(
         find.text(
           unpaid
-              ? 'Cash outcome is unknown. Do not collect again.'
+              ? (whish
+                  ? 'Whish outcome is unknown. Check the original transfer; do not ask for payment again.'
+                  : 'Cash outcome is unknown. Do not collect again.')
               : 'Review recorded receipt',
         ),
       );
@@ -316,6 +471,14 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
           'basis': journal['basis'],
           'finalPayload': journal['final_payload'],
           'uiSeedVerified': true,
+          'kitchenTickets':
+              foreign && table
+                  ? await db.query('local_kitchen_tickets_v1')
+                  : null,
+          'kitchenLines':
+              foreign && table
+                  ? await db.query('local_kitchen_lines_v1')
+                  : null,
           'recoveryOffRequested': recoveryOff,
         }),
         flush: true,
@@ -329,7 +492,9 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
   if (!table) expect(container.read(cartProvider), isEmpty);
   final label =
       unpaid
-          ? 'Cash outcome is unknown. Do not collect again.'
+          ? (whish
+              ? 'Whish outcome is unknown. Check the original transfer; do not ask for payment again.'
+              : 'Cash outcome is unknown. Do not collect again.')
           : recorded
           ? 'Retry recorded checkout'
           : 'Review recorded receipt';
@@ -352,6 +517,56 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
     expect((await db.query('orders')).length, receipt ? 1 : 0);
     await assertTable(receipt ? (full ? 0 : 1) : 2);
   });
+  if (foreign) {
+    final payload = IngredientCheckoutPayload.decode(
+      jsonEncode({
+        ...jsonDecode(ready['basis'] as String) as Map<String, dynamic>,
+        'paidAmount': 0.0,
+        'tenderRows': [],
+      }),
+    );
+    expect(payload.offeredPayment!.displayCurrency, 'EUR');
+    expect(
+      payload.offeredPayment!.currencies
+          .singleWhere((c) => c.code == 'EUR')
+          .rateToBase,
+      3,
+    );
+    final live = await tester.runAsync(
+      () => container.read(activeCurrencyListProvider.future),
+    );
+    expect(live!.singleWhere((c) => c.code == 'EUR').rateToBase, 9);
+    if (whish) {
+      expect(payload.offeredPayment!.whishPhone, 'QA-ORIGINAL-RECIPIENT');
+      expect(
+        (await tester.runAsync(
+          () => container.read(whishSettingsProvider.future),
+        ))!.phone,
+        'QA-CHANGED-RECIPIENT',
+      );
+      await tester.tap(
+        find
+            .widgetWithText(
+              TextButton,
+              'Record Whish payment already confirmed',
+            )
+            .hitTestable(),
+      );
+      final amount = find.byKey(const Key('observed-amount-0'));
+      await until(amount);
+      expect(find.textContaining('QA-ORIGINAL-RECIPIENT'), findsWidgets);
+      expect(find.textContaining('QA-CHANGED-RECIPIENT'), findsNothing);
+      await tester.enterText(amount, '12');
+      await drain();
+      expect(tester.widget<TextField>(amount).controller!.text, '12');
+      final submit = find.byKey(const Key('confirm-observed-payment'));
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await until(find.text('Retry recorded checkout'));
+      await tester.tap(find.text('Retry recorded checkout'));
+      await until(find.text('Review recorded receipt'));
+    }
+  }
   if (recorded) {
     await tester.tap(find.text('Retry recorded checkout'));
     await until(find.text('Review recorded receipt'));
@@ -362,7 +577,7 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
     await drain();
   }
   expect(find.text('Confirm'), findsNothing);
-  if (unpaid) {
+  if (noCash) {
     await tester.tap(find.text('Declare no cash collected'));
     await until(find.text('Confirm no cash collected'));
     await tester.enterText(
@@ -372,7 +587,7 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
     await tester.tap(find.text('Confirm no cash collected'));
     await until(find.widgetWithIcon(FilledButton, Icons.payment));
   }
-  if (!unpaid) {
+  if (!noCash) {
     await tester.tap(find.text('Review recorded receipt'));
     if (!table) {
       await until(find.text('Clear current cart'));
@@ -421,7 +636,7 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
       await drain();
     }
     final expectedQty =
-        unpaid
+        noCash
             ? 2
             : full
             ? 0
@@ -442,33 +657,75 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
 
     expect(journal['request_key'], ready['requestKey']);
     expect(journal['basis'], ready['basis']);
-    expect(journal['final_payload'], ready['finalPayload']);
-    expect(journal['terminal_kind'], unpaid ? 'no_cash' : 'reviewed');
-    expect((await db.query('orders')).length, unpaid ? 0 : 1);
-    expect((await db.query('order_tenders')).length, unpaid ? 0 : 1);
+    if (!whish) expect(journal['final_payload'], ready['finalPayload']);
+    if (whish) {
+      final finalMap =
+          jsonDecode(journal['final_payload'] as String)
+              as Map<String, dynamic>;
+      final originalMap =
+          jsonDecode(ready['basis'] as String) as Map<String, dynamic>;
+      expect(finalMap['offeredPayment'], originalMap['offeredPayment']);
+    }
+    expect(journal['terminal_kind'], noCash ? 'no_cash' : 'reviewed');
+    expect((await db.query('orders')).length, noCash ? 0 : 1);
+    expect((await db.query('order_tenders')).length, noCash ? 0 : 1);
     final ingredients = RestaurantIngredientService(db);
     expect(
       await ingredients.balanceMicroUnits(ingredient),
-      unpaid
+      noCash
           ? 1000000000
           : full
           ? 900000000
           : 950000000,
     );
-    if (!unpaid) {
+    if (!noCash) {
       final consumption = await db.query('ingredient_sale_consumption_v1');
       expect(consumption, hasLength(1));
       expect(consumption.single['consumed_micro'], full ? 100000000 : 50000000);
     }
     await assertTable(
-      unpaid
+      noCash
           ? 2
           : full
           ? 0
           : 1,
     );
     expect((await db.query('products')).single['stock_qty'], 20);
+    if (foreign && table) {
+      expect(
+        await db.query('local_kitchen_tickets_v1'),
+        ready['kitchenTickets'],
+      );
+      expect(await db.query('local_kitchen_lines_v1'), ready['kitchenLines']);
+      final ticket = (await db.query('local_kitchen_tickets_v1')).single;
+      final fulfillment = await LocalKitchenFulfillmentStore(
+        db,
+      ).project(billId: ticket['bill_id'] as String, actorId: actor.id);
+      expect(fulfillment.baseline.values, [1000000]);
+      expect(fulfillment.ordered.values.single.quantityMicros, 2000000);
+      expect(fulfillment.dispatched.values, [2000000]);
+      expect(fulfillment.pendingOperation, isNull);
+      expect(fulfillment.closed, false);
+      expect(await db.query('local_print_routes_v1'), isEmpty);
+      expect(await db.query('local_print_jobs_v1'), isEmpty);
+      expect(await db.query('local_print_attempts_v1'), isEmpty);
+    }
+    if (foreign) {
+      final order = (await db.query('orders')).single;
+      expect(order['payment_method'], whish ? 'whish' : 'card');
+      expect(order['paid_amount'], whish ? 4 : 2);
+      final tender = (await db.query('order_tenders')).single;
+      expect(tender['currency_code'], 'EUR');
+      expect(tender['amount'], whish ? 12 : 6);
+      expect(tender['amount_in_base'], whish ? 4 : 2);
+    }
     evidence = {
+      'foreignSnapshotVerified': foreign,
+      'logicalKitchenUnchanged': foreign && table,
+      'frozenRate': foreign ? 3 : null,
+      'liveRate': foreign ? 9 : null,
+      'paymentMethod': foreign ? (whish ? 'whish' : 'card') : null,
+      'observedAmount': foreign ? (whish ? 4 : 2) : null,
       'status': 'passed',
       'pid': pid,
       'token': token,
@@ -477,20 +734,20 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
           File(Platform.resolvedExecutable).resolveSymbolicLinksSync(),
       'sourceSha': Platform.environment['CAVE_QA_SOURCE_SHA'],
       'requestKey': ready['requestKey'],
-      'orders': unpaid ? 0 : 1,
+      'orders': noCash ? 0 : 1,
       'ingredientBalanceMicro':
-          unpaid
+          noCash
               ? 1000000000
               : full
               ? 900000000
               : 950000000,
-      'journalTerminal': unpaid ? 'no_cash' : 'reviewed',
+      'journalTerminal': noCash ? 'no_cash' : 'reviewed',
       'actualCashierUiVerified': true,
       'recoveryModeOff': recoveryOff,
       'newSaleEnabled': container.read(ingredientCashierEnabledProvider),
       'tableRemainingQuantity':
           table
-              ? (unpaid
+              ? (noCash
                   ? 2
                   : full
                   ? 0
@@ -499,7 +756,7 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
       'ordersBeforeRecovery': receipt ? 1 : 0,
       'journalBeforeResolution': null,
       'operatorResolution':
-          unpaid
+          noCash
               ? 'no_cash_with_reason'
               : table
               ? 'receipt_review_and_authoritative_reload'
