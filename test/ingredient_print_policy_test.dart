@@ -112,11 +112,11 @@ void main() {
       expect(fake.dialog, 0);
     },
   );
-  test('ordinary caller preserves existing final OS fallback', () async {
+  test('ordinary caller never repeats uncertain direct output through OS dialog', () async {
     final fake = FakePrinter();
     PrintingPlatform.instance = fake;
     expect(await print(guarded: false), false);
     expect(fake.direct, 1);
-    expect(fake.dialog, 1);
+    expect(fake.dialog, 0);
   });
 }

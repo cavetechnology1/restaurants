@@ -437,7 +437,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
                 throw StateError('Receipt session changed');
               }
               final printer = ref.read(printServiceProvider);
-              await printer.printReceipt(
+              final selection = await ref.read(receiptPrinterSelectionProvider.future);
+              if (!mounted || !identical(actor, ref.read(currentUserProvider)) || _paymentJournal?.entry.requestKey != key) throw StateError('Receipt session changed');
+              final printResult = await printer.printReceiptResult(
                 allowOsPrintFallback: false,
                 authorizeOutput:
                     () =>
@@ -449,19 +451,20 @@ class _PosScreenState extends ConsumerState<PosScreen>
                 tenders: receipt.tenders,
                 shop: shop,
                 receiptTexts: localizedReceiptTexts(context),
-                preferredPrinterName:
-                    ref.read(preferredPrinterNameProvider).valueOrNull,
+                preferredPrinterName: selection.name,
+                preferredPrinterId: selection.id,
               );
               if (mounted &&
                   identical(actor, ref.read(currentUserProvider)) &&
                   _paymentJournal?.entry.requestKey == key &&
-                  printer.lastUsedFallback) {
+                  printResult.hasExport) {
                 await showGeneratedReceiptDialog(
                   context,
-                  pdfPath: printer.lastFallbackPdfPath,
-                  imagePath: printer.lastFallbackImagePath,
+                  pdfPath: printResult.pdfPath,
+                  imagePath: printResult.imagePath,
                 );
               }
+              if (!printResult.submitted) throw StateError(printResult.message);
             },
           ),
     );
@@ -3145,6 +3148,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
 
     // Print receipt — use the entity returned by createOrder directly,
     // no second DB round-trip needed.
+    final receiptActor = user;
+    bool receiptAuthorized() => mounted && receiptActor.id == sale.userId && identical(receiptActor, ref.read(currentUserProvider));
     final items = await ref.read(orderServiceProvider).getItems(sale.id);
     final saleTenders = await ref
         .read(orderServiceProvider)
@@ -3154,24 +3159,23 @@ class _PosScreenState extends ConsumerState<PosScreen>
     {
       setState(() => _isCheckoutPrinting = true);
       final printService = ref.read(printServiceProvider);
-      final preferredPrinter =
-          ref.read(preferredPrinterNameProvider).valueOrNull;
       try {
-        await printService.printReceipt(
-          sale: sale,
-          items: items,
-          shop: shop,
-          tenders: saleTenders,
-          receiptTexts: localizedReceiptTexts(context),
-          preferredPrinterName: preferredPrinter,
-        );
-        if (mounted && printService.lastUsedFallback) {
-          await showGeneratedReceiptDialog(
-            context,
-            pdfPath: printService.lastFallbackPdfPath,
-            imagePath: printService.lastFallbackImagePath,
+        final selection = await ref.read(receiptPrinterSelectionProvider.future);
+        if (mounted && receiptAuthorized()) {
+          final result = await printService.printReceiptResult(
+            sale: sale, items: items, shop: shop, tenders: saleTenders,
+            receiptTexts: localizedReceiptTexts(context), preferredPrinterName: selection.name,
+            preferredPrinterId: selection.id, authorizeOutput: receiptAuthorized,
           );
+          if (mounted && receiptAuthorized()) {
+            CaveToast.show(context, result.messageFor(Localizations.localeOf(context).languageCode=='ar'));
+            if (result.hasExport) {
+              await showGeneratedReceiptDialog(context, pdfPath: result.pdfPath, imagePath: result.imagePath);
+            }
+          }
         }
+      } catch (_) {
+        if (mounted && receiptAuthorized()) CaveToast.show(context, ingredientText(context,'Sale saved. Receipt status unavailable; check the printer before any manual reprint.','حفظ البيع. حالة الإيصال غير متاحة؛ افحص الطابعة قبل أي إعادة طباعة يدوية.'));
       } finally {
         if (mounted) {
           setState(() => _isCheckoutPrinting = false);

@@ -1,7 +1,6 @@
 // The Settings sidebar/dropdown against every role, against a real temp
-// SQLite database (the default landing page - Account, or the
-// first page a role can see - genuinely initializes CloudSyncService /
-// PreferencesService, same as the app does).
+// SQLite database. Standalone account/plans and local-owner pages are
+// distinct; legacy Shops deep links must not bypass role permissions.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -20,6 +19,8 @@ import 'package:cave_restaurants/core/services/trusted_clock.dart';
 import 'package:cave_restaurants/core/services/preferences_service.dart';
 import 'package:cave_restaurants/app/router.dart';
 import 'package:cave_restaurants/features/settings/settings_screen.dart';
+import 'package:cave_restaurants/features/settings/widgets/pos_services_page.dart';
+import 'package:cave_restaurants/features/settings/widgets/local_owner_tab.dart';
 import 'package:cave_restaurants/features/shared/app_shell.dart';
 
 class _FakePathProvider extends PathProviderPlatform
@@ -94,7 +95,9 @@ void main() {
                   }
                   : null,
         );
-    tempDir = await Directory.systemTemp.createTemp('cave_restaurants_settings_perms_');
+    tempDir = await Directory.systemTemp.createTemp(
+      'cave_restaurants_settings_perms_',
+    );
     PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
     await AppDatabase.instance.init();
     await PreferencesService().ensureTable();
@@ -110,9 +113,11 @@ void main() {
     await tester.pumpWidget(_host('owner'));
     await _settle(tester);
 
-    // Account, Plan & billing and Cloud Sync are three separate pages.
-    expect(find.text('Plan & billing'), findsWidgets);
-    expect(find.text('Cloud Sync'), findsWidgets);
+    // Independent product exposes availability, not legacy Shops billing/sync.
+    expect(find.text('POS account and plans'), findsOneWidget);
+    expect(find.text('Plan & billing'), findsNothing);
+    expect(find.text('Cloud Sync'), findsNothing);
+    expect(find.byType(LocalOwnerTab), findsOneWidget);
     for (final label in [
       'Shop',
       'Currencies',
@@ -177,6 +182,94 @@ void main() {
     expect(find.widgetWithText(Tab, 'Updates'), findsOneWidget);
   });
 
+  testWidgets('owner can open current standalone account and plans page', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 1400));
+    await tester.pumpWidget(_host('owner', page: SettingsPages.posServices));
+    await _settle(tester);
+    expect(find.byType(PosServicesPage), findsOneWidget);
+    expect(find.byType(LocalOwnerTab), findsNothing);
+    final page = find.byType(PosServicesPage);
+    expect(
+      find.descendant(of: page, matching: find.text('Cave Account')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: page, matching: find.text('POS plans')),
+      findsOneWidget,
+    );
+    expect(find.text('Cloud Sync'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final role in ['manager', 'cashier']) {
+    testWidgets(
+      '$role cannot bypass standalone or legacy account permissions by deep link',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1400, 900));
+        for (final id in [
+          SettingsPages.posServices,
+          SettingsPages.localOwner,
+          SettingsPages.account,
+          SettingsPages.legacyAccountCloud,
+          SettingsPages.subscription,
+          SettingsPages.cloudSync,
+        ]) {
+          await tester.pumpWidget(_host(role, page: id));
+          await _settle(tester);
+          expect(
+            find.byType(PosServicesPage),
+            findsNothing,
+            reason: '$role/$id',
+          );
+          expect(find.byType(LocalOwnerTab), findsNothing, reason: '$role/$id');
+          expect(
+            find.text('POS account and plans'),
+            findsNothing,
+            reason: '$role/$id',
+          );
+          expect(find.text('Plan & billing'), findsNothing);
+          expect(find.text('Cloud Sync'), findsNothing);
+          if (role == 'manager') {
+            expect(find.text('Local Shop Details'), findsWidgets, reason: id);
+          } else {
+            expect(
+              find.widgetWithText(Tab, 'Language'),
+              findsOneWidget,
+              reason: id,
+            );
+          }
+          expect(tester.takeException(), isNull, reason: '$role/$id');
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump();
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'owner legacy account deep links resolve to local owner, not Shops services',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      for (final id in [
+        'account',
+        'accountCloud',
+        'subscription',
+        'cloudSync',
+      ]) {
+        await tester.pumpWidget(_host('owner', page: id));
+        await _settle(tester);
+        expect(find.byType(LocalOwnerTab), findsOneWidget, reason: id);
+        expect(find.byType(PosServicesPage), findsNothing, reason: id);
+        expect(find.text('Cloud Sync'), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+      }
+    },
+  );
+
   testWidgets('narrow window: the dropdown offers only permitted pages', (
     tester,
   ) async {
@@ -210,42 +303,48 @@ void main() {
     ];
     // Each group sits below the one before it.
     for (var i = 1; i < headers.length; i++) {
-      expect(headers[i].$2, greaterThan(headers[i - 1].$2), reason: headers[i].$1);
+      expect(
+        headers[i].$2,
+        greaterThan(headers[i - 1].$2),
+        reason: headers[i].$1,
+      );
     }
     // Pages are where the groups say.
     double y(String label) => tester.getTopLeft(find.text(label)).dy;
-    expect(y('Cave Account'), lessThan(y('Plan & billing')));
-    expect(y('Plan & billing'), lessThan(y('Cloud Sync')));
-    expect(y('Cloud Sync'), lessThan(headers[1].$2));
+    expect(y('POS account and plans'), greaterThan(headers[0].$2));
+    expect(y('POS account and plans'), lessThan(headers[1].$2));
+    expect(find.text('Cloud Sync'), findsNothing);
+    expect(find.text('Plan & billing'), findsNothing);
     expect(y('Local Employees'), greaterThan(headers[2].$2));
     expect(y('Security & Access'), lessThan(headers[3].$2));
     expect(y('POS & products'), lessThan(headers[2].$2));
   });
 
-  testWidgets('old links to language, appearance and fonts open that tab of the App page', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 900));
-    for (final (page, tab) in [
-      ('language', 'Language'),
-      ('appearance', 'Appearance'),
-      ('fonts', 'Font Settings'),
-    ]) {
-      await tester.pumpWidget(_host('owner', page: page));
-      await _settle(tester);
-      final selected = tester
-          .widget<TabBar>(find.byType(TabBar))
-          .controller ?? DefaultTabController.of(tester.element(find.byType(TabBar)));
-      final index = [
-        'Language',
-        'Appearance',
-        'Font Settings',
-        'Updates',
-      ].indexOf(tab);
-      expect(selected.index, index, reason: page);
-      await tester.pumpWidget(const SizedBox());
-    }
-  });
+  testWidgets(
+    'old links to language, appearance and fonts open that tab of the App page',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      for (final (page, tab) in [
+        ('language', 'Language'),
+        ('appearance', 'Appearance'),
+        ('fonts', 'Font Settings'),
+      ]) {
+        await tester.pumpWidget(_host('owner', page: page));
+        await _settle(tester);
+        final selected =
+            tester.widget<TabBar>(find.byType(TabBar)).controller ??
+            DefaultTabController.of(tester.element(find.byType(TabBar)));
+        final index = [
+          'Language',
+          'Appearance',
+          'Font Settings',
+          'Updates',
+        ].indexOf(tab);
+        expect(selected.index, index, reason: page);
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
 
   testWidgets('the drawer groups the shop menu the same way as the web', (
     tester,
@@ -283,22 +382,54 @@ void main() {
       'SHOP',
     ];
     for (var i = 1; i < order.length; i++) {
-      expect(drawerY(order[i]), greaterThan(drawerY(order[i - 1])), reason: order[i]);
+      expect(
+        drawerY(order[i]),
+        greaterThan(drawerY(order[i - 1])),
+        reason: order[i],
+      );
     }
     // Items sit under their group.
-    expect(drawerY('Orders'), inInclusiveRange(drawerY('SALES'), drawerY('CATALOG')));
-    expect(drawerY('Restock'), inInclusiveRange(drawerY('STOCK'), drawerY('MONEY & REPORTS')));
-    expect(drawerY('Expiry'), inInclusiveRange(drawerY('STOCK'), drawerY('MONEY & REPORTS')));
-    expect(drawerY('Tax & exports'), inInclusiveRange(drawerY('MONEY & REPORTS'), drawerY('SHOP')));
-    expect(drawerY('Expenses'), inInclusiveRange(drawerY('MONEY & REPORTS'), drawerY('SHOP')));
+    expect(
+      drawerY('Orders'),
+      inInclusiveRange(drawerY('SALES'), drawerY('CATALOG')),
+    );
+    expect(
+      drawerY('Restock'),
+      inInclusiveRange(drawerY('STOCK'), drawerY('MONEY & REPORTS')),
+    );
+    expect(
+      drawerY('Expiry'),
+      inInclusiveRange(drawerY('STOCK'), drawerY('MONEY & REPORTS')),
+    );
+    expect(
+      drawerY('Tax & exports'),
+      inInclusiveRange(drawerY('MONEY & REPORTS'), drawerY('SHOP')),
+    );
+    expect(
+      drawerY('Expenses'),
+      inInclusiveRange(drawerY('MONEY & REPORTS'), drawerY('SHOP')),
+    );
     expect(drawerY('Help center'), greaterThan(drawerY('SHOP')));
   });
 
   test('settings ids resolve to the page that holds them', () {
     expect(resolveSettingsPage(null).page, SettingsPages.localOwner);
-    expect(resolveSettingsPage('accountCloud').page, SettingsPages.account);
+    for (final id in ['account', 'accountCloud', 'subscription', 'cloudSync']) {
+      expect(
+        resolveSettingsPage(id).page,
+        SettingsPages.localOwner,
+        reason: id,
+      );
+    }
+    expect(
+      resolveSettingsPage(SettingsPages.posServices).page,
+      SettingsPages.posServices,
+    );
     expect(resolveSettingsPage('branding').page, SettingsPages.shop);
-    expect(resolveSettingsPage('fonts'), (page: SettingsPages.app, appTab: 'fonts'));
+    expect(resolveSettingsPage('fonts'), (
+      page: SettingsPages.app,
+      appTab: 'fonts',
+    ));
     expect(resolveSettingsPage('language').page, SettingsPages.app);
     expect(resolveSettingsPage('appearance').appTab, 'appearance');
     expect(resolveSettingsPage('backup'), (page: 'backup', appTab: null));

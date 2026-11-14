@@ -1,3 +1,4 @@
+import '../restaurant/ingredient_inventory_screen.dart' show ingredientText;
 import 'sale_return_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -521,6 +522,8 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                                                               _printingSaleId =
                                                                   s.id,
                                                         );
+                                                        final printActor = ref.read(currentUserProvider);
+                                                        bool printAuthorized() => mounted && printActor != null && identical(printActor, ref.read(currentUserProvider));
                                                         try {
                                                           final items = await ref
                                                               .read(
@@ -549,38 +552,19 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                                                               ref.read(
                                                                 printServiceProvider,
                                                               );
-                                                          final preferredPrinter =
-                                                              ref
-                                                                  .read(
-                                                                    preferredPrinterNameProvider,
-                                                                  )
-                                                                  .valueOrNull;
-                                                          await printService.printReceipt(
-                                                            sale: s,
-                                                            items: items,
-                                                            shop: shop,
-                                                            tenders:
-                                                                saleTenders,
-                                                            receiptTexts:
-                                                                localizedReceiptTexts(
-                                                                  context,
-                                                                ),
-                                                            preferredPrinterName:
-                                                                preferredPrinter,
+                                                          final selection = await ref.read(receiptPrinterSelectionProvider.future);
+                                                          if (!context.mounted || !printAuthorized()) return;
+                                                          final result = await printService.printReceiptResult(
+                                                            sale: s, items: items, shop: shop, tenders: saleTenders,
+                                                            receiptTexts: localizedReceiptTexts(context), preferredPrinterName: selection.name,
+                                                            preferredPrinterId: selection.id, authorizeOutput: printAuthorized,
                                                           );
-                                                          if (context.mounted &&
-                                                              printService
-                                                                  .lastUsedFallback) {
-                                                            await showGeneratedReceiptDialog(
-                                                              context,
-                                                              pdfPath:
-                                                                  printService
-                                                                      .lastFallbackPdfPath,
-                                                              imagePath:
-                                                                  printService
-                                                                      .lastFallbackImagePath,
-                                                            );
+                                                          if (context.mounted && printAuthorized()) {
+                                                            CaveToast.show(context, result.messageFor(Localizations.localeOf(context).languageCode=='ar'));
+                                                            if (result.hasExport) await showGeneratedReceiptDialog(context, pdfPath: result.pdfPath, imagePath: result.imagePath);
                                                           }
+                                                        } catch (_) {
+                                                          if (context.mounted && printAuthorized()) CaveToast.show(context, ingredientText(context,'Receipt status unavailable; check the printer before any manual reprint.','حالة الإيصال غير متاحة؛ افحص الطابعة قبل أي إعادة طباعة يدوية.'));
                                                         } finally {
                                                           if (mounted) {
                                                             setState(

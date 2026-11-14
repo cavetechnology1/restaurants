@@ -149,7 +149,7 @@ void main() {
     try {
       final order = await sale(quantity: 10, paid: 1);
       final service = PrintService();
-      final result = await service.printReceipt(
+      final result = await service.printReceiptResult(
         sale: order,
         items: await OrderService().getItems(order.id),
         shop: const ShopProfile(
@@ -159,7 +159,8 @@ void main() {
         receiptSettings: const ReceiptSettings(),
         preferredPrinterName: 'Audit Thermal',
       );
-      expect(result, true);
+      expect(result.physical, ReceiptPhysicalOutcome.unknown);
+      expect(result.hasExport, true);
       expect(service.lastUsedFallback, true);
       expect(await File(service.lastFallbackPdfPath!).exists(), true);
     } finally {
@@ -174,7 +175,7 @@ void main() {
       try {
         final order = await sale(quantity: 10, paid: 1);
         final service = PrintService();
-        final result = await service.printReceipt(
+        final result = await service.printReceiptResult(
           sale: order,
           items: await OrderService().getItems(order.id),
           shop: const ShopProfile(
@@ -184,7 +185,8 @@ void main() {
           receiptSettings: const ReceiptSettings(),
           preferredPrinterName: 'Audit Thermal',
         );
-        expect(result, true);
+        expect(result.physical, ReceiptPhysicalOutcome.unknown);
+      expect(result.hasExport, true);
         expect(service.lastUsedFallback, true);
         expect(await File(service.lastFallbackPdfPath!).exists(), true);
       } finally {

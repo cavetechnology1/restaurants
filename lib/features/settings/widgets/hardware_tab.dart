@@ -8,6 +8,8 @@ import 'package:cave_restaurants/core/services/print_station.dart';
 import 'package:cave_restaurants/core/services/table_tab_service.dart';
 import 'package:cave_restaurants/core/utils/restaurant.dart';
 import 'settings_shared.dart';
+import '../../restaurant/ingredient_inventory_screen.dart' show ingredientText;
+import '../../../core/services/print_service.dart';
 import 'package:cave_restaurants/app/theme.dart';
 import 'package:cave_restaurants/features/shared/cave_ui.dart';
 
@@ -21,6 +23,8 @@ class HardwareTab extends ConsumerStatefulWidget {
 class _HardwareTabState extends ConsumerState<HardwareTab> {
   List<Printer> _printers = [];
   String? _selectedPrinterName;
+  String? _selectedPrinterId;
+  bool _loadFailed = false;
   // Restaurants: where kitchen tickets print (null = the receipt printer).
   String? _kitchenPrinterName;
   // Kitchen stations (from the shop) and this computer's printer for each.
@@ -51,8 +55,10 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
     setState(() => _loading = true);
     try {
       final printers = await Printing.listPrinters();
+      final ids=<String>{};
+      if(printers.any((p)=>p.url.trim().isEmpty || p.url.length>512 || p.url.contains('\u0000') || !ids.add(p.url))) throw StateError('Ambiguous printer catalog');
       final prefs = ref.read(preferencesServiceProvider);
-      final preferred = await prefs.getString('preferred_printer_name');
+      final preferred = await ReceiptPrinterSelection.read(prefs);
       final kitchen = await prefs.getString('kitchen_printer_name');
       final stations = await RestaurantSettings.stations();
       final stationPrinters = <String, String?>{
@@ -75,13 +81,24 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
             });
           _printStation = printStation;
           _shopAutoPrint = shopAutoPrint;
-          _selectedPrinterName =
-              (preferred == null || preferred.isEmpty) ? null : preferred;
+          _selectedPrinterName = preferred.name;
+          _selectedPrinterId = preferred.id;
+          if (_selectedPrinterId == null && preferred.name != null) {
+            final matches =
+                printers.where((p) => p.name == preferred.name).toList();
+            if (matches.length == 1) _selectedPrinterId = matches.single.url;
+          }
+          _loadFailed = false;
           _loading = false;
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadFailed = true;
+        });
+      }
     }
   }
 
@@ -109,39 +126,82 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
   }
 
   Future<void> _save() async {
-    setState(() => _saving = true);
-    final prefs = ref.read(preferencesServiceProvider);
-    await prefs.setString('preferred_printer_name', _selectedPrinterName ?? '');
-    await prefs.setString('kitchen_printer_name', _kitchenPrinterName ?? '');
-    for (final s in _stations) {
-      await prefs.setString(
-        KitchenTickets.stationPrinterKey(s.id),
-        _stationPrinters[s.id] ?? '',
+    if (_saving || _loading || _loadFailed) return;
+    final actor = ref.read(currentUserProvider);
+    if (actor == null || !['owner', 'manager'].contains(actor.role)) return;
+    bool valid() => mounted && identical(actor, ref.read(currentUserProvider));
+    if (_selectedPrinterId == null && _selectedPrinterName != null) {
+      CaveToast.show(
+        context,
+        ingredientText(context,'Selected receipt printer is unavailable. Select a device or Auto explicitly.','طابعة الإيصال المحددة غير متاحة. اختر جهازاً أو الوضع التلقائي صراحةً.'),
       );
+      return;
     }
-    if (_printStation != await PrintStation.isEnabled()) {
-      await PrintStation.setEnabled(_printStation);
-    }
-    ref.invalidate(preferredPrinterNameProvider);
-    if (mounted) {
-      setState(() => _saving = false);
-      CaveToast.show(context, AppLocalizations.of(context).tr('printerSaved'));
+    setState(() => _saving = true);
+    try {
+      final prefs = ref.read(preferencesServiceProvider);
+      if (!valid()) return;
+      await prefs.setString(
+        ReceiptPrinterSelection.key,
+        ReceiptPrinterSelection(
+          id: _selectedPrinterId,
+          name: _selectedPrinterName,
+        ).encode(),
+      );
+      ref.invalidate(receiptPrinterSelectionProvider);
+      if (!valid()) return;
+      await prefs.setString(
+        'preferred_printer_name',
+        _selectedPrinterName ?? '',
+      );
+      if (!valid()) return;
+      await prefs.setString('kitchen_printer_name', _kitchenPrinterName ?? '');
+      for (final station in _stations) {
+        if (!valid()) return;
+        await prefs.setString(
+          KitchenTickets.stationPrinterKey(station.id),
+          _stationPrinters[station.id] ?? '',
+        );
+      }
+      final old = await PrintStation.isEnabled();
+      if (!valid()) return;
+      if (_printStation != old) await PrintStation.setEnabled(_printStation);
+      ref.invalidate(preferredPrinterNameProvider);
+      if (mounted && valid()) {
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr('printerSaved'),
+        );
+      }
+    } catch (_) {
+      if (mounted && valid()) {
+        CaveToast.show(
+          context,
+          ingredientText(context,'Printer settings could not be fully saved. Refresh and review.','تعذر حفظ إعدادات الطابعة بالكامل. حدّث وراجع الإعدادات.'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
   Future<void> _testPrint() async {
+    if (_testPrinting || _loading || _loadFailed) return;
+    final actor = ref.read(currentUserProvider);
+    if (actor == null || !['owner', 'manager'].contains(actor.role)) return;
+    bool valid() => mounted && identical(actor, ref.read(currentUserProvider));
     setState(() => _testPrinting = true);
     try {
-      final printService = ref.read(printServiceProvider);
-      await printService.printTestPage(
-        preferredPrinterName: _selectedPrinterName,
-      );
-      if (mounted) {
-        CaveToast.show(
-          context,
-          AppLocalizations.of(context).tr('testPrintSent'),
-        );
-      }
+      final result = await ref
+          .read(printServiceProvider)
+          .printTestPageResult(
+            preferredPrinterName: _selectedPrinterName,
+            preferredPrinterId: _selectedPrinterId,
+            authorizeOutput: valid,
+          );
+      if (mounted && valid()) CaveToast.show(context, result.messageFor(Localizations.localeOf(context).languageCode=='ar'));
+    } catch (_) {
+      if (mounted && valid()) CaveToast.show(context, ingredientText(context,'Test page status unavailable; check the printer before any manual retry.','حالة صفحة الاختبار غير متاحة؛ افحص الطابعة قبل إعادة المحاولة يدوياً.'));
     } finally {
       if (mounted) setState(() => _testPrinting = false);
     }
@@ -162,14 +222,25 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (_loadFailed)
+                  Text(ingredientText(context,'Printer settings unavailable. Refresh before saving or testing.','إعدادات الطابعة غير متاحة. حدّث قبل الحفظ أو الاختبار.')),
                 if (_loading)
                   const Center(child: CircularProgressIndicator())
                 else if (_printers.isEmpty)
                   Text(t.tr('noPrintersFound'))
                 else
                   RadioGroup<String?>(
-                    groupValue: _selectedPrinterName,
-                    onChanged: (v) => setState(() => _selectedPrinterName = v),
+                    groupValue: _selectedPrinterId,
+                    onChanged:
+                        (v) => setState(() {
+                          _selectedPrinterId = v;
+                          _selectedPrinterName =
+                              v == null
+                                  ? null
+                                  : _printers
+                                      .singleWhere((p) => p.url == v)
+                                      .name;
+                        }),
                     child: Column(
                       children: [
                         RadioListTile<String?>(
@@ -213,7 +284,7 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                                 ),
                               ],
                             ),
-                            value: p.name,
+                            value: p.url,
                             dense: true,
                           );
                         }),

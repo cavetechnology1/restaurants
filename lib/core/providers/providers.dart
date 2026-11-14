@@ -186,6 +186,8 @@ final ownerRecoveryKeyProvider = FutureProvider<String>((ref) async {
 });
 
 /// The user-selected preferred printer name. Null means auto-detect.
+final receiptPrinterSelectionProvider = FutureProvider<ReceiptPrinterSelection>((ref) => ReceiptPrinterSelection.read(ref.read(preferencesServiceProvider)));
+
 final preferredPrinterNameProvider = FutureProvider<String?>((ref) async {
   final v = await ref
       .read(preferencesServiceProvider)

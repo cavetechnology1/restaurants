@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:convert';
+import 'preferences_service.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -11,6 +13,75 @@ import 'package:cave_restaurants/core/utils/currency_utils.dart';
 import 'package:cave_restaurants/core/utils/script_runs.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+
+enum ReceiptPhysicalOutcome { notAttempted, submitted, unknown }
+
+class ReceiptOutputResult {
+  const ReceiptOutputResult(
+    this.physical, {
+    this.reason,
+    this.pdfPath,
+    this.imagePath,
+  });
+  final ReceiptPhysicalOutcome physical;
+  final String? reason, pdfPath, imagePath;
+  bool get submitted => physical == ReceiptPhysicalOutcome.submitted;
+  bool get hasExport => pdfPath != null || imagePath != null;
+  String messageFor(bool arabic) => !arabic ? message : switch(physical) {
+    ReceiptPhysicalOutcome.submitted => 'أرسلت المهمة إلى الطابعة؛ خروج الورق غير مؤكد.',
+    ReceiptPhysicalOutcome.unknown => 'نتيجة الطباعة غير معروفة. افحص الطابعة قبل إعادة الطباعة يدوياً.',
+    ReceiptPhysicalOutcome.notAttempted => 'لم ترسل مهمة للطابعة. تحقق من الطابعة المحددة.',
+  };
+  String get message => switch (physical) {
+    ReceiptPhysicalOutcome.submitted =>
+      'Submitted to printer; paper is not confirmed.',
+    ReceiptPhysicalOutcome.unknown =>
+      'Printer outcome unknown. Check the printer before any manual reprint.',
+    ReceiptPhysicalOutcome.notAttempted =>
+      'No printer submission. Check the selected printer.',
+  };
+}
+
+class ReceiptPrinterSelection {
+  const ReceiptPrinterSelection({this.id, this.name});
+  final String? id, name;
+  static const key = 'receipt_printer_selection_v1';
+  static Future<ReceiptPrinterSelection> read(PreferencesService prefs) async {
+    final saved = await prefs.getString(key);
+    if (saved == null) {
+      final name = await prefs.getString('preferred_printer_name');
+      return ReceiptPrinterSelection(
+        name: name == null || name.isEmpty ? null : name,
+      );
+    }
+    final value = jsonDecode(saved);
+    if (value is! Map ||
+        value['version'] != 1 ||
+        !['auto', 'selected'].contains(value['mode'])) {
+      throw StateError('Invalid saved printer selection');
+    }
+    if (value['mode'] == 'auto') {
+      if (value['id'] != null || value['name'] != null) throw StateError('Ambiguous Auto printer selection');
+      return const ReceiptPrinterSelection();
+    }
+    final id = value['id'], name = value['name'];
+    if (id is! String ||
+        id.trim().isEmpty ||
+        id.length > 512 ||
+        id.contains('\u0000') ||
+        name is! String ||
+        name.length > 512) {
+      throw StateError('Invalid selected printer');
+    }
+    return ReceiptPrinterSelection(id: id, name: name);
+  }
+
+  String encode() => jsonEncode(
+    id == null && name == null
+        ? {'version': 1, 'mode': 'auto'}
+        : {'version': 1, 'mode': 'selected', 'id': id, 'name': name},
+  );
+}
 
 class ReceiptTexts {
   final String tel;
@@ -297,7 +368,15 @@ class PrintService {
   }
 
   /// Print a short test page to verify the selected printer.
-  Future<bool> printTestPage({String? preferredPrinterName}) async {
+  Future<bool> printTestPage({String? preferredPrinterName}) async =>
+      (await printTestPageResult(
+        preferredPrinterName: preferredPrinterName,
+      )).submitted;
+  Future<ReceiptOutputResult> printTestPageResult({
+    String? preferredPrinterName,
+    String? preferredPrinterId,
+    bool Function()? authorizeOutput,
+  }) async {
     lastUsedFallback = false;
     lastFallbackPdfPath = null;
     lastFallbackImagePath = null;
@@ -338,30 +417,15 @@ class PrintService {
     );
     final pdfBytes = await doc.save();
 
-    try {
-      final printer = await _resolvePrinter(preferredPrinterName);
-      if (printer != null) {
-        try {
-          final printed = await Printing.directPrintPdf(
-            printer: printer,
-            onLayout: (_) async => pdfBytes,
-            name: 'Cave-POS-Test',
-            format: _receipt80Format,
-          );
-          if (printed) return true;
-        } catch (_) {}
-      }
-    } catch (_) {}
-
-    try {
-      return await Printing.layoutPdf(
-        onLayout: (_) async => pdfBytes,
-        name: 'Cave-POS-Test',
-        format: _receipt80Format,
-      );
-    } catch (_) {
-      return false;
-    }
+    return _emitReceipt(
+      pdfBytes,
+      'Cave-Restaurants-Test',
+      preferredPrinterName: preferredPrinterName,
+      preferredPrinterId: preferredPrinterId,
+      authorizeOutput: authorizeOutput,
+      allowOsPrintFallback: true,
+      exportName: null,
+    );
   }
 
   /// Print receipt for a completed sale.
@@ -374,6 +438,32 @@ class PrintService {
     ReceiptSettings? receiptSettings,
     ReceiptTexts? receiptTexts,
     String? preferredPrinterName,
+    bool allowOsPrintFallback = true,
+    bool Function()? authorizeOutput,
+  }) async =>
+      (await printReceiptResult(
+        sale: sale,
+        items: items,
+        shop: shop,
+        tenders: tenders,
+        customerName: customerName,
+        receiptSettings: receiptSettings,
+        receiptTexts: receiptTexts,
+        preferredPrinterName: preferredPrinterName,
+        allowOsPrintFallback: allowOsPrintFallback,
+        authorizeOutput: authorizeOutput,
+      )).submitted;
+
+  Future<ReceiptOutputResult> printReceiptResult({
+    required OrderEntity sale,
+    required List<OrderItemEntity> items,
+    required ShopProfile shop,
+    List<OrderTenderEntity> tenders = const [],
+    String? customerName,
+    ReceiptSettings? receiptSettings,
+    ReceiptTexts? receiptTexts,
+    String? preferredPrinterName,
+    String? preferredPrinterId,
     bool allowOsPrintFallback = true,
     bool Function()? authorizeOutput,
   }) async {
@@ -399,51 +489,123 @@ class PrintService {
     );
     final pdfBytes = await doc.save();
 
-    // 1) Best effort: direct print to preferred/thermal printer.
+    return _emitReceipt(
+      pdfBytes,
+      'Receipt-${sale.receiptNumber}',
+      preferredPrinterName: preferredPrinterName,
+      preferredPrinterId: preferredPrinterId,
+      authorizeOutput: authorizeOutput,
+      allowOsPrintFallback: allowOsPrintFallback,
+      exportName: sale.receiptNumber,
+    );
+  }
+
+  Future<ReceiptOutputResult> _emitReceipt(
+    Uint8List bytes,
+    String title, {
+    String? preferredPrinterName,
+    String? preferredPrinterId,
+    required bool allowOsPrintFallback,
+    bool Function()? authorizeOutput,
+    String? exportName,
+  }) async {
+    var physical = ReceiptPhysicalOutcome.notAttempted;
+    String? reason;
+    final explicit =
+        (preferredPrinterId?.isNotEmpty ?? false) ||
+        (preferredPrinterName?.isNotEmpty ?? false);
+    Printer? printer;
+    var resolved = false;
     try {
-      final printer = await _resolvePrinter(preferredPrinterName);
-      if (authorizeOutput != null && !authorizeOutput()) return false;
-      if (printer != null) {
-        try {
-          final printed = await Printing.directPrintPdf(
-            printer: printer,
-            onLayout: (_) async => pdfBytes,
-            name: 'Receipt-${sale.receiptNumber}',
-            format: _receipt80Format,
-          );
-          if (printed) return true;
-        } catch (_) {
-          // Continue to fallback path below.
-        }
+      final devices = await Printing.listPrinters();
+      final matching =
+          explicit
+              ? devices
+                  .where(
+                    (p) =>
+                        preferredPrinterId?.isNotEmpty == true
+                            ? p.url == preferredPrinterId
+                            : p.name == preferredPrinterName,
+                  )
+                  .toList()
+              : devices
+                  .where((p) => p.isAvailable && _isThermalPrinter(p))
+                  .take(1)
+                  .toList();
+      if (explicit && (matching.length != 1 || !matching.single.isAvailable)) {
+        reason = 'Selected printer is missing, ambiguous or unavailable';
+      } else {
+        printer = matching.firstOrNull;
+        resolved = true;
       }
     } catch (_) {
-      // Ignore printer listing errors and fallback below.
+      reason = 'Printer discovery failed';
     }
-
-    // 2) Fallback best practice: generate local PDF + image artifacts.
-    if (authorizeOutput != null && !authorizeOutput()) return false;
-    final saved = await _saveFallbackFiles(pdfBytes, sale.receiptNumber);
-    if (saved.pdfPath != null || saved.imagePath != null) {
-      lastUsedFallback = true;
-      lastFallbackPdfPath = saved.pdfPath;
-      lastFallbackImagePath = saved.imagePath;
-      return true;
-    }
-
-    // Dormant ingredient viewer never attempts a second physical output path.
-    if (!allowOsPrintFallback) return false;
-    if (authorizeOutput != null && !authorizeOutput()) return false;
-    // 3) Final attempt: OS print/share dialog.
-    try {
-      final result = await Printing.layoutPdf(
-        onLayout: (_) async => pdfBytes,
-        name: 'Receipt-${sale.receiptNumber}',
-        format: _receipt80Format,
+    if (authorizeOutput != null && !authorizeOutput()) {
+      return const ReceiptOutputResult(
+        ReceiptPhysicalOutcome.notAttempted,
+        reason: 'Session changed',
       );
-      return result;
-    } catch (_) {
-      return false;
     }
+    if (printer != null) {
+      physical = ReceiptPhysicalOutcome.unknown;
+      try {
+        final ok = await Printing.directPrintPdf(
+          printer: printer,
+          onLayout: (_) async => bytes,
+          name: title,
+          format: _receipt80Format,
+        );
+        if (ok) {
+          return const ReceiptOutputResult(ReceiptPhysicalOutcome.submitted);
+        }
+      } catch (_) {}
+      reason = 'Direct output was not confirmed';
+    }
+    if (authorizeOutput != null && !authorizeOutput()) {
+      return ReceiptOutputResult(physical, reason: 'Session changed');
+    }
+    String? pdfPath, imagePath;
+    if (exportName != null) {
+      final saved = await _saveFallbackFiles(bytes, exportName);
+      pdfPath = saved.pdfPath;
+      imagePath = saved.imagePath;
+      lastUsedFallback = pdfPath != null || imagePath != null;
+      lastFallbackPdfPath = pdfPath;
+      lastFallbackImagePath = imagePath;
+    }
+    // Intentional Auto may use one OS dialog only if no direct output occurred.
+    if (physical == ReceiptPhysicalOutcome.notAttempted &&
+        !explicit &&
+        resolved &&
+        allowOsPrintFallback &&
+        pdfPath == null &&
+        imagePath == null) {
+      if (authorizeOutput != null && !authorizeOutput()) {
+        return const ReceiptOutputResult(
+          ReceiptPhysicalOutcome.notAttempted,
+          reason: 'Session changed',
+        );
+      }
+      try {
+        final ok = await Printing.layoutPdf(
+          onLayout: (_) async => bytes,
+          name: title,
+          format: _receipt80Format,
+        );
+        physical = ok ? ReceiptPhysicalOutcome.submitted : ReceiptPhysicalOutcome.unknown;
+        reason = ok ? null : 'Dialog output not confirmed';
+      } catch (_) {
+        physical = ReceiptPhysicalOutcome.unknown;
+        reason = 'Dialog output unknown';
+      }
+    }
+    return ReceiptOutputResult(
+      physical,
+      reason: reason,
+      pdfPath: pdfPath,
+      imagePath: imagePath,
+    );
   }
 
   /// Export receipt to bytes (for file save / share).

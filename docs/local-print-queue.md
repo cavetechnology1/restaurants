@@ -31,3 +31,11 @@ fail-closed handling were corrected before the passing combined rerun.
 This checkpoint is automated fake-data/widget qualification. No physical device
 was discovered or printed to, and it does not establish new packaged-native
 printer UI or hardware acceptance.
+
+## Cashier receipt selection safety
+
+The existing ordinary receipt path remains separate from the durable kitchen queue. Hardware settings now persist a versioned receipt selection: deliberate Auto, or an exact operating-system printer queue ID with its display name. Existing name-only selections are accepted only when discovery returns exactly one available matching device. A missing, duplicated, or unavailable explicitly selected queue does not fall back to another printer or the OS dialog. Legacy kitchen/station name preferences remain compatible.
+
+Receipt submission is not evidence that paper emerged. A failed or uncertain direct call never triggers a second physical path automatically. Local PDF/image export is reported separately from printer submission. Intentional Auto may use its existing initial OS-dialog path only when no direct output was attempted and no export was produced. Checkout accounting is not replayed on printing errors. Session changes are checked before output; physical uncertainty after dispatch still requires operator review.
+
+Fake-adapter regression covers exact selection, unavailable/ambiguous devices, discovery failure, uncertain output, intentional Auto, saved preference readiness, and legacy kitchen/station compatibility. No physical printer has been qualified by these tests.
