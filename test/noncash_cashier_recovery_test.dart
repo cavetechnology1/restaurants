@@ -173,10 +173,18 @@ void main() {
     'fresh-card',
     'table-card',
     'table-due',
+    'off-card',
+    'off-due',
+    'off-table-card',
+    'off-table-due',
+    'off-switch-card',
+    'off-error-card',
   ]) {
     final method = variant.endsWith('card') ? 'card' : 'due';
     // Unique fake table identities prevent retained queue Futures crossing test zones.
-    final table = variant.startsWith('table-');
+    final table = variant.contains('table-');
+    final modeOff = variant.startsWith('off-');
+    final settingError = variant == 'off-error-card';
     final fresh = variant == 'fresh-card';
     testWidgets(
       '$variant persisted unknown intent recovers through actual cashier without new collection',
@@ -227,13 +235,23 @@ void main() {
           if (!fresh) {
             key = (await coordinator().beginTender(original)).requestKey;
           }
+          if (settingError) {
+            await getDb().insert('app_settings', {
+              'key': 'ingredient_checkout_requested_v1',
+              'value': 'malformed',
+            }, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
         });
         final container = ProviderContainer(
           overrides: [
-            ingredientCashierEnabledProvider.overrideWithValue(true),
+            if (!settingError)
+              ingredientCashierEnabledProvider.overrideWithValue(!modeOff),
+            if (settingError)
+              ingredientCashierCapabilityProvider.overrideWithValue(true),
             shiftFeatureEnabledProvider.overrideWith((ref) async => false),
           ],
         );
+        expect(container.read(ingredientCashierEnabledProvider), !modeOff);
         container.read(currentUserProvider.notifier).state = UserSession(
           id: actor,
           username: 'qa',
@@ -336,6 +354,42 @@ void main() {
         final recoveryButton =
             find.widgetWithText(TextButton, action).hitTestable();
         await until(recoveryButton);
+        if (variant == 'off-switch-card') {
+          final originalActor = container.read(currentUserProvider);
+          container.read(currentUserProvider.notifier).state = UserSession(
+            id: actor + 99,
+            username: 'other',
+            displayName: 'Other',
+            role: 'owner',
+          );
+          for (
+            var i = 0;
+            i < 160 && recoveryButton.evaluate().isNotEmpty;
+            i++
+          ) {
+            await drain();
+          }
+          expect(recoveryButton, findsNothing);
+          expect(
+            find.textContaining(
+              'Checkout is blocked until the original request',
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.widgetWithIcon(FilledButton, Icons.payment),
+            findsNothing,
+          );
+          await runIO(() async {
+            final pending =
+                (await getDb().query(IngredientPaymentJournal.table)).single;
+            expect(pending['request_key'], key);
+            expect(pending['final_payload'], isNull);
+            expect(await getDb().query('orders'), isEmpty);
+          });
+          container.read(currentUserProvider.notifier).state = originalActor;
+          await until(recoveryButton);
+        }
         expect(find.widgetWithIcon(FilledButton, Icons.payment), findsNothing);
         // Opening and canceling review cannot imply external settlement.
         await tester.tap(recoveryButton);

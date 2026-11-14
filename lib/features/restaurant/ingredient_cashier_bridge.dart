@@ -1,3 +1,5 @@
+import '../../core/database/app_database.dart';
+import '../../core/services/ingredient_checkout_mode.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/entities.dart';
 import '../../core/models/restaurant_ingredient.dart';
@@ -13,8 +15,25 @@ import 'ingredient_checkout_ui.dart';
 final ingredientCashierTableServiceProvider = Provider<TableTabService>(
   (ref) => TableTabService(),
 );
-final ingredientCashierEnabledProvider = Provider<bool>(
+final ingredientCashierCapabilityProvider = Provider<bool>(
   (ref) => RestaurantIngredientsCapability.automaticConsumptionEnabled,
+);
+final ingredientCashierModeReadyProvider = Provider<bool>(
+  (ref) =>
+      !ref.watch(ingredientCashierCapabilityProvider) ||
+      ref.watch(ingredientCashierRequestedProvider) is AsyncData<bool>,
+);
+final ingredientCashierRequestedProvider = FutureProvider<bool>(
+  (ref) => IngredientCheckoutMode(AppDatabase.instance.db).requested(),
+);
+final ingredientCashierPendingProbeProvider = Provider<Future<bool> Function()>(
+  (ref) =>
+      () => IngredientCheckoutMode(AppDatabase.instance.db).hasUnresolved(),
+);
+final ingredientCashierEnabledProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(ingredientCashierCapabilityProvider) &&
+      (ref.watch(ingredientCashierRequestedProvider).valueOrNull ?? false),
 );
 final ingredientCashierUncertainProvider = StateProvider<bool>((ref) => false);
 final ingredientCashierReviewProvider =
@@ -22,26 +41,32 @@ final ingredientCashierReviewProvider =
 final ingredientCashierAdapterProvider =
     Provider<LocalIngredientCheckoutAdapter>((ref) {
       UserSession? actor() => ref.read(currentUserProvider);
-      if (!ref.watch(ingredientCashierEnabledProvider)) {
-        return LocalIngredientCheckoutAdapter(currentUser: actor);
-      }
+      final enabled = ref.watch(ingredientCashierEnabledProvider);
       final review = ref.read(ingredientCashierReviewProvider.notifier);
       final uncertain = ref.read(ingredientCashierUncertainProvider.notifier);
       // ignore: invalid_use_of_visible_for_testing_member
-      return LocalIngredientCheckoutAdapter.forQualification(
-        currentUser: actor,
-        onCommitted: (receipt, key) {
-          review.state = IngredientCheckoutRecovery(
-            requestKey: key,
-            userId: receipt.userId,
-            amount: receipt.totalAmount.toString(),
-            currencyCode: receipt.currencyCode,
-            itemsSummary: receipt.receiptNumber,
-            tableNumber: receipt.tableNumber,
+      void committed(OrderEntity receipt, String key) {
+        review.state = IngredientCheckoutRecovery(
+          requestKey: key,
+          userId: receipt.userId,
+          amount: receipt.totalAmount.toString(),
+          currencyCode: receipt.currencyCode,
+          itemsSummary: receipt.receiptNumber,
+          tableNumber: receipt.tableNumber,
+        );
+        uncertain.state = false;
+      }
+
+      return enabled
+          // ignore: invalid_use_of_visible_for_testing_member
+          ? LocalIngredientCheckoutAdapter.forQualification(
+            currentUser: actor,
+            onCommitted: committed,
+          )
+          : LocalIngredientCheckoutAdapter.forRecovery(
+            currentUser: actor,
+            onCommitted: committed,
           );
-          uncertain.state = false;
-        },
-      );
     });
 
 /// Recovery never saves a cart. It serializes against existing table writes and

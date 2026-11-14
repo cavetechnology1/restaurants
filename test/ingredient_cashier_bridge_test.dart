@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:cave_restaurants/core/providers/providers.dart';
+import 'package:cave_restaurants/core/services/ingredient_checkout_coordinator.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_restaurants/core/models/entities.dart';
@@ -67,12 +69,44 @@ class FakeTabs extends TableTabService {
 }
 
 void main() {
-  test('shipping cashier gate remains off and adapter disabled', () {
-    final c = ProviderContainer();
-    addTearDown(c.dispose);
-    expect(c.read(ingredientCashierEnabledProvider), false);
-    expect(c.read(ingredientCashierAdapterProvider).enabled, false);
-  });
+  test(
+    'shipping gate stays off and recovery-only adapter rejects new checkout',
+    () async {
+      final c = ProviderContainer();
+      addTearDown(c.dispose);
+      c.read(currentUserProvider.notifier).state = const UserSession(
+        id: 1,
+        username: 'qa',
+        displayName: 'QA',
+        role: 'owner',
+      );
+      expect(c.read(ingredientCashierEnabledProvider), false);
+      final adapter = c.read(ingredientCashierAdapterProvider);
+      expect(adapter.enabled, true);
+      expect(adapter.recoveryOnly, true);
+      final draft = IngredientCheckoutPayload(
+        items: const [],
+        userId: 1,
+        discountAmount: 0,
+        taxAmount: 0,
+        paidAmount: 0,
+        paymentMethod: 'cash',
+        currencyCode: 'USD',
+        exchangeRate: 1,
+        decimalPlaces: 2,
+        ingredientRecipeVersions: const {},
+      );
+      final denied = throwsA(
+        isA<StateError>().having(
+          (e) => e.message,
+          'reason',
+          'RECOVERY_ONLY_NO_NEW_CHECKOUT',
+        ),
+      );
+      await expectLater(adapter.beginTender(draft), denied);
+      await expectLater(adapter.prepare(draft, const {}), denied);
+    },
+  );
   test(
     'recovery holds shared lease across async completion, rotates table queue and reports original',
     () async {

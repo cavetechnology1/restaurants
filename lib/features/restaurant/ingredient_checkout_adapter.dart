@@ -32,12 +32,20 @@ class IngredientPaymentRecovery {
 class LocalIngredientCheckoutAdapter implements IngredientCheckoutUiAdapter {
   LocalIngredientCheckoutAdapter({required this.currentUser})
     : enabled = false,
+      recoveryOnly = false,
       onCommitted = null;
   @visibleForTesting
   LocalIngredientCheckoutAdapter.forQualification({
     required this.currentUser,
     this.onCommitted,
-  }) : enabled = true;
+  }) : enabled = true,
+       recoveryOnly = false;
+  LocalIngredientCheckoutAdapter.forRecovery({
+    required this.currentUser,
+    this.onCommitted,
+  }) : enabled = true,
+       recoveryOnly = true;
+  final bool recoveryOnly;
   final UserSession? Function() currentUser;
   final void Function(OrderEntity receipt, String requestKey)? onCommitted;
   @override
@@ -61,6 +69,12 @@ class LocalIngredientCheckoutAdapter implements IngredientCheckoutUiAdapter {
     _actor();
     // This adapter is available only in explicitly opted-in local qualification.
     // ignore: invalid_use_of_visible_for_testing_member
+    if (recoveryOnly) {
+      return IngredientCheckoutCoordinator.forRecovery(
+        currentUser: currentUser,
+      );
+    }
+    // ignore: invalid_use_of_visible_for_testing_member
     return IngredientCheckoutCoordinator.forQualification(
       currentUser: currentUser,
     );
@@ -70,6 +84,7 @@ class LocalIngredientCheckoutAdapter implements IngredientCheckoutUiAdapter {
     Set<int> productIds,
   ) async {
     final actor = _actor();
+    if (recoveryOnly) throw StateError('RECOVERY_ONLY_NO_NEW_CHECKOUT');
     final result = await ProductStockConfig(
       AppDatabase.instance.db,
     ).resolve(actorId: actor.id, productIds: productIds);
@@ -80,6 +95,7 @@ class LocalIngredientCheckoutAdapter implements IngredientCheckoutUiAdapter {
   @override
   Future<List<IngredientRecipeChoice>> recipes(Set<int> productIds) async {
     final actor = _actor();
+    if (recoveryOnly) throw StateError('RECOVERY_ONLY_NO_NEW_CHECKOUT');
     final db = AppDatabase.instance.db;
     await RestaurantIngredientService(db).ensureSchema();
     final result = <IngredientRecipeChoice>[];

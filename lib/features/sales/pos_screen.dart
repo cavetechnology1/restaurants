@@ -120,11 +120,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _searchFieldFocus.requestFocus();
-      if (_ingredientEnabled) {
-        _checkIngredientRecovery();
-      } else {
-        _enterTable();
-      }
+      _checkIngredientRecovery();
     });
   }
 
@@ -163,7 +159,6 @@ class _PosScreenState extends ConsumerState<PosScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!_ingredientEnabled) return;
     _tableLoadGeneration++;
     _tableLoading = false; // Invalidated load no longer owns the loading slot.
     _ingredientChecked = false;
@@ -173,11 +168,13 @@ class _PosScreenState extends ConsumerState<PosScreen>
   }
 
   bool get _ingredientLocked =>
-      _ingredientEnabled && (!_ingredientChecked || _ingredientBlocked);
+      !ref.read(ingredientCashierModeReadyProvider) ||
+      !_ingredientChecked ||
+      _ingredientBlocked;
   Future<void> _checkIngredientRecovery({
     bool allowDuringCheckout = false,
   }) async {
-    if (!mounted || !_ingredientEnabled) return;
+    if (!mounted) return;
     if (_ingredientChecking) {
       _ingredientRefreshPending = true;
       return;
@@ -189,6 +186,24 @@ class _PosScreenState extends ConsumerState<PosScreen>
       _ingredientBlocked = true;
     });
     try {
+      if (!_ingredientEnabled) {
+        final unresolved =
+            await ref.read(ingredientCashierPendingProbeProvider)();
+        if (!mounted || !identical(actor, ref.read(currentUserProvider))) {
+          return;
+        }
+        if (!unresolved) {
+          setState(() {
+            _paymentJournal = null;
+            _ingredientChecked = true;
+            _ingredientBlocked =
+                _ingredientRecovered ||
+                ref.read(ingredientCashierUncertainProvider);
+          });
+          if (!_ingredientBlocked) await _enterTable();
+          return;
+        }
+      }
       final journal =
           await ref.read(ingredientCashierAdapterProvider).paymentJournal();
       final pending =
@@ -1031,9 +1046,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
       final loaded =
           widget.table == null ? <CartItem>[] : await _tabs.load(widget.table!);
       if (!mounted || generation != _tableLoadGeneration) return;
-      if (_ingredientEnabled &&
-          (_ingredientLocked ||
-              !identical(entryActor, ref.read(currentUserProvider)))) {
+      if ((_ingredientLocked ||
+          !identical(entryActor, ref.read(currentUserProvider)))) {
         return;
       }
       if (ref.read(activeTableProvider) != active) {
@@ -1905,18 +1919,16 @@ class _PosScreenState extends ConsumerState<PosScreen>
       await _checkoutFlight.run(_completeCheckout);
     } finally {
       lease.state = false;
-      if (mounted && _ingredientEnabled && _ingredientLocked) {
+      if (mounted && _ingredientLocked) {
         await _checkIngredientRecovery();
       }
     }
   }
 
   Future<void> _completeCheckout() async {
-    if (_ingredientEnabled) {
-      // Runs before table flush and even an empty-cart early return.
-      await _checkIngredientRecovery(allowDuringCheckout: true);
-      if (!mounted || _ingredientLocked) return;
-    }
+    // Recovery is independent of new-sale activation, before any table write.
+    await _checkIngredientRecovery(allowDuringCheckout: true);
+    if (!mounted || _ingredientLocked) return;
     if (!_tableReady || _leavingTable || _sendingKitchen) return;
     if (widget.table != null && (!await _flushCurrentTable() || !mounted)) {
       return;
@@ -2958,19 +2970,32 @@ class _PosScreenState extends ConsumerState<PosScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(ingredientCashierModeReadyProvider);
+    ref.listen(ingredientCashierModeReadyProvider, (_, next) {
+      _tableLoadGeneration++;
+      _tableLoading = false;
+      _ingredientChecked = false;
+      _ingredientBlocked = true;
+      Future.microtask(_checkIngredientRecovery);
+    });
     ref.watch(ingredientCashierEnabledProvider);
+    ref.listen(ingredientCashierEnabledProvider, (_, next) {
+      _tableLoadGeneration++;
+      _tableLoading = false;
+      _ingredientChecked = false;
+      _ingredientBlocked = true;
+      Future.microtask(_checkIngredientRecovery);
+    });
     ref.watch(ingredientCashierReviewProvider);
     ref.watch(ingredientCashierUncertainProvider);
     ref.listen(currentUserProvider, (_, next) {
-      if (_ingredientEnabled) {
-        _tableLoadGeneration++;
-        _tableLoading =
-            false; // A new actor may start a fresh authoritative load.
-        _paymentJournal = null;
-        _ingredientChecked = false;
-        _ingredientBlocked = true;
-        Future.microtask(_checkIngredientRecovery);
-      }
+      _tableLoadGeneration++;
+      _tableLoading =
+          false; // A new actor may start a fresh authoritative load.
+      _paymentJournal = null;
+      _ingredientChecked = false;
+      _ingredientBlocked = true;
+      Future.microtask(_checkIngredientRecovery);
     });
     final paymentJournal =
         _paymentJournal?.entry.actorId == ref.watch(currentUserProvider)?.id

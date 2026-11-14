@@ -13,6 +13,7 @@ import 'package:cave_restaurants/core/models/restaurant_ingredient.dart';
 import 'package:cave_restaurants/core/services/ingredient_payment_journal.dart';
 import 'package:cave_restaurants/core/services/ingredient_checkout_coordinator.dart';
 import 'package:cave_restaurants/core/services/order_service.dart';
+import 'package:cave_restaurants/core/services/order_stock_provenance.dart';
 import 'package:cave_restaurants/core/services/preferences_service.dart';
 import 'package:cave_restaurants/core/services/restaurant_ingredient_service.dart';
 
@@ -36,6 +37,17 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
   final token = Platform.environment['CAVE_QA_CRASH_TOKEN'];
   final mode = Platform.environment['CAVE_QA_CRASH_MODE'];
   final boundary = Platform.environment['CAVE_QA_CRASH_CASE'];
+  final noncash =
+      boundary?.startsWith('card_') == true ||
+      boundary?.startsWith('due_') == true;
+  final method = noncash ? boundary!.split('_').first : 'cash';
+  final stage = noncash ? boundary!.split('_').last : boundary;
+  final observedAmount =
+      method == 'due'
+          ? 0.0
+          : method == 'card'
+          ? 2.0
+          : 4.0;
   if (rootValue == null ||
       token == null ||
       !RegExp(r'^[a-f0-9]{32}$').hasMatch(token) ||
@@ -47,6 +59,12 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
         'ack',
         'no_cash',
         'reviewed',
+        'card_begun',
+        'card_recorded',
+        'card_ack',
+        'due_begun',
+        'due_recorded',
+        'due_ack',
       ].contains(boundary)) {
     throw StateError('Explicit QA runner environment required');
   }
@@ -139,37 +157,56 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
         quantity: IngredientQuantity.parse('25', IngredientUnit.gram),
       ),
     ]);
+    final customer =
+        noncash
+            ? await db.insert('customers', {
+              'name': 'Fake restart credit customer',
+            })
+            : null;
     final p = IngredientCheckoutPayload(
       items: [CartItem(product: product, qty: 2, unitPrice: 2)],
       userId: actor.id,
       discountAmount: 0,
       taxAmount: 0,
-      paidAmount: 4,
-      paymentMethod: 'cash',
+      paidAmount: observedAmount,
+      paymentMethod: method,
+      customerId: customer,
       currencyCode: 'USD',
       exchangeRate: 1,
       decimalPlaces: 2,
-      ingredientRecipeVersions: {id: recipe},
-      tenderRows: const [
-        OrderTenderEntity(
-          id: 0,
-          orderId: 0,
-          kind: 'tender',
-          currencyCode: 'USD',
-          amount: 4,
-          amountInBase: 4,
-        ),
-      ],
+      ingredientRecipeVersions: noncash ? {} : {id: recipe},
+      stockSources:
+          noncash
+              ? {
+                id: OrderStockSelection(
+                  OrderStockSource.recipe,
+                  recipeVersionId: recipe,
+                ),
+              }
+              : null,
+      tenderRows:
+          method == 'due'
+              ? []
+              : [
+                OrderTenderEntity(
+                  id: 0,
+                  orderId: 0,
+                  kind: 'tender',
+                  currencyCode: 'USD',
+                  amount: observedAmount,
+                  amountInBase: observedAmount,
+                ),
+              ],
     );
-    final c = coordinator(crashAfterSale: boundary == 'sale');
+    final c = coordinator(crashAfterSale: stage == 'sale');
     final unpaidMap = jsonDecode(p.encode()) as Map<String, dynamic>;
     unpaidMap['paidAmount'] = 0;
     unpaidMap['tenderRows'] = [];
     final intent = await c.beginTender(
       IngredientCheckoutPayload.decode(jsonEncode(unpaidMap)),
     );
-    if (boundary == 'begun') await readyForKill();
-    if (boundary == 'no_cash') {
+    if (stage == 'begun') await readyForKill();
+    if (stage == 'no_cash') {
       await c.declareNoCash(
         expectedRequestKey: intent.requestKey,
         reason: 'QA operator declares no physical cash was collected',
@@ -181,10 +218,10 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
       payload: p,
     );
     expect(attempt.requestKey, intent.requestKey);
-    if (boundary == 'recorded') await readyForKill();
+    if (stage == 'recorded') await readyForKill();
     final receipt = await c.resume(expectedRequestKey: intent.requestKey);
-    if (boundary == 'ack') await readyForKill();
-    if (boundary == 'reviewed') {
+    if (stage == 'ack') await readyForKill();
+    if (stage == 'reviewed') {
       await c.acknowledgePaymentReceipt(
         expectedRequestKey: intent.requestKey,
         orderId: receipt.id,
@@ -208,21 +245,32 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
     final ingredient =
         (await db.query('restaurant_ingredients_v1')).single['id'] as String;
     final c = coordinator();
-    if (boundary == 'begun' || boundary == 'no_cash') {
+    if (stage == 'begun' || stage == 'no_cash') {
       expect(await db.query('orders'), isEmpty);
       expect(await db.query('ingredient_checkout_attempts_v1'), isEmpty);
       expect(await ingredients.balanceMicroUnits(ingredient), 1000000000);
-      if (boundary == 'begun') {
+      if (stage == 'begun') {
         expect((await journal.active())?.requestKey, entry.requestKey);
         await c.declareNoCash(
           expectedRequestKey: entry.requestKey,
           reason:
-              'QA operator explicitly declares no cash collected after restart',
+              'QA operator explicitly declares no payment or credit sale after restart',
         );
       }
       expect(await journal.active(), isNull);
       final map = jsonDecode(entry.basis) as Map<String, dynamic>;
-      map['paidAmount'] = 4;
+      expect(
+        IngredientCheckoutPayload.decode(
+          jsonEncode({
+            ...jsonDecode(entry.basis) as Map<String, dynamic>,
+            'paidAmount': 0.0,
+            'tenderRows': [],
+          }),
+        ).paymentMethod,
+        method,
+      );
+      expect(await db.query('order_tenders'), isEmpty);
+      map['paidAmount'] = observedAmount;
       map['tenderRows'] = [];
       final p = IngredientCheckoutPayload.decode(jsonEncode(map));
       await expectLater(
@@ -233,8 +281,8 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
       expect(await db.query(IngredientPaymentJournal.events), hasLength(2));
     } else {
       final p = IngredientCheckoutPayload.decode(entry.finalPayload!);
-      expect((await db.query('orders')).length, boundary == 'recorded' ? 0 : 1);
-      if (boundary == 'reviewed') {
+      expect((await db.query('orders')).length, stage == 'recorded' ? 0 : 1);
+      if (stage == 'reviewed') {
         expect(await journal.active(), isNull);
       } else {
         // Crucial: durable journal still blocks after checkout acknowledgement.
@@ -244,12 +292,12 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
         await c.resume(expectedRequestKey: entry.requestKey);
       }
       final replay =
-          boundary == 'reviewed'
+          stage == 'reviewed'
               ? OrderEntity.fromMap((await db.query('orders')).single)
               : (await c.reconcilePaymentReceipt(
                 expectedRequestKey: entry.requestKey,
               ))!;
-      if (boundary != 'reviewed') {
+      if (stage != 'reviewed') {
         expect(
           (await c.reconcilePaymentReceipt(
             expectedRequestKey: entry.requestKey,
@@ -258,17 +306,35 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
         );
       }
       expect((await db.query('orders')).single['id'], replay.id);
-      expect(await db.query('order_tenders'), hasLength(1));
+      expect(
+        await db.query('order_tenders'),
+        hasLength(method == 'due' ? 0 : 1),
+      );
+      expect(replay.paymentMethod, method);
+      expect(replay.paidAmount, observedAmount);
+      expect(replay.dueAmount, 4 - observedAmount);
+      expect(replay.status, noncash ? 'due' : 'completed');
+      if (method != 'due') {
+        expect(
+          (await db.query('order_tenders')).single['amount_in_base'],
+          observedAmount,
+        );
+      }
+      expect(
+        (await p.commit(
+          OrderService.forIngredientQualification(),
+          entry.requestKey,
+        )).id,
+        replay.id,
+      );
+      expect(await db.query('orders'), hasLength(1));
       expect(await ingredients.balanceMicroUnits(ingredient), 950000000);
       final consumption = await db.query('ingredient_sale_consumption_v1');
       expect(consumption, hasLength(1));
       expect(consumption.single['consumed_micro'], 50000000);
-      expect(
-        consumption.single['recipe_id'],
-        p.ingredientRecipeVersions.values.single,
-      );
+      expect(consumption.single['recipe_id'], p.effectiveRecipes.values.single);
       expect(await c.pending(), isNull);
-      if (boundary != 'reviewed') {
+      if (stage != 'reviewed') {
         expect((await journal.active())?.requestKey, entry.requestKey);
         await c.acknowledgePaymentReceipt(
           expectedRequestKey: entry.requestKey,
@@ -293,6 +359,8 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
           File(Platform.resolvedExecutable).resolveSymbolicLinksSync(),
       'sourceSha': Platform.environment['CAVE_QA_SOURCE_SHA'],
       'requestKey': entry.requestKey,
+      'paymentMethod': method,
+      'observedAmount': observedAmount,
       'orders': (await db.query('orders')).length,
       'ingredientBalanceMicro': await ingredients.balanceMicroUnits(ingredient),
       'journalTerminal':
@@ -301,6 +369,9 @@ Future<Map<String, Object?>> runIngredientJournalRestartQa() async {
           )).single['terminal_kind'],
     };
     await AppDatabase.instance.close();
+    File(
+      '$root/verified.json',
+    ).writeAsStringSync(jsonEncode(evidence), flush: true);
     stdout.writeln('QA_RESTART_VERIFIED:$boundary');
     return evidence;
   }

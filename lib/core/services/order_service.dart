@@ -1,3 +1,4 @@
+import 'ingredient_checkout_mode.dart';
 import 'order_stock_provenance.dart';
 import 'ingredient_loyalty_effect.dart';
 import 'package:flutter/foundation.dart';
@@ -314,6 +315,10 @@ class OrderService {
 
     if (ingredientMode) await _beforeIngredientTransaction?.call();
     final order = await _db.db.transaction<OrderEntity>((txn) async {
+      if (!ingredientMode &&
+          await IngredientCheckoutMode(_db.db).hasUnresolved(executor: txn)) {
+        throw StateError('UNRESOLVED_PAYMENT_REQUIRES_RECOVERY');
+      }
       if (ingredientMode) {
         final attemptTables = await txn.rawQuery(
           "SELECT name FROM sqlite_master WHERE name='ingredient_checkout_attempts_v1'",

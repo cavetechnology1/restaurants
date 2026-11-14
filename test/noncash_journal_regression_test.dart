@@ -378,4 +378,98 @@ void main() {
       },
     );
   }
+
+  Future<OrderEntity> ordinarySale() => OrderService().createOrder(
+    items: [CartItem(product: finished, qty: 1, unitPrice: 1)],
+    userId: actor,
+    discountAmount: 0,
+    taxAmount: 0,
+    paidAmount: 1,
+    paymentMethod: 'cash',
+    currencyCode: 'USD',
+    exchangeRate: 1,
+  );
+
+  test(
+    'ordinary service cannot bypass pending journal while mode is OFF',
+    () async {
+      final original = await methodBasis('card');
+      final entry = await coordinator().beginTender(original);
+      await expectLater(ordinarySale(), throwsStateError);
+      expect(await stock(finished.id), 1);
+      expect(await getDb().query('orders'), isEmpty);
+      await coordinator().declareNoCash(
+        expectedRequestKey: entry.requestKey,
+        reason: 'Fake terminal checked, no payment',
+      );
+      await ordinarySale();
+      expect(await stock(finished.id), 0);
+      expect(await getDb().query('orders'), hasLength(1));
+    },
+  );
+
+  test(
+    'ordinary service cannot bypass a legacy pending attempt without journal',
+    () async {
+      final original = paid(await basis());
+      final attempt = await coordinator().prepare(original);
+      await expectLater(ordinarySale(), throwsStateError);
+      expect(await getDb().query('orders'), isEmpty);
+      expect(await stock(finished.id), 1);
+      final recovery = IngredientCheckoutCoordinator.forRecovery(
+        currentUser:
+            () => UserSession(
+              id: actor,
+              username: 'qa',
+              displayName: 'QA',
+              role: 'owner',
+            ),
+      );
+      final sale = await recovery.resume(
+        expectedRequestKey: attempt.requestKey,
+      );
+      expect(sale.totalAmount, 2);
+      expect(await getDb().query('orders'), hasLength(1));
+    },
+  );
+
+  test(
+    'recovery-only authority rejects new requests but resumes original receipt once',
+    () async {
+      final original = await methodBasis('card');
+      final recovery = IngredientCheckoutCoordinator.forRecovery(
+        currentUser:
+            () => UserSession(
+              id: actor,
+              username: 'qa',
+              displayName: 'QA',
+              role: 'owner',
+            ),
+      );
+      await expectLater(recovery.beginTender(original), throwsStateError);
+      await expectLater(recovery.prepare(paid(original)), throwsStateError);
+      final entry = await coordinator().beginTender(original);
+      await recovery.recordTender(
+        expectedRequestKey: entry.requestKey,
+        payload: paid(original),
+      );
+      final receipt = await recovery.resume(
+        expectedRequestKey: entry.requestKey,
+      );
+      expect(receipt.paidAmount, 2);
+      expect(await stock(finished.id), 0);
+      expect(await getDb().query('orders'), hasLength(1));
+      final foreign = IngredientCheckoutCoordinator.forRecovery(
+        currentUser:
+            () => UserSession(
+              id: actor + 99,
+              username: 'other',
+              displayName: 'Other',
+              role: 'owner',
+            ),
+      );
+      await expectLater(foreign.unresolvedPayment(), throwsStateError);
+      expect(await getDb().query('orders'), hasLength(1));
+    },
+  );
 }

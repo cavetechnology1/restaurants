@@ -293,13 +293,20 @@ class IngredientCheckoutPayload {
 class IngredientCheckoutCoordinator {
   IngredientCheckoutCoordinator({required this.currentUser})
     : _enabled = false,
+      _recoveryOnly = false,
       _afterSaleCommit = null;
   @visibleForTesting
   IngredientCheckoutCoordinator.forQualification({
     required this.currentUser,
     Future<void> Function()? afterSaleCommit,
   }) : _enabled = true,
+       _recoveryOnly = false,
        _afterSaleCommit = afterSaleCommit;
+  IngredientCheckoutCoordinator.forRecovery({required this.currentUser})
+    : _enabled = true,
+      _recoveryOnly = true,
+      _afterSaleCommit = null;
+  final bool _recoveryOnly;
   final UserSession? Function() currentUser;
   final bool _enabled;
   final Future<void> Function()? _afterSaleCommit;
@@ -486,6 +493,7 @@ class IngredientCheckoutCoordinator {
   Future<IngredientPaymentJournalEntry> beginTender(
     IngredientCheckoutPayload basis,
   ) async {
+    if (_recoveryOnly) throw StateError('RECOVERY_ONLY_NO_NEW_CHECKOUT');
     _authorize(basis.userId);
     if (basis.paidAmount != 0 || basis.tenderRows.isNotEmpty) {
       throw ArgumentError('Pre-tender basis cannot include received tender');
@@ -624,6 +632,7 @@ class IngredientCheckoutCoordinator {
   Future<IngredientCheckoutAttempt> prepare(
     IngredientCheckoutPayload payload,
   ) async {
+    if (_recoveryOnly) throw StateError('RECOVERY_ONLY_NO_NEW_CHECKOUT');
     _authorize(payload.userId);
     await _validateBeforePrepare(payload);
     _authorize(payload.userId);

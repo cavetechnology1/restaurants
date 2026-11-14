@@ -13,16 +13,22 @@ import uuid
 
 REPO = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--noncash-journal', action='store_true', help='Six fake card/due journal process boundaries; retain evidence')
 parser.add_argument('--journal', action='store_true', help='Qualify dormant durable payment-journal boundaries')
 parser.add_argument('--table-ui', action='store_true', help='Actual table and split cashier restart cases')
 parser.add_argument('--cashier-ui', action='store_true', help='Three isolated actual cashier UI restart cases')
 args = parser.parse_args()
+if args.noncash_journal and (args.cashier_ui or args.table_ui):
+    parser.error('Noncash journal cannot be combined with UI modes')
+args.journal = args.journal or args.noncash_journal
 args.cashier_ui = args.cashier_ui or args.table_ui
 WORKER = ('test/support/ingredient_cashier_restart_worker.dart' if args.cashier_ui else
           'test/support/ingredient_journal_restart_worker.dart' if args.journal
           else 'test/support/ingredient_process_restart_worker.dart')
 BOUNDARIES = (['table_unpaid', 'table_recorded', 'table_receipt', 'table_full_receipt'] if args.table_ui else ['ui_unpaid', 'ui_recorded', 'ui_receipt'] if args.cashier_ui else ['begun', 'recorded', 'sale', 'ack', 'no_cash', 'reviewed'] if args.journal
               else ['prepared', 'sale', 'ack', 'abandoned'])
+if args.noncash_journal:
+    BOUNDARIES = [f'{method}_{stage}' for method in ('card', 'due') for stage in ('begun', 'recorded', 'ack')]
 FLUTTER = shutil.which('flutter')
 if not FLUTTER:
     raise SystemExit('Flutter already installed is required; nothing will be installed.')
@@ -85,7 +91,13 @@ for boundary in BOUNDARIES:
             raise RuntimeError(f'{boundary}: verification failed; inspect {root}/verify.log')
         print(f'PASS {boundary}: SIGKILL + separate-process SQLite reopen', flush=True)
         # Delete only this runner-created successful fake fixture.
-        shutil.rmtree(root)
+        if args.noncash_journal:
+            evidence = json.loads((root / 'verified.json').read_text())
+            if evidence.get('status') != 'passed' or evidence.get('token') != token or evidence.get('boundary') != boundary:
+                raise RuntimeError('Invalid durable verification evidence')
+            print(f'Evidence retained: {root}', flush=True)
+        else:
+            shutil.rmtree(root)
     finally:
         stop_owned_group(process)
         stop_owned_group(verifier)
