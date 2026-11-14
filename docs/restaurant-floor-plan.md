@@ -51,3 +51,26 @@ Focused qualification uses fake SQLite and widget tests for replay, stale and
 reused sessions, role/session changes, read-only status lookup, immutable audit,
 Arabic large text and nonmutation. This does not qualify a customer call system,
 multiple registers or physical hardware.
+
+## Actual-screen acceptance, 2026-11-14
+
+Four isolated real `TablesScreen` widget cases pass on the host and in the
+separately named/signed macOS QA application at source
+`f7bc4ac0a6e39c05431a32be5ac30acf53878f5a`. These activate hit-testable controls
+for staff waiter/bill marks and clearing, refresh actual queued/preparing/ready
+states, reject a stale dialog after table reuse, redact a replacement session,
+and exercise Arabic at 360 logical pixels and 2x text. Each fixture checks
+unchanged economic records and zero HTTP/printer calls. The application database
+is redirected to a newly owned disposable fixture before initialization; product
+startup and real customer storage are not used. Fixtures are retained as evidence.
+
+The native framework reported all four cases plus teardown passing. Bundle
+manifest SHA-256:
+`a68cf7fee88f1066b60b186420a349abbe95c06d7f12bbe5d89f0e41f020b82c`.
+The wrapper checked exact QA bundle identity, strict deep signature, source and
+bundle integrity, disk reserve and the exact owned process before cleanup.
+Evidence is retained locally under `restaurants-native-floor-only-20261114`.
+Initial multi-window plugin and SQLite test-factory warnings remain; this is not
+a warning-free log claim. This verifies isolated packaged UI behavior, not
+physical touch input, real printer output, multi-register coordination, process
+kill/restart of table signals or the entire product's release readiness.
