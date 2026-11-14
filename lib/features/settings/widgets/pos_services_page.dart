@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cave_restaurants/core/l10n/app_localizations.dart';
 import 'settings_shared.dart';
+import '../../restaurant/restaurant_service_map.dart';
 
 /// Honest availability page; no dead login or purchase buttons. The legacy
 /// Shops account/subscription screens must not be used for independent POS.
@@ -15,6 +16,8 @@ class PosServicesPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const RestaurantServiceMap(),
+          const SizedBox(height: 16),
           _section(
             context,
             Icons.computer_outlined,
