@@ -1,3 +1,4 @@
+import 'package:cave_restaurants/core/services/order_stock_provenance.dart';
 import 'dart:io';
 import 'package:cave_restaurants/core/services/ingredient_payment_journal.dart';
 import 'package:cave_restaurants/core/services/ingredient_checkout_attempt.dart';
@@ -154,6 +155,16 @@ class _TenderAdapter extends LocalIngredientCheckoutAdapter {
     journal = null;
   }
 
+  @override
+  Future<Map<int, OrderStockSelection>> resolveStockSources(
+    Set<int> ids,
+  ) async => {
+    for (final id in ids)
+      id: const OrderStockSelection(
+        OrderStockSource.recipe,
+        recipeVersionId: 'recipe-v1',
+      ),
+  };
   @override
   Future<List<IngredientRecipeChoice>> recipes(Set<int> ids) async => [
     const IngredientRecipeChoice(
@@ -313,7 +324,7 @@ void main() {
     await drain(tester);
     expect(adapter.prepares, 1);
     expect(adapter.resumes, 1);
-    expect(adapter.frozen!.ingredientRecipeVersions, {99: 'recipe-v1'});
+    expect(adapter.frozen!.effectiveRecipes, {99: 'recipe-v1'});
     expect(adapter.frozen!.items.single.product.name, 'Frozen bread');
     expect(adapter.frozen!.items.single.product.costPrice, 1);
     expect(adapter.frozen!.paidAmount, 4);

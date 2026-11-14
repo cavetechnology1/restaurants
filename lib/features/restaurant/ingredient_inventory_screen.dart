@@ -1,3 +1,4 @@
+import 'product_stock_config_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -141,6 +142,33 @@ class _IngredientInventoryScreenState
               tooltip: ingredientText(context, 'Refresh', 'تحديث'),
             ),
           ],
+        ),
+        TextButton(
+          onPressed:
+              () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder:
+                      (_) => Scaffold(
+                        appBar: AppBar(
+                          title: Text(
+                            ingredientText(
+                              context,
+                              'Product stock source',
+                              'مصدر مخزون المنتج',
+                            ),
+                          ),
+                        ),
+                        body: const ProductStockConfigScreen(),
+                      ),
+                ),
+              ),
+          child: Text(
+            ingredientText(
+              context,
+              'Product stock source',
+              'مصدر مخزون المنتج',
+            ),
+          ),
         ),
         TextButton(
           onPressed:

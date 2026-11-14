@@ -398,48 +398,14 @@ class OrderService {
           throw StateError('INGREDIENT_MODE_REQUIRES_FINISHED_STOCK_OFF');
         }
       }
-      final managedBalances = <int, int>{};
-      if (managedStock) {
-        final required = <int, BigInt>{};
-        for (final item in items) {
-          if (sources![item.product.id]!.source == OrderStockSource.finished) {
-            final quantity =
-                IngredientQuantity.parse(
-                  item.qty.toString(),
-                  IngredientUnit.count,
-                ).microUnits;
-            required[item.product.id] =
-                (required[item.product.id] ?? BigInt.zero) +
-                BigInt.from(quantity);
-          }
-        }
-        for (final productId in sources!.keys) {
-          final products = await txn.query(
-            'products',
-            columns: ['stock_qty'],
-            where: 'id=?',
-            whereArgs: [productId],
-          );
-          if (products.length != 1) {
-            throw StateError('MANAGED_STOCK_PRODUCT_MISSING');
-          }
-          if (required.containsKey(productId)) {
-            final stock = products.single['stock_qty'];
-            if (stock is! num || !stock.isFinite || stock < 0) {
-              throw StateError('MANAGED_STOCK_INVALID_BALANCE');
-            }
-            final available =
-                IngredientQuantity.parse(
-                  stock.toString(),
-                  IngredientUnit.count,
-                ).microUnits;
-            managedBalances[productId] = available;
-            if (BigInt.from(available) < required[productId]!) {
-              throw StateError('MANAGED_STOCK_INSUFFICIENT');
-            }
-          }
-        }
-      }
+      final managedBalances =
+          managedStock
+              ? await OrderStockProvenance.validateFinishedBalances(
+                txn,
+                items,
+                sources!,
+              )
+              : <int, int>{};
       for (final item in items) {
         final missing = await txn.query(
           'app_settings',

@@ -1,3 +1,5 @@
+import '../models/entities.dart';
+import '../models/restaurant_ingredient.dart';
 import 'dart:convert';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -26,6 +28,54 @@ class OrderStockSelection {
 
 /// Original per-line accounting provenance, not a mutable product setting.
 abstract final class OrderStockProvenance {
+  /// Read-only known-shortage preflight; callers must repeat within sale txn.
+  static Future<Map<int, int>> validateFinishedBalances(
+    DatabaseExecutor tx,
+    List<CartItem> items,
+    Map<int, OrderStockSelection> sources,
+  ) async {
+    final balances = <int, int>{};
+    final required = <int, BigInt>{};
+    for (final item in items) {
+      if (sources[item.product.id]!.source == OrderStockSource.finished) {
+        final quantity =
+            IngredientQuantity.parse(
+              item.qty.toString(),
+              IngredientUnit.count,
+            ).microUnits;
+        required[item.product.id] =
+            (required[item.product.id] ?? BigInt.zero) + BigInt.from(quantity);
+      }
+    }
+    for (final productId in sources.keys) {
+      final products = await tx.query(
+        'products',
+        columns: ['stock_qty'],
+        where: 'id=?',
+        whereArgs: [productId],
+      );
+      if (products.length != 1) {
+        throw StateError('MANAGED_STOCK_PRODUCT_MISSING');
+      }
+      if (required.containsKey(productId)) {
+        final stock = products.single['stock_qty'];
+        if (stock is! num || !stock.isFinite || stock < 0) {
+          throw StateError('MANAGED_STOCK_INVALID_BALANCE');
+        }
+        final available =
+            IngredientQuantity.parse(
+              stock.toString(),
+              IngredientUnit.count,
+            ).microUnits;
+        balances[productId] = available;
+        if (BigInt.from(available) < required[productId]!) {
+          throw StateError('MANAGED_STOCK_INSUFFICIENT');
+        }
+      }
+    }
+    return balances;
+  }
+
   static Future<void> ensureSchema(DatabaseExecutor db) async {
     await db.execute(
       '''CREATE TABLE IF NOT EXISTS order_stock_batches_v1(

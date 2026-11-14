@@ -1,3 +1,5 @@
+import '../../core/services/product_stock_config.dart';
+import '../../core/services/order_stock_provenance.dart';
 import 'dart:convert';
 import '../../core/services/ingredient_payment_journal.dart';
 import 'package:flutter/foundation.dart';
@@ -62,6 +64,17 @@ class LocalIngredientCheckoutAdapter implements IngredientCheckoutUiAdapter {
     return IngredientCheckoutCoordinator.forQualification(
       currentUser: currentUser,
     );
+  }
+
+  Future<Map<int, OrderStockSelection>> resolveStockSources(
+    Set<int> productIds,
+  ) async {
+    final actor = _actor();
+    final result = await ProductStockConfig(
+      AppDatabase.instance.db,
+    ).resolve(actorId: actor.id, productIds: productIds);
+    _same(actor);
+    return result;
   }
 
   @override

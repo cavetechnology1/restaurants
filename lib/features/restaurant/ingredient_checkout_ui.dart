@@ -69,7 +69,12 @@ final ingredientCheckoutUiAdapterProvider =
 /// Deliberately not routed. Selection only: caller must freeze/validate all sale
 /// inputs before preparing the durable request. No default recipe is guessed.
 class IngredientRecipeSelectionDialog extends ConsumerStatefulWidget {
-  const IngredientRecipeSelectionDialog({super.key, required this.products});
+  const IngredientRecipeSelectionDialog({
+    super.key,
+    required this.products,
+    this.pinnedRecipes,
+  });
+  final Map<int, String>? pinnedRecipes;
   final List<ProductEntity> products;
   @override
   ConsumerState<IngredientRecipeSelectionDialog> createState() =>
@@ -109,7 +114,14 @@ class _IngredientRecipeSelectionDialogState
           .recipes(widget.products.map((p) => p.id).toSet());
       if (!mounted || !_allowed || generation != _choiceGeneration) return;
       setState(() {
-        _choices = choices;
+        _choices =
+            widget.pinnedRecipes == null
+                ? choices
+                : choices
+                    .where(
+                      (c) => widget.pinnedRecipes![c.productId] == c.recipeId,
+                    )
+                    .toList();
         _error = null;
       });
     } catch (_) {

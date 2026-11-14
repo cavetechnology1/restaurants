@@ -1,3 +1,5 @@
+import 'package:cave_restaurants/core/services/product_stock_config.dart';
+import 'package:cave_restaurants/core/services/order_stock_provenance.dart';
 import 'dart:convert';
 import 'package:cave_restaurants/core/services/restaurant_ingredient_service.dart';
 import 'package:cave_restaurants/core/models/restaurant_ingredient.dart';
@@ -160,6 +162,16 @@ class _TenderAdapter extends LocalIngredientCheckoutAdapter {
     journal = null;
   }
 
+  @override
+  Future<Map<int, OrderStockSelection>> resolveStockSources(
+    Set<int> ids,
+  ) async => {
+    for (final id in ids)
+      id: const OrderStockSelection(
+        OrderStockSource.recipe,
+        recipeVersionId: 'recipe-v1',
+      ),
+  };
   @override
   Future<List<IngredientRecipeChoice>> recipes(Set<int> ids) async => [
     const IngredientRecipeChoice(
@@ -365,6 +377,99 @@ void main() {
   }
 
   testWidgets(
+    'actual cashier mixed recipe and default finished with global stock ON',
+    (tester) async {
+      final original = container.read(cartProvider);
+      container.dispose();
+      container = ProviderContainer(
+        overrides: [
+          ingredientCashierEnabledProvider.overrideWithValue(true),
+          shiftFeatureEnabledProvider.overrideWith((ref) async => false),
+        ],
+      );
+      container.read(currentUserProvider.notifier).state = _cashier;
+      late String flour;
+      await tester.runAsync(() async {
+        final db = AppDatabase.instance.db;
+        await db.update('shop_profile', {'track_stock': 1}, where: 'id=1');
+        final id = await db.insert('products', {
+          'name': 'QA bottle',
+          'sku': 'bottle',
+          'barcode': '',
+          'sell_price': 2,
+          'stock_qty': 5,
+        });
+        final bottle = ProductEntity.fromMap(
+          (await db.query('products', where: 'id=?', whereArgs: [id])).single,
+        );
+        final ingredients = RestaurantIngredientService(db);
+        flour = await ingredients.createIngredient(
+          'Flour',
+          IngredientMeasure.mass,
+        );
+        await ingredients.recordMovement(
+          ingredientId: flour,
+          delta: IngredientQuantity.parse('1000', IngredientUnit.gram),
+          reason: IngredientMovementReason.opening,
+          sourceReference: 'mixed fake opening',
+          idempotencyKey: 'mixed-opening',
+        );
+        final version = await ingredients.createRecipeVersion(99, [
+          IngredientRecipeLine(
+            ingredientId: flour,
+            quantity: IngredientQuantity.parse('50', IngredientUnit.gram),
+          ),
+        ]);
+        await ProductStockConfig(db).save(
+          actorId: _cashier.id,
+          productId: 99,
+          selection: OrderStockSelection(
+            OrderStockSource.recipe,
+            recipeVersionId: version,
+          ),
+        );
+        final cart = [
+          ...original,
+          CartItem(product: bottle, qty: 1, unitPrice: 2),
+        ];
+        container.read(cartProvider.notifier).replaceAll(cart);
+        await TableTabService().save(tableName, cart);
+      });
+      await mount(tester);
+      await chooseRecipe(tester);
+      await tester.tap(find.text('Confirm'));
+      await drain(tester);
+      expect(find.text('Review recorded receipt'), findsOneWidget);
+      await tester.runAsync(() async {
+        final db = AppDatabase.instance.db;
+        expect(await db.query('orders'), hasLength(1));
+        expect(
+          (await db.query('products', where: 'id=99')).single['stock_qty'],
+          5,
+        );
+        expect(
+          (await db.query(
+            'products',
+            where: "sku='bottle'",
+          )).single['stock_qty'],
+          4,
+        );
+        expect(
+          await RestaurantIngredientService(db).balanceMicroUnits(flour),
+          900000000,
+        );
+        expect(
+          (await db.query(
+            'order_stock_lines_v1',
+          )).map((r) => r['source']).toSet(),
+          {'recipe', 'finished'},
+        );
+      });
+      await unmount(tester);
+    },
+  );
+
+  testWidgets(
     'real local split checkout atomically records sale tender ingredients and remainder',
     (tester) async {
       final originalCart = container.read(cartProvider);
@@ -396,12 +501,20 @@ void main() {
           sourceReference: 'fake fixture',
           idempotencyKey: 'opening',
         );
-        await ingredients.createRecipeVersion(99, [
+        final selectedRecipe = await ingredients.createRecipeVersion(99, [
           IngredientRecipeLine(
             ingredientId: flour,
             quantity: IngredientQuantity.parse('50', IngredientUnit.gram),
           ),
         ]);
+        await ProductStockConfig(AppDatabase.instance.db).save(
+          actorId: _cashier.id,
+          productId: 99,
+          selection: OrderStockSelection(
+            OrderStockSource.recipe,
+            recipeVersionId: selectedRecipe,
+          ),
+        );
       });
       await mount(tester);
       await splitOne(tester);
@@ -533,12 +646,20 @@ void main() {
           sourceReference: 'fake restart fixture',
           idempotencyKey: 'opening',
         );
-        await ingredients.createRecipeVersion(99, [
+        final selectedRecipe = await ingredients.createRecipeVersion(99, [
           IngredientRecipeLine(
             ingredientId: flour,
             quantity: IngredientQuantity.parse('50', IngredientUnit.gram),
           ),
         ]);
+        await ProductStockConfig(AppDatabase.instance.db).save(
+          actorId: _cashier.id,
+          productId: 99,
+          selection: OrderStockSelection(
+            OrderStockSource.recipe,
+            recipeVersionId: selectedRecipe,
+          ),
+        );
       });
       await mount(tester);
       await splitOne(tester);

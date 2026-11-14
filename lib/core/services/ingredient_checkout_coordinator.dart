@@ -1,3 +1,4 @@
+import 'order_stock_provenance.dart';
 import 'ingredient_loyalty_effect.dart';
 import 'ingredient_payment_journal.dart';
 import 'dart:convert';
@@ -35,6 +36,7 @@ class IngredientCheckoutPayload {
     this.serviceCharge = 0,
     this.serviceChargePercent = 0,
     required Map<int, String> ingredientRecipeVersions,
+    Map<int, OrderStockSelection>? stockSources,
   }) : items = List.unmodifiable(items),
        tenderRows = List.unmodifiable(tenderRows),
        expectedTableItems =
@@ -45,7 +47,9 @@ class IngredientCheckoutPayload {
            tableRemainingItems == null
                ? null
                : List.unmodifiable(tableRemainingItems),
-       ingredientRecipeVersions = Map.unmodifiable(ingredientRecipeVersions);
+       ingredientRecipeVersions = Map.unmodifiable(ingredientRecipeVersions),
+       stockSources =
+           stockSources == null ? null : Map.unmodifiable(stockSources);
   final List<CartItem> items;
   final int userId;
   final int decimalPlaces;
@@ -63,6 +67,15 @@ class IngredientCheckoutPayload {
   final String? tableNumber;
   final List<CartItem>? expectedTableItems, tableRemainingItems;
   final Map<int, String> ingredientRecipeVersions;
+  final Map<int, OrderStockSelection>? stockSources;
+  Map<int, String> get effectiveRecipes =>
+      stockSources == null
+          ? ingredientRecipeVersions
+          : {
+            for (final e in stockSources!.entries)
+              if (e.value.source == OrderStockSource.recipe)
+                e.key: e.value.recipeVersionId!,
+          };
 
   IngredientCheckoutPayload withRecipes(Map<int, String> versions) =>
       IngredientCheckoutPayload(
@@ -85,6 +98,7 @@ class IngredientCheckoutPayload {
         serviceCharge: serviceCharge,
         serviceChargePercent: serviceChargePercent,
         ingredientRecipeVersions: versions,
+        stockSources: stockSources,
       );
 
   static List<Map<String, Object?>>? _items(List<CartItem>? items) =>
@@ -133,6 +147,14 @@ class IngredientCheckoutPayload {
       'tableRemainingItems': _items(tableRemainingItems),
       'serviceCharge': serviceCharge,
       'serviceChargePercent': serviceChargePercent,
+      if (stockSources != null)
+        'stockSources': {
+          for (final e in stockSources!.entries)
+            '${e.key}': {
+              'source': e.value.source.name,
+              'recipeVersionId': e.value.recipeVersionId,
+            },
+        },
       'ingredientRecipeVersions': {
         for (final e in ingredientRecipeVersions.entries) '${e.key}': e.value,
       },
@@ -173,6 +195,17 @@ class IngredientCheckoutPayload {
       tableRemainingItems: _decodeItems(m['tableRemainingItems']),
       serviceCharge: (m['serviceCharge'] as num).toDouble(),
       serviceChargePercent: (m['serviceChargePercent'] as num).toDouble(),
+      stockSources:
+          m['stockSources'] == null
+              ? null
+              : {
+                for (final e
+                    in (m['stockSources'] as Map<String, dynamic>).entries)
+                  int.parse(e.key): OrderStockSelection(
+                    OrderStockSource.values.byName(e.value['source'] as String),
+                    recipeVersionId: e.value['recipeVersionId'] as String?,
+                  ),
+              },
       ingredientRecipeVersions: {
         for (final e
             in (m['ingredientRecipeVersions'] as Map<String, dynamic>).entries)
@@ -193,9 +226,15 @@ class IngredientCheckoutPayload {
           i.note,
         ],
     ];
-    final keys = ingredientRecipeVersions.keys.toList()..sort();
+    final recipes = effectiveRecipes;
+    final keys = recipes.keys.toList()..sort();
     return jsonEncode({
       'version': 1,
+      if (stockSources != null)
+        'stockSources': [
+          for (final key in (stockSources!.keys.toList()..sort()))
+            stockSources![key]!.manifest(key),
+        ],
       'items': lines(items),
       'user': userId,
       'customer': customerId,
@@ -218,7 +257,7 @@ class IngredientCheckoutPayload {
       'serviceCharge': serviceCharge,
       'serviceChargePercent': serviceChargePercent,
       'recipes': [
-        for (final key in keys) [key, ingredientRecipeVersions[key]],
+        for (final key in keys) [key, recipes[key]],
       ],
     });
   }
@@ -241,7 +280,9 @@ class IngredientCheckoutPayload {
         tableRemainingItems: tableRemainingItems,
         serviceCharge: serviceCharge,
         serviceChargePercent: serviceChargePercent,
-        ingredientRecipeVersions: ingredientRecipeVersions,
+        ingredientRecipeVersions:
+            stockSources == null ? ingredientRecipeVersions : null,
+        stockSources: stockSources,
         ingredientSaleRequestKey: key,
         ingredientLoyaltyContext: loyaltyContext,
       );
@@ -310,12 +351,23 @@ class IngredientCheckoutCoordinator {
           p.serviceChargePercent,
         ].any((v) => !v.isFinite || v < 0) ||
         p.items.any(
-          (i) => !p.ingredientRecipeVersions.containsKey(i.product.id),
+          (i) =>
+              !(p.stockSources ?? p.ingredientRecipeVersions).containsKey(
+                i.product.id,
+              ),
         ) ||
-        p.ingredientRecipeVersions.keys.any(
+        (p.stockSources ?? p.ingredientRecipeVersions).keys.any(
           (id) => !p.items.any((i) => i.product.id == id),
         )) {
       throw ArgumentError('Invalid complete ingredient checkout payload');
+    }
+    if (p.stockSources != null) {
+      for (final selection in p.stockSources!.values) {
+        selection.validate();
+      }
+      if (p.ingredientRecipeVersions.isNotEmpty) {
+        throw ArgumentError('Mixed payload uses only stockSources');
+      }
     }
     if (p.paymentMethod == 'due' && p.customerId == null) {
       throw ArgumentError('Guest cannot use due payment');
@@ -368,13 +420,20 @@ class IngredientCheckoutCoordinator {
         currency.firstOrNull?['decimal_places'] as int? ??
         currencyPreset(code)?.decimalPlaces ??
         2;
-    if (profile['track_stock'] != 0 ||
+    if ((p.stockSources == null && profile['track_stock'] != 0) ||
         code != p.currencyCode ||
         places != p.decimalPlaces) {
       throw StateError('CHECKOUT_CONTEXT_CHANGED');
     }
+    if (preTender && p.stockSources != null) {
+      await OrderStockProvenance.validateFinishedBalances(
+        db,
+        p.items,
+        p.stockSources!,
+      );
+    }
     await RestaurantIngredientService(db).ensureSchema();
-    for (final e in p.ingredientRecipeVersions.entries) {
+    for (final e in p.effectiveRecipes.entries) {
       final versions = await db.query(
         'restaurant_recipe_versions_v1',
         where: 'id=? AND product_id=? AND sealed=1',

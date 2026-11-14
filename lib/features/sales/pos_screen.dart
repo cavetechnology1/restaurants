@@ -1,3 +1,4 @@
+import '../../core/services/order_stock_provenance.dart';
 import '../restaurant/ingredient_receipt_dialog.dart';
 import '../../core/services/ingredient_loyalty_effect.dart';
 import '../../core/utils/money.dart';
@@ -1954,15 +1955,14 @@ class _PosScreenState extends ConsumerState<PosScreen>
     final shopProfile = await ref.read(shopServiceProvider).getProfile();
     if (!mounted) return;
     if (_ingredientEnabled &&
-        (shopProfile.trackStock ||
-            _paymentMethod != 'cash' ||
+        (_paymentMethod != 'cash' ||
             !identical(user, ref.read(currentUserProvider)))) {
       CaveToast.showOn(
         messenger,
         ingredientText(
           context,
-          'Ingredient qualification requires ingredient-only stock mode, cash payment, and the original operator.',
-          'يتطلب دفع المكونات وضع مخزون المكونات فقط ودفعة مكتملة والمستخدم الأصلي.',
+          'This qualification path requires cash payment and the original operator.',
+          'يتطلب مسار الاختبار الدفع النقدي والمستخدم الأصلي.',
         ),
       );
       return;
@@ -2031,22 +2031,58 @@ class _PosScreenState extends ConsumerState<PosScreen>
     final frozenServicePercent =
         serviceCharge > 0 ? _serviceChargePercent : 0.0;
     Map<int, String>? ingredientRecipes;
+    Map<int, OrderStockSelection>? ingredientSources;
     if (_ingredientEnabled) {
-      ingredientRecipes = await showDialog<Map<int, String>>(
-        context: context,
-        builder:
-            (_) => ProviderScope(
-              overrides: [
-                ingredientCheckoutUiAdapterProvider.overrideWithValue(
-                  _ingredientBridge,
-                ),
-              ],
-              child: IngredientRecipeSelectionDialog(
-                products: cart.map((i) => i.product).toList(),
+      try {
+        ingredientSources = await ref
+            .read(ingredientCashierAdapterProvider)
+            .resolveStockSources(cart.map((i) => i.product.id).toSet());
+      } catch (_) {
+        if (mounted && identical(user, ref.read(currentUserProvider))) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                Localizations.localeOf(context).languageCode == 'ar'
+                    ? 'تعذر التحقق من إعداد المخزون. لم يتم بدء الدفع.'
+                    : 'Unable to verify stock configuration. Payment has not started.',
               ),
             ),
-      );
+          );
+        }
+        return;
+      }
+      if (!mounted || !identical(user, ref.read(currentUserProvider))) return;
+      final pinned = {
+        for (final e in ingredientSources.entries)
+          if (e.value.source == OrderStockSource.recipe)
+            e.key: e.value.recipeVersionId!,
+      };
+      if (pinned.isEmpty) {
+        ingredientRecipes = <int, String>{};
+      } else {
+        ingredientRecipes = await showDialog<Map<int, String>>(
+          context: context,
+          builder:
+              (_) => ProviderScope(
+                overrides: [
+                  ingredientCheckoutUiAdapterProvider.overrideWithValue(
+                    _ingredientBridge,
+                  ),
+                ],
+                child: IngredientRecipeSelectionDialog(
+                  products:
+                      cart
+                          .where((i) => pinned.containsKey(i.product.id))
+                          .map((i) => i.product)
+                          .toList(),
+                  pinnedRecipes: pinned,
+                ),
+              ),
+        );
+      }
       if (ingredientRecipes == null ||
+          ingredientRecipes.length != pinned.length ||
+          pinned.entries.any((e) => ingredientRecipes![e.key] != e.value) ||
           !mounted ||
           !identical(user, ref.read(currentUserProvider))) {
         return;
@@ -2077,7 +2113,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
           tableRemainingItems: frozenRemaining,
           serviceCharge: serviceCharge,
           serviceChargePercent: frozenServicePercent,
-          ingredientRecipeVersions: ingredientRecipes,
+          ingredientRecipeVersions: const {},
+          stockSources: ingredientSources,
         );
         final entry = await ref
             .read(ingredientCashierAdapterProvider)
@@ -2341,7 +2378,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     tableRemainingItems: remainingTable,
                     serviceCharge: serviceCharge,
                     serviceChargePercent: frozenServicePercent,
-                    ingredientRecipeVersions: ingredientRecipes!,
+                    ingredientRecipeVersions: const {},
+                    stockSources: ingredientSources,
                   );
                   // Persist before sale, and block all new cart writes until outcome is known.
                   ref.read(ingredientCashierUncertainProvider.notifier).state =

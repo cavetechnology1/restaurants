@@ -1,3 +1,5 @@
+import 'package:cave_restaurants/core/services/product_stock_config.dart';
+import 'package:cave_restaurants/core/services/order_stock_provenance.dart';
 // Fake-data UI driver only. No product main, real payment or printer.
 import 'dart:async';
 import 'dart:convert';
@@ -124,12 +126,20 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
         sourceReference: 'QA fake opening',
         idempotencyKey: 'opening',
       );
-      await ingredients.createRecipeVersion(id, [
+      final recipe = await ingredients.createRecipeVersion(id, [
         IngredientRecipeLine(
           ingredientId: ingredient,
           quantity: IngredientQuantity.parse('50', IngredientUnit.gram),
         ),
       ]);
+      await ProductStockConfig(db).save(
+        actorId: actor.id,
+        productId: id,
+        selection: OrderStockSelection(
+          OrderStockSource.recipe,
+          recipeVersionId: recipe,
+        ),
+      );
     }
     product = ProductEntity.fromMap((await db.query('products')).single);
     ingredient =
