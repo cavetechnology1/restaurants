@@ -192,8 +192,10 @@ void main() {
   late ProviderContainer container;
   late _TenderAdapter adapter;
   bool disposed = false;
+  bool widgetCleanupRegistered = false;
   setUp(() async {
     disposed = false;
+    widgetCleanupRegistered = false;
     temp = await Directory.systemTemp.createTemp('restaurants_tender_fake_');
     PathProviderPlatform.instance = _Paths(temp.path);
     sqfliteFfiInit();
@@ -230,6 +232,12 @@ void main() {
   tearDown(() async {
     if (!disposed) container.dispose();
     await AppDatabase.instance.close();
+    expect(
+      await temp.exists(),
+      true,
+      reason:
+          'Owned fixture root must still exist after awaited database close',
+    );
     await temp.delete(recursive: true);
   });
   Future<void> drain(WidgetTester tester) async {
@@ -242,6 +250,20 @@ void main() {
   }
 
   Future<void> mount(WidgetTester tester, {Key? key}) async {
+    if (!widgetCleanupRegistered) {
+      widgetCleanupRegistered = true;
+      addTearDown(() async {
+        // Even assertion failures must finish widget disposal before providers,
+        // SQLite and the owned fixture directory are torn down.
+        await tester.pumpWidget(const SizedBox());
+        await drain(tester);
+        if (!disposed) {
+          container.dispose();
+          disposed = true;
+          await drain(tester);
+        }
+      });
+    }
     await tester.binding.setSurfaceSize(const Size(1600, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -276,6 +298,7 @@ void main() {
 
   Future<void> unmount(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
+    await drain(tester);
     container.dispose();
     disposed = true;
     await drain(tester);

@@ -200,10 +200,12 @@ void main() {
   late ProviderContainer container;
   late _TenderAdapter adapter;
   bool disposed = false;
+  bool widgetCleanupRegistered = false;
   setUp(() async {
     disposed = false;
+    widgetCleanupRegistered = false;
     tableName = 'A${++tableSequence}';
-    temp = await Directory.systemTemp.createTemp('restaurants_tender_fake_');
+    temp = await Directory.systemTemp.createTemp('restaurants_split_fake_');
     PathProviderPlatform.instance = _Paths(temp.path);
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
@@ -249,6 +251,12 @@ void main() {
   tearDown(() async {
     if (!disposed) container.dispose();
     await AppDatabase.instance.close();
+    expect(
+      await temp.exists(),
+      true,
+      reason:
+          'Owned fixture root must still exist after awaited database close',
+    );
     await temp.delete(recursive: true);
   });
   Future<void> drain(WidgetTester tester) async {
@@ -261,6 +269,20 @@ void main() {
   }
 
   Future<void> mount(WidgetTester tester) async {
+    if (!widgetCleanupRegistered) {
+      widgetCleanupRegistered = true;
+      // A failed assertion must still detach the live native widget tree before
+      // suite teardown disposes its providers, closes SQLite or removes files.
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        await drain(tester);
+        if (!disposed) {
+          container.dispose();
+          disposed = true;
+          await drain(tester);
+        }
+      });
+    }
     await tester.binding.setSurfaceSize(const Size(1600, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -296,10 +318,30 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Use selected versions'));
     await drain(tester);
+    // Real native SQLite pre-tender persistence is asynchronous. Wait for its
+    // actual outcome, not just a fixed number of host-test animation frames.
+    for (var i = 0; i < 80 && find.text('Confirm').evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(
+      await tester.runAsync(() => temp.exists()),
+      true,
+      reason: 'Owned split fixture disappeared during pre-tender persistence',
+    );
+    expect(
+      find.text('Confirm'),
+      findsOneWidget,
+      reason:
+          'Cash collection must open only after durable unpaid journal creation. Visible text: ${tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).whereType<String>().join(" | ")}',
+    );
   }
 
   Future<void> unmount(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
+    await drain(tester);
     container.dispose();
     disposed = true;
     await drain(tester);
