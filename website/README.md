@@ -30,3 +30,8 @@ The 2026-11-14 visual review of the public POS/Shops pages informed the screensh
 `restaurant-scene.png` was generated with built-in imagegen, not an API/CLI fallback. It is a fictional illustrative environment, disclosed in both languages. The UI is the unchanged real widget-test PNG rendered as a separate HTML image, never regenerated or perspective-distorted. The original image is independently openable. No hardware compatibility is implied.
 
 Generation prompt: photorealistic contemporary neighborhood restaurant, warm wooden counter, deep teal wall accents, soft open kitchen and dining area, pendant lamps; darker quiet left space for copy and clean right countertop; no devices/screens, UI, words, logo, watermark or required people; professional warm amber lighting balanced with natural daylight; full-bleed 16:9 landscape.
+
+## Presentation refresh
+The owner-requested polish pass uses a quieter centered headline, a larger scene-backed interface showcase, clearer CTA hierarchy, spacious feature cards, a contrasting offline section and a lighter contact panel. Both English and Arabic retain the same content and real preview provenance. The generated restaurant setting remains separate from the original interface image. No application features or release claims were changed by this styling pass.
+
+Browser QA covers exact 320, 390, 768 and 1440 CSS-pixel viewports in both languages, image/font loading, horizontal-overflow checks and native FAQ open/close behavior. Desktop and Arabic phone pixel previews are reviewed separately from the static checker.
