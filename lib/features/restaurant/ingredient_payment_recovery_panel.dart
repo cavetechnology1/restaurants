@@ -12,12 +12,14 @@ class IngredientPaymentRecoveryPanel extends StatefulWidget {
     required this.onRecordReceived,
     required this.onRetry,
     required this.onReview,
+    this.onViewReceipt,
   });
   final IngredientPaymentRecovery payment;
   final bool busy;
   final Future<void> Function(String reason) onNoCash;
   final Future<void> Function(double received, double change) onRecordReceived;
   final Future<void> Function() onRetry, onReview;
+  final Future<void> Function()? onViewReceipt;
   @override
   State<IngredientPaymentRecoveryPanel> createState() =>
       _IngredientPaymentRecoveryPanelState();
@@ -141,6 +143,16 @@ class _IngredientPaymentRecoveryPanelState
                   'البيع مسجل بالفعل. راجع الإيصال والسلة قبل المتابعة.',
                 ),
               ),
+              if (widget.onViewReceipt != null)
+                OutlinedButton(
+                  onPressed: busy ? null : () => _run(widget.onViewReceipt!),
+                  child: Text(
+                    t(
+                      'View / print recorded receipt',
+                      'عرض / طباعة الإيصال المسجل',
+                    ),
+                  ),
+                ),
               FilledButton(
                 onPressed: busy ? null : () => _run(widget.onReview),
                 child: Text(

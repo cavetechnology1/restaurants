@@ -374,6 +374,8 @@ class PrintService {
     ReceiptSettings? receiptSettings,
     ReceiptTexts? receiptTexts,
     String? preferredPrinterName,
+    bool allowOsPrintFallback = true,
+    bool Function()? authorizeOutput,
   }) async {
     lastUsedFallback = false;
     lastFallbackPdfPath = null;
@@ -400,6 +402,7 @@ class PrintService {
     // 1) Best effort: direct print to preferred/thermal printer.
     try {
       final printer = await _resolvePrinter(preferredPrinterName);
+      if (authorizeOutput != null && !authorizeOutput()) return false;
       if (printer != null) {
         try {
           final printed = await Printing.directPrintPdf(
@@ -418,6 +421,7 @@ class PrintService {
     }
 
     // 2) Fallback best practice: generate local PDF + image artifacts.
+    if (authorizeOutput != null && !authorizeOutput()) return false;
     final saved = await _saveFallbackFiles(pdfBytes, sale.receiptNumber);
     if (saved.pdfPath != null || saved.imagePath != null) {
       lastUsedFallback = true;
@@ -426,6 +430,9 @@ class PrintService {
       return true;
     }
 
+    // Dormant ingredient viewer never attempts a second physical output path.
+    if (!allowOsPrintFallback) return false;
+    if (authorizeOutput != null && !authorizeOutput()) return false;
     // 3) Final attempt: OS print/share dialog.
     try {
       final result = await Printing.layoutPdf(

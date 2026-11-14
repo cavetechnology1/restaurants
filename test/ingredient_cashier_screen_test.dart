@@ -1,3 +1,8 @@
+import 'package:cave_restaurants/core/services/ingredient_payment_journal.dart';
+import 'package:cave_restaurants/features/customer_display/customer_display_flow.dart';
+import 'package:cave_restaurants/features/customer_display/customer_display_providers.dart';
+import 'package:cave_restaurants/features/customer_display/customer_display_settings.dart';
+import 'package:cave_restaurants/features/customer_display/display_models.dart';
 import 'package:cave_restaurants/core/services/ingredient_checkout_coordinator.dart';
 import 'package:cave_restaurants/core/services/restaurant_ingredient_service.dart';
 import 'package:cave_restaurants/core/models/restaurant_ingredient.dart';
@@ -73,9 +78,10 @@ class _Adapter extends LocalIngredientCheckoutAdapter {
   bool get enabled => true;
   IngredientCheckoutRecovery? unresolved = _pending;
   bool actualJournal = false;
+  IngredientPaymentRecovery? journalOverride;
   @override
   Future<IngredientPaymentRecovery?> paymentJournal() async =>
-      actualJournal ? await super.paymentJournal() : null;
+      journalOverride ?? (actualJournal ? await super.paymentJournal() : null);
   int reads = 0, resumes = 0;
   final keys = <String>[];
   @override
@@ -108,14 +114,24 @@ class _DelayedTabs extends TableTabService {
   }
 }
 
+class _DisplaySettings extends CustomerDisplaySettingsStore {
+  @override
+  Future<CustomerDisplaySettings> load() async =>
+      const CustomerDisplaySettings(enabled: true);
+}
+
 void main() {
   late Directory temp;
   late ProviderContainer container;
   bool containerDisposed = false;
   late _Adapter adapter;
   late TableTabService tabs;
+  final published = <DisplaySnapshot>[];
+  late CustomerDisplayFlow displayFlow;
   setUp(() async {
     containerDisposed = false;
+    published.clear();
+    displayFlow = CustomerDisplayFlow(publish: published.add);
     temp = await Directory.systemTemp.createTemp('restaurants_cashier_ui_');
     PathProviderPlatform.instance = _Paths(temp.path);
     sqfliteFfiInit();
@@ -126,6 +142,11 @@ void main() {
     tabs = TableTabService();
     container = ProviderContainer(
       overrides: [
+        customerDisplayAvailableProvider.overrideWithValue(true),
+        customerDisplayFlowProvider.overrideWithValue(displayFlow),
+        customerDisplaySettingsProvider.overrideWith(
+          (ref) => CustomerDisplaySettingsNotifier(store: _DisplaySettings()),
+        ),
         ingredientCashierEnabledProvider.overrideWithValue(true),
         ingredientCashierAdapterProvider.overrideWithValue(adapter),
         ingredientCashierTableServiceProvider.overrideWith((ref) => tabs),
@@ -134,6 +155,7 @@ void main() {
     container.read(currentUserProvider.notifier).state = _cashier;
   });
   tearDown(() async {
+    displayFlow.dispose();
     if (!containerDisposed) container.dispose();
     await AppDatabase.instance.close();
     await temp.delete(recursive: true);
@@ -143,6 +165,7 @@ void main() {
     Key? key,
     String? table,
     bool settle = true,
+    bool tickerEnabled = true,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1600, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -157,7 +180,10 @@ void main() {
           home: Scaffold(
             body: WorkspaceScope(
               navigate: (_) {},
-              child: PosScreen(key: key, table: table),
+              child: TickerMode(
+                enabled: tickerEnabled,
+                child: PosScreen(key: key, table: table),
+              ),
             ),
           ),
         ),
@@ -172,6 +198,79 @@ void main() {
       await tester.pump();
     }
   }
+
+  testWidgets(
+    'committed receipt thanks only on active cashier and once across checks',
+    (tester) async {
+      final basis = IngredientCheckoutPayload(
+        items: [],
+        userId: 1,
+        discountAmount: 0,
+        taxAmount: 0,
+        paidAmount: 0,
+        paymentMethod: 'cash',
+        currencyCode: 'USD',
+        exchangeRate: 1,
+        decimalPlaces: 2,
+        ingredientRecipeVersions: {},
+      );
+      adapter.journalOverride = IngredientPaymentRecovery(
+        entry: IngredientPaymentJournalEntry({
+          'request_key': _pending.requestKey,
+          'actor_id': 1,
+          'basis': basis.encode(),
+          'final_payload': basis.encode(),
+        }),
+        basis: basis,
+        summary: _pending,
+        receipt: _receipt,
+      );
+      container.read(customerDisplaySettingsProvider);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      expect(container.read(customerDisplaySettingsProvider).enabled, true);
+      await mount(tester, tickerEnabled: false);
+      expect(find.text('Review recorded receipt'), findsOneWidget);
+      expect(published.where((s) => s.stage == DisplayStage.thanks), isEmpty);
+      await mount(tester, tickerEnabled: true);
+      await tester.tap(find.text('Check recovery state'));
+      await tester.pumpAndSettle();
+      expect(
+        published
+            .where((s) => s.stage == DisplayStage.thanks)
+            .map((s) => s.receiptNumber),
+        ['R7'],
+      );
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.text('Check recovery state'));
+        await tester.pumpAndSettle();
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(
+        published.where((s) => s.stage == DisplayStage.thanks),
+        hasLength(1),
+      );
+      container.read(currentUserProvider.notifier).state = _other;
+      await tester.pumpAndSettle();
+      expect(
+        published.where((s) => s.stage == DisplayStage.thanks),
+        hasLength(1),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      displayFlow.dispose();
+      container.dispose();
+      containerDisposed = true;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+    },
+  );
 
   testWidgets(
     'real cashier exposes pending recovery with empty cart before tender',

@@ -1,3 +1,4 @@
+import 'package:cave_restaurants/core/services/ingredient_receipt_service.dart';
 import 'dart:convert';
 import 'package:cave_restaurants/core/services/ingredient_loyalty_effect.dart';
 import 'package:cave_restaurants/core/services/loyalty_cache.dart';
@@ -568,6 +569,62 @@ void main() {
       expect((await coordinator().pending())!.requestKey, begun.requestKey);
       expect(await AppDatabase.instance.db.query('orders'), isEmpty);
       expect(await ingredients.balanceMicroUnits(flour), 1000000000);
+    },
+  );
+  test(
+    'committed real-schema receipt survives print reservation and reopen',
+    () async {
+      final map = jsonDecode(payload().encode()) as Map<String, dynamic>;
+      map['paidAmount'] = 0;
+      final key =
+          (await coordinator().beginTender(
+            IngredientCheckoutPayload.decode(jsonEncode(map)),
+          )).requestKey;
+      map['paidAmount'] = 4;
+      map['tenderRows'] = [
+        const OrderTenderEntity(
+          id: 0,
+          orderId: 0,
+          kind: 'tender',
+          currencyCode: 'USD',
+          amount: 4,
+          amountInBase: 4,
+        ).toMap(),
+      ];
+      await coordinator().recordTender(
+        expectedRequestKey: key,
+        payload: IngredientCheckoutPayload.decode(jsonEncode(map)),
+      );
+      final sale = await coordinator().resume();
+      final service = IngredientReceiptService(AppDatabase.instance.db);
+      final before = await service.load(requestKey: key, actorId: actor!.id);
+      expect(before.sale.id, sale.id);
+      expect(before.items.single.productName, 'Tea');
+      expect(before.tenders.single.amount, 4);
+      expect(before.printAttempted, false);
+      await service.reservePrint(requestKey: key, actorId: actor!.id);
+      await AppDatabase.instance.close();
+      await AppDatabase.instance.init();
+      final reopened = IngredientReceiptService(AppDatabase.instance.db);
+      final after = await reopened.load(requestKey: key, actorId: actor!.id);
+      expect(after.sale.id, sale.id);
+      expect(after.printAttempted, true);
+      await expectLater(
+        reopened.reservePrint(requestKey: key, actorId: actor!.id),
+        throwsStateError,
+      );
+      expect((await coordinator().unresolvedPayment())!.requestKey, key);
+      expect(await AppDatabase.instance.db.query('orders'), hasLength(1));
+      expect(
+        await AppDatabase.instance.db.query('order_tenders'),
+        hasLength(1),
+      );
+      expect(
+        await RestaurantIngredientService(
+          AppDatabase.instance.db,
+        ).balanceMicroUnits(flour),
+        950000000,
+      );
     },
   );
 }

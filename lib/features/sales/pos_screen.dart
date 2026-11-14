@@ -1,3 +1,4 @@
+import '../restaurant/ingredient_receipt_dialog.dart';
 import '../../core/services/ingredient_loyalty_effect.dart';
 import '../../core/utils/money.dart';
 import 'dart:convert';
@@ -134,6 +135,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
   bool _ingredientFinishing = false;
   bool _ingredientRefreshPending = false;
   IngredientPaymentRecovery? _paymentJournal;
+  String? _ingredientDisplayedReceipt;
   bool _paymentActionBusy = false;
   bool get _ingredientRecovered =>
       ref.read(ingredientCashierReviewProvider) != null;
@@ -200,6 +202,23 @@ class _PosScreenState extends ConsumerState<PosScreen>
             _ingredientRecovered ||
             ref.read(ingredientCashierUncertainProvider);
       });
+      if (journal?.receipt != null &&
+          journal!.entry.actorId == actor?.id &&
+          _ingredientDisplayedReceipt != journal.entry.requestKey &&
+          ModalRoute.of(context)?.isCurrent == true &&
+          TickerMode.valuesOf(context).enabled &&
+          _cdOn) {
+        // Receipt-only terminal presentation, no loyalty/provider/printing effects.
+        ref
+            .read(customerDisplayFlowProvider)
+            .thanks(
+              DisplaySnapshot(
+                stage: DisplayStage.thanks,
+                receiptNumber: journal.receipt!.receiptNumber,
+              ),
+            );
+        _ingredientDisplayedReceipt = journal.entry.requestKey;
+      }
       if (!_ingredientBlocked) await _enterTable();
     } catch (_) {
       if (mounted && identical(actor, ref.read(currentUserProvider))) {
@@ -342,6 +361,64 @@ class _PosScreenState extends ConsumerState<PosScreen>
           await _tabs.exclusive(payment.summary.tableNumber!, run);
         }
       });
+  Future<void> _viewIngredientReceipt(IngredientPaymentRecovery payment) async {
+    final actor = ref.read(currentUserProvider);
+    final key = payment.entry.requestKey;
+    if (actor?.id != payment.entry.actorId ||
+        payment.receipt == null ||
+        _paymentJournal?.entry.requestKey != key) {
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder:
+          (_) => IngredientReceiptDialog(
+            requestKey: key,
+            actorId: actor!.id,
+            actorSession: actor,
+            printReceipt: (receipt) async {
+              if (!mounted ||
+                  !identical(actor, ref.read(currentUserProvider)) ||
+                  _paymentJournal?.entry.requestKey != key) {
+                throw StateError('Receipt session changed');
+              }
+              final shop = await ref.read(shopServiceProvider).getProfile();
+              if (!mounted ||
+                  !identical(actor, ref.read(currentUserProvider)) ||
+                  _paymentJournal?.entry.requestKey != key) {
+                throw StateError('Receipt session changed');
+              }
+              final printer = ref.read(printServiceProvider);
+              await printer.printReceipt(
+                allowOsPrintFallback: false,
+                authorizeOutput:
+                    () =>
+                        mounted &&
+                        identical(actor, ref.read(currentUserProvider)) &&
+                        _paymentJournal?.entry.requestKey == key,
+                sale: receipt.sale,
+                items: receipt.items,
+                tenders: receipt.tenders,
+                shop: shop,
+                receiptTexts: localizedReceiptTexts(context),
+                preferredPrinterName:
+                    ref.read(preferredPrinterNameProvider).valueOrNull,
+              );
+              if (mounted &&
+                  identical(actor, ref.read(currentUserProvider)) &&
+                  _paymentJournal?.entry.requestKey == key &&
+                  printer.lastUsedFallback) {
+                await showGeneratedReceiptDialog(
+                  context,
+                  pdfPath: printer.lastFallbackPdfPath,
+                  imagePath: printer.lastFallbackImagePath,
+                );
+              }
+            },
+          ),
+    );
+  }
+
   Future<void> _reviewJournal(IngredientPaymentRecovery payment) async {
     if (payment.receipt == null ||
         _paymentActionBusy ||
@@ -2773,6 +2850,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
                           ),
                       onRetry: () => _retryJournal(paymentJournal),
                       onReview: () => _reviewJournal(paymentJournal),
+                      onViewReceipt:
+                          () => _viewIngredientReceipt(paymentJournal),
                     )
                   else
                     ProviderScope(
