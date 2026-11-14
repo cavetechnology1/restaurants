@@ -49,6 +49,21 @@ The entrypoint groups the existing tender, split and screen lifecycle suites und
 - Reviewed fixture improvements: 16 focused host tests passed. Host results do not substitute for the native rerun.
 - Third native run (`/tmp/restaurants-native-qa-run-fixture-20261114.log`): **passed 25 cases plus suite teardown** after the fixture fixes, in 6 minutes 33 seconds. The final log reports `+25 (tearDownAll)` followed by `+26 All tests passed!`; the extra count is teardown, not a 26th business case. No errors were reported. The QA application was stopped after completion.
 
-This run used fake SQLite fixtures and fake cash. **Packaged-process kill/relaunch was not tested.** Host test-worker interruption results must not be presented as packaged native restart qualification.
+This run used fake SQLite fixtures and fake cash. **Six packaged backend journal SIGKILL/relaunch boundaries also passed**, separately from the 25 cashier UI cases. Combined cash-UI kill/relaunch is still not tested; neither evidence set proves that combined scenario.
 
 The temporary QA product/bundle configuration is restored after building; no deployment or shipping activation is part of this work. Independent review of the completed native evidence and unresolved preparation/disposition policy remains required before enabling ingredient checkout. Cancellation, local credit or a closed window never proves food is reusable or cash was not collected; no automatic restock or refund is introduced.
+
+
+### Packaged backend journal restart evidence
+
+`integration_test/ingredient_journal_native_restart_test.dart` and `tool/qualify_ingredient_native_restart.py` exercised the actual separate native QA process at **begun, recorded, sale, ack, no_cash and reviewed** boundaries. All six passed. The log `/tmp/restaurants-native-journal-boundaries-20261114.log` records each retained fixture path and the final six-boundary result. This is backend journal recovery in a packaged process, not six additional cashier UI scenarios.
+
+Build the restart entrypoint with these explicit compile defines, retaining the separate QA product/bundle identity and restoring product configuration afterward:
+
+- `--dart-define=CAVE_NATIVE_INGREDIENT_RESTART_QA=true`
+- `--dart-define=CAVE_QA_SOURCE_SHA=<value printed by python3 tool/qualify_ingredient_native_restart.py --print-source-sha>`
+- `--dart-define=INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=false`
+
+The restart runner does not build or install. Its required parameters are `--executable <canonical absolute path to the QA.app/Contents/MacOS executable>` and `--qa-temp <canonical existing QA sandbox tmp>`. The bundle must identify as `technology.cave.restaurants.qa`; the allowed temporary directory is `$HOME/Library/Containers/technology.cave.restaurants.qa/Data/tmp`. The runner validates executable identity before signaling its own process, checks the 2 GiB reserve, and records source/bundle evidence. Do not substitute the normal product executable or relax these checks.
+
+All fixture databases, logs and evidence are retained for review; this workflow does not delete them. No production data, payment service, shipping gate or deployment was changed. Remaining qualification includes combined cashier cash-dialog interruption/relaunch and the unresolved preparation/disposition policies described above. Successful journal recovery never authorizes automatic food restocking or infers a physical refund.

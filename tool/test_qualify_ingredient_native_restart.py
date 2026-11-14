@@ -1,0 +1,60 @@
+"""Read-only guard tests: never launch or signal a native application."""
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+
+SPEC = importlib.util.spec_from_file_location(
+    'native_restart', Path(__file__).with_name('qualify_ingredient_native_restart.py'))
+HARNESS = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(HARNESS)
+
+
+class NativeRestartGuardsTest(unittest.TestCase):
+    def setUp(self):
+        self.fixture = tempfile.TemporaryDirectory(prefix='restaurants-native-guard-test-')
+        self.addCleanup(self.fixture.cleanup)
+        self.root = Path(self.fixture.name).resolve()
+
+    def test_relative_path_rejected(self):
+        with self.assertRaises(ValueError):
+            HARNESS.canonical('relative/path')
+
+    def test_parent_traversal_rejected_even_when_target_exists(self):
+        child = self.root / 'child'
+        child.mkdir()
+        with self.assertRaises(ValueError):
+            HARNESS.canonical(str(child / '..'))
+
+    def test_non_app_executable_rejected(self):
+        ordinary_file = self.root / 'not-a-qa-app'
+        ordinary_file.write_text('test fixture only; never executed')
+        with self.assertRaises(ValueError):
+            HARNESS.validate_executable(str(ordinary_file))
+
+    def test_host_temp_cannot_replace_dedicated_qa_sandbox(self):
+        with self.assertRaises(ValueError):
+            HARNESS.validate_temp(str(self.root))
+
+    def test_bundle_digest_detects_debug_kernel_change(self):
+        kernel = self.root / 'kernel_blob.bin'
+        kernel.write_bytes(b'first kernel')
+        manifest, digest = HARNESS.bundle_manifest(self.root)
+        self.assertEqual((manifest, digest), HARNESS.bundle_manifest(self.root))
+        kernel.write_bytes(b'second kernel')
+        self.assertNotEqual(digest, HARNESS.bundle_manifest(self.root)[1])
+
+    def test_bundle_symlink_escape_rejected(self):
+        (self.root / 'outside').symlink_to(self.root.parent)
+        with self.assertRaises(ValueError):
+            HARNESS.bundle_manifest(self.root)
+
+    def test_bundle_records_internal_symlink_target(self):
+        (self.root / 'real').write_bytes(b'content')
+        (self.root / 'alias').symlink_to('real')
+        manifest, _ = HARNESS.bundle_manifest(self.root)
+        self.assertIn({'path': 'alias', 'type': 'symlink', 'target': 'real'}, manifest)
+
+
+if __name__ == '__main__':
+    unittest.main()

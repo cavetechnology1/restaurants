@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Explicit separate-QA.app fake-data SIGKILL/relaunch. Retains ALL fixtures."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+import uuid
+
+REPO = Path(__file__).resolve().parents[1]
+BOUNDARIES = ('begun', 'recorded', 'sale', 'ack', 'no_cash', 'reviewed')
+SOURCES = ('test/support/ingredient_journal_restart_worker.dart',
+           'integration_test/ingredient_journal_native_restart_test.dart')
+
+def source_sha():
+    digest = hashlib.sha256()
+    for name in SOURCES:
+        digest.update(name.encode() + b'\0' + (REPO / name).read_bytes() + b'\0')
+    return digest.hexdigest()
+
+def canonical(value):
+    path = Path(value)
+    if not path.is_absolute() or '..' in path.parts or path.resolve(strict=True) != path:
+        raise ValueError('Canonical absolute non-aliased path required')
+    return path
+
+def validate_executable(value):
+    exe = canonical(value)
+    if (not exe.is_file() or exe.parent.name != 'MacOS' or
+            exe.parent.parent.name != 'Contents' or not exe.parents[2].name.endswith('QA.app')):
+        raise ValueError('Separate QA.app executable required')
+    with (exe.parents[1] / 'Info.plist').open('rb') as handle:
+        info = plistlib.load(handle)
+    if info.get('CFBundleIdentifier') != 'technology.cave.restaurants.qa' or info.get('CFBundleExecutable') != exe.name:
+        raise ValueError('Wrong QA bundle identity')
+    return exe
+
+def validate_temp(value):
+    path = canonical(value)
+    expected = Path.home() / 'Library/Containers/technology.cave.restaurants.qa/Data/tmp'
+    if path != expected or not path.is_dir():
+        raise ValueError('Only existing dedicated QA sandbox tmp is allowed')
+    return path
+
+def bundle_manifest(bundle):
+    """Hash relative names and bytes, including debug kernel and safe symlinks."""
+    bundle = canonical(str(bundle))
+    records = []
+    for parent, dirs, files in os.walk(bundle, followlinks=False):
+        for name in sorted(dirs + files):
+            path = Path(parent) / name
+            relative = path.relative_to(bundle).as_posix()
+            if path.is_symlink():
+                resolved = path.resolve(strict=True)
+                if not resolved.is_relative_to(bundle):
+                    raise ValueError('Bundle symlink escapes QA bundle')
+                records.append({'path': relative, 'type': 'symlink', 'target': os.readlink(path)})
+            elif path.is_file():
+                digest = hashlib.sha256()
+                with path.open('rb') as handle:
+                    for block in iter(lambda: handle.read(1024 * 1024), b''):
+                        digest.update(block)
+                records.append({'path': relative, 'type': 'file', 'sha256': digest.hexdigest()})
+            elif path.is_dir():
+                records.append({'path': relative, 'type': 'directory'})
+            else:
+                raise ValueError('Unsupported bundle file type')
+    records.sort(key=lambda row: row['path'])
+    digest = hashlib.sha256(json.dumps(records, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    return records, digest
+
+def verify_process(process, exe):
+    if process.poll() is not None:
+        raise RuntimeError('QA process exited prematurely')
+    command = subprocess.check_output(['ps', '-p', str(process.pid), '-o', 'comm='], text=True).strip()
+    if command != str(exe):
+        raise RuntimeError('Refusing to signal mismatched executable')
+
+def read_marker(path):
+    if path.is_symlink() or not path.is_file():
+        raise RuntimeError('Invalid marker')
+    return json.loads(path.read_text())
+
+def wait_marker(process, exe, root, name, timeout):
+    deadline = time.monotonic() + timeout
+    while not (root / name).exists():
+        if (root / 'failed.json').exists():
+            raise RuntimeError(f'QA reported failure: {root}/failed.json')
+        verify_process(process, exe)
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f'Missing {name}; inspect {root}')
+        time.sleep(.1)
+    if (root / 'failed.json').exists():
+        raise RuntimeError('Failure marker prevents success')
+    verify_process(process, exe)
+    return read_marker(root / name)
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--print-source-sha', action='store_true')
+    parser.add_argument('--executable')
+    parser.add_argument('--qa-temp')
+    args = parser.parse_args()
+    sha = source_sha()
+    if args.print_source_sha:
+        print(sha)
+        return
+    if not args.executable or not args.qa_temp:
+        parser.error('--executable and --qa-temp required; no build/install is performed')
+    exe = validate_executable(args.executable)
+    base = validate_temp(args.qa_temp)
+    binary_sha = hashlib.sha256(exe.read_bytes()).hexdigest()
+    manifest, bundle_sha = bundle_manifest(exe.parents[2])
+    git_head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip()
+    diff_sha = hashlib.sha256(subprocess.check_output(['git', 'diff', 'HEAD', '--binary'], cwd=REPO)).hexdigest()
+    for boundary in BOUNDARIES:
+        if shutil.disk_usage(base).free < 2 * 1024**3:
+            raise RuntimeError('2GiB reserve required')
+        root = Path(tempfile.mkdtemp(prefix='restaurants-checkout-crash-', dir=base))
+        canonical(str(root))
+        token = uuid.uuid4().hex
+        with (root / 'qa-only').open('x') as handle:
+            handle.write(token)
+            handle.flush()
+            os.fsync(handle.fileno())
+        (root / 'runner.json').write_text(json.dumps({'sourceSha': sha, 'binarySha': binary_sha,
+            'boundary': boundary, 'executable': str(exe), 'token': token,
+            'gitHeadAtRun': git_head, 'trackedDiffShaAtRun': diff_sha,
+            'sourceFingerprintScope': list(SOURCES), 'bundleSha256': bundle_sha,
+            'bundleManifest': manifest}))
+        env = dict(os.environ, CAVE_NATIVE_QA_EXECUTABLE=str(exe), CAVE_QA_SOURCE_SHA=sha,
+                   CAVE_QA_CRASH_ROOT=str(root), CAVE_QA_CRASH_TOKEN=token,
+                   CAVE_QA_CRASH_CASE=boundary)
+        ready = None
+        for mode in ('seed', 'verify'):
+            if bundle_manifest(exe.parents[2]) != (manifest, bundle_sha):
+                raise RuntimeError('QA bundle changed during qualification')
+            env['CAVE_QA_CRASH_MODE'] = mode
+            process = None
+            with (root / f'{mode}.log').open('x') as log:
+                try:
+                    process = subprocess.Popen([str(exe)], env=env, cwd=REPO, stdout=log,
+                                               stderr=subprocess.STDOUT, start_new_session=True)
+                    name = 'ready.json' if mode == 'seed' else 'done.json'
+                    marker = wait_marker(process, exe, root, name, 120)
+                    if (marker.get('token') != token or marker.get('boundary') != boundary or
+                            marker.get('pid') != process.pid or marker.get('executable') != str(exe) or
+                            marker.get('sourceSha') != sha):
+                        raise RuntimeError('Marker does not identify exact launched process/source')
+                    if mode == 'seed':
+                        if not marker.get('requestKey') or not marker.get('basis'):
+                            raise RuntimeError('Missing frozen request evidence')
+                        ready = marker
+                        verify_process(process, exe)
+                        os.kill(process.pid, signal.SIGKILL)
+                        if process.wait(timeout=20) != -signal.SIGKILL:
+                            raise RuntimeError('Worker did not terminate by requested SIGKILL')
+                    else:
+                        unpaid = boundary in ('begun', 'no_cash')
+                        if (marker.get('status') != 'passed' or marker.get('requestKey') != ready['requestKey'] or
+                                marker.get('orders') != (0 if unpaid else 1) or
+                                marker.get('ingredientBalanceMicro') != (1000000000 if unpaid else 950000000) or
+                                marker.get('journalTerminal') != ('no_cash' if unpaid else 'reviewed')):
+                            raise RuntimeError('Incomplete or incorrect reopened invariants')
+                        print(f'PASS {boundary}; retained evidence {root}', flush=True)
+                finally:
+                    # Only our exact still-running child. No process groups or broad kills.
+                    if process is not None and process.poll() is None:
+                        verify_process(process, exe)
+                        process.terminate()
+                        try:
+                            process.wait(timeout=15)
+                        except subprocess.TimeoutExpired:
+                            verify_process(process, exe)
+                            process.kill()
+                            process.wait(timeout=15)
+    print('Six packaged backend boundaries passed. No product UI/gate activation implied.')
+
+if __name__ == '__main__':
+    main()
