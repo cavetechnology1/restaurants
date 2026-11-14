@@ -432,11 +432,8 @@ void main() {
       await tester.tap(find.text('Record cash already received'));
       await drain(tester);
       expect(find.text('Confirm'), findsNothing);
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Cash already received'),
-        '4',
-      );
-      await tester.tap(find.text('Record verified cash'));
+      await tester.enterText(find.byKey(const Key('observed-amount-0')), '4');
+      await tester.tap(find.byKey(const Key('confirm-observed-payment')));
       await drain(tester);
       expect(adapter.begins, 1);
       expect(adapter.prepares, 1);

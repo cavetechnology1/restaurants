@@ -1,3 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/models/entities.dart';
+import '../../core/providers/providers.dart';
+import 'offered_payment_recovery_dialog.dart';
 import 'package:flutter/material.dart';
 import 'ingredient_checkout_adapter.dart';
 import 'ingredient_inventory_screen.dart' show ingredientText;
@@ -13,6 +17,7 @@ class IngredientPaymentRecoveryPanel extends StatefulWidget {
     required this.onRetry,
     required this.onReview,
     this.onViewReceipt,
+    this.onRecordTenderRows,
   });
   final IngredientPaymentRecovery payment;
   final bool busy;
@@ -20,6 +25,8 @@ class IngredientPaymentRecoveryPanel extends StatefulWidget {
   final Future<void> Function(double received, double change) onRecordReceived;
   final Future<void> Function() onRetry, onReview;
   final Future<void> Function()? onViewReceipt;
+  final Future<void> Function(List<OrderTenderEntity>, double)?
+  onRecordTenderRows;
   @override
   State<IngredientPaymentRecoveryPanel> createState() =>
       _IngredientPaymentRecoveryPanelState();
@@ -28,6 +35,33 @@ class IngredientPaymentRecoveryPanel extends StatefulWidget {
 class _IngredientPaymentRecoveryPanelState
     extends State<IngredientPaymentRecoveryPanel> {
   bool _working = false;
+  bool _offerDialogOpen = false;
+  bool _requestDisposed = false;
+  void _disposeRequest() {
+    if (!_requestDisposed) {
+      _requestDisposed = true;
+      _request.dispose();
+    }
+  }
+
+  late final _request = ValueNotifier<String>(widget.payment.entry.requestKey);
+  @override
+  void didUpdateWidget(covariant IngredientPaymentRecoveryPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _request.value = widget.payment.entry.requestKey;
+  }
+
+  @override
+  void dispose() {
+    // The dialog belongs to the navigator and can outlive this panel.
+    // Redact after removal completes, never notify listeners during disposal.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_requestDisposed) _request.value = '';
+      if (!_offerDialogOpen) _disposeRequest();
+    });
+    super.dispose();
+  }
+
   IngredientPaymentRecovery get payment => widget.payment;
   bool get busy => widget.busy || _working;
   Future<void> _run(Future<void> Function() action) async {
@@ -103,6 +137,42 @@ class _IngredientPaymentRecoveryPanelState
       if (confirmed == true && mounted && payment.entry.requestKey == key) {
         await widget.onRecordReceived(0, 0);
       }
+      return;
+    }
+    final offer = payment.basis.offeredPayment;
+    if (offer != null) {
+      if (widget.onRecordTenderRows == null) {
+        throw StateError('SNAPSHOT_RECOVERY_UNAVAILABLE');
+      }
+      final container = ProviderScope.containerOf(context, listen: false);
+      final actor = container.read(currentUserProvider);
+      if (actor == null || actor.id != payment.entry.actorId) {
+        throw StateError('PAYMENT_ACTOR_CHANGED');
+      }
+      _offerDialogOpen = true;
+      ObservedPaymentRows? observed;
+      try {
+        observed = await showDialog<ObservedPaymentRows>(
+          context: context,
+          builder:
+              (_) => OfferedPaymentRecoveryDialog(
+                offer: offer,
+                actor: actor,
+                requestKey: key,
+                currentRequest: _request,
+              ),
+        );
+      } finally {
+        _offerDialogOpen = false;
+        if (!mounted) _disposeRequest();
+      }
+      if (observed == null ||
+          !mounted ||
+          payment.entry.requestKey != key ||
+          !identical(actor, container.read(currentUserProvider))) {
+        return;
+      }
+      await widget.onRecordTenderRows!(observed.rows, observed.paid);
       return;
     }
     final values = await showDialog<List<String>>(

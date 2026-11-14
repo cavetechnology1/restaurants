@@ -7,10 +7,7 @@ import 'package:cave_restaurants/features/customer_display/display_models.dart';
 /// arrives already converted by [money], and only customer-safe fields are
 /// read from a product (its name and picture; never cost, stock or SKU).
 class DisplaySnapshotBuilder {
-  DisplaySnapshotBuilder({
-    required this.money,
-    this.showCustomerName = false,
-  });
+  DisplaySnapshotBuilder({required this.money, this.showCustomerName = false});
 
   /// Formats an amount in the currency the till is showing.
   final String Function(double amount) money;
@@ -20,7 +17,9 @@ class DisplaySnapshotBuilder {
     final whole = qty == qty.roundToDouble();
     var text = whole ? qty.toStringAsFixed(0) : qty.toStringAsFixed(3);
     if (!whole) {
-      text = text.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+      text = text
+          .replaceFirst(RegExp(r'0+$'), '')
+          .replaceFirst(RegExp(r'\.$'), '');
     }
     return unit == null || unit.trim().isEmpty ? text : '$text ${unit.trim()}';
   }
@@ -45,7 +44,9 @@ class DisplaySnapshotBuilder {
     final prev = {for (final i in before) i.product.id: i};
     for (var k = 0; k < after.length; k++) {
       final old = prev[after[k].product.id];
-      if (old == null || old.qty != after[k].qty || old.discount != after[k].discount) {
+      if (old == null ||
+          old.qty != after[k].qty ||
+          old.discount != after[k].discount) {
         return k;
       }
     }
@@ -84,6 +85,7 @@ class DisplaySnapshotBuilder {
     String? tenderedText,
     String? changeText,
     String? whishQrPath,
+    String? whishQrBase64,
     String? whishPhone,
     String? customerName,
   }) => DisplaySnapshot(
@@ -99,6 +101,7 @@ class DisplaySnapshotBuilder {
     tenderedText: tenderedText,
     changeText: changeText,
     whishQrPath: whishQrPath,
+    whishQrBase64: whishQrBase64,
     whishPhone: whishPhone,
     customerName: showCustomerName ? _clean(customerName) : null,
   );

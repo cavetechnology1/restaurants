@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -14,6 +15,8 @@ Future<bool> showWhishTillDialog({
   required BuildContext context,
   required WhishSettings settings,
   required String amountText,
+  Uint8List? frozenQrBytes,
+  bool frozenRecipient = false,
 }) async {
   final t = AppLocalizations.of(context);
   final result = await showDialog<bool>(
@@ -33,14 +36,20 @@ Future<bool> showWhishTillDialog({
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(t.tr('whishTillAmount'), style: Theme.of(ctx).textTheme.bodyMedium),
+              Text(
+                t.tr('whishTillAmount'),
+                style: Theme.of(ctx).textTheme.bodyMedium,
+              ),
               const SizedBox(height: 4),
               LtrText(
                 amountText,
-                style: Theme.of(ctx).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
+                style: Theme.of(ctx).textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 16),
-              if (settings.hasQrFile)
+              if (frozenQrBytes != null ||
+                  (!frozenRecipient && settings.hasQrFile))
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
@@ -48,14 +57,32 @@ Future<bool> showWhishTillDialog({
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: cs.outlineVariant),
                   ),
-                  child: Image.file(File(settings.qrLocalPath!), width: 260, height: 260, fit: BoxFit.contain),
+                  child:
+                      frozenQrBytes != null
+                          ? Image.memory(
+                            frozenQrBytes,
+                            width: 260,
+                            height: 260,
+                            fit: BoxFit.contain,
+                          )
+                          : Image.file(
+                            File(settings.qrLocalPath!),
+                            width: 260,
+                            height: 260,
+                            fit: BoxFit.contain,
+                          ),
                 ),
               if (settings.phone.trim().isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Text(t.tr('whishTillOrSend'), style: Theme.of(ctx).textTheme.bodySmall),
+                Text(
+                  t.tr('whishTillOrSend'),
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
                 LtrText(
                   settings.phone,
-                  style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                  style: Theme.of(
+                    ctx,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ],
               const SizedBox(height: 16),
@@ -67,7 +94,11 @@ Future<bool> showWhishTillDialog({
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.info_outline, size: 18, color: cs.onSurfaceVariant),
+                    Icon(
+                      Icons.info_outline,
+                      size: 18,
+                      color: cs.onSurfaceVariant,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(child: Text(t.tr('whishTillCheck'))),
                   ],
@@ -77,7 +108,10 @@ Future<bool> showWhishTillDialog({
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(t.tr('cancel'))),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(t.tr('cancel')),
+          ),
           FilledButton.icon(
             onPressed: () => Navigator.pop(ctx, true),
             icon: const Icon(Icons.check),

@@ -1,3 +1,4 @@
+import '../models/offered_payment_snapshot.dart';
 import 'order_stock_provenance.dart';
 import 'ingredient_loyalty_effect.dart';
 import 'ingredient_payment_journal.dart';
@@ -30,6 +31,7 @@ class IngredientCheckoutPayload {
     List<OrderTenderEntity> tenderRows = const [],
     this.loyaltyRedeemed = false,
     this.loyaltyContext,
+    this.offeredPayment,
     this.tableNumber,
     List<CartItem>? expectedTableItems,
     List<CartItem>? tableRemainingItems,
@@ -64,6 +66,7 @@ class IngredientCheckoutPayload {
   final List<OrderTenderEntity> tenderRows;
   final bool loyaltyRedeemed;
   final IngredientLoyaltyContext? loyaltyContext;
+  final OfferedPaymentSnapshot? offeredPayment;
   final String? tableNumber;
   final List<CartItem>? expectedTableItems, tableRemainingItems;
   final Map<int, String> ingredientRecipeVersions;
@@ -92,6 +95,7 @@ class IngredientCheckoutPayload {
         tenderRows: tenderRows,
         loyaltyRedeemed: loyaltyRedeemed,
         loyaltyContext: loyaltyContext,
+        offeredPayment: offeredPayment,
         tableNumber: tableNumber,
         expectedTableItems: expectedTableItems,
         tableRemainingItems: tableRemainingItems,
@@ -142,6 +146,7 @@ class IngredientCheckoutPayload {
       'tenderRows': tenderRows.map((t) => t.toMap()).toList(),
       'loyaltyRedeemed': loyaltyRedeemed,
       if (loyaltyContext != null) 'loyaltyContext': loyaltyContext!.toJson(),
+      if (offeredPayment != null) 'offeredPayment': offeredPayment!.toJson(),
       'tableNumber': tableNumber,
       'expectedTableItems': _items(expectedTableItems),
       'tableRemainingItems': _items(tableRemainingItems),
@@ -183,6 +188,12 @@ class IngredientCheckoutPayload {
                 ),
               )
               .toList(),
+      offeredPayment:
+          m['offeredPayment'] == null
+              ? null
+              : OfferedPaymentSnapshot.fromJson(
+                Map<String, dynamic>.from(m['offeredPayment'] as Map),
+              ),
       loyaltyRedeemed: m['loyaltyRedeemed'] as bool,
       loyaltyContext:
           m['loyaltyContext'] == null
@@ -251,6 +262,7 @@ class IngredientCheckoutPayload {
       ],
       'loyaltyRedeemed': loyaltyRedeemed,
       if (loyaltyContext != null) 'loyaltyContext': loyaltyContext!.toJson(),
+      if (offeredPayment != null) 'offeredPayment': offeredPayment!.toJson(),
       'table': tableNumber,
       'tableExpected': lines(expectedTableItems),
       'tableRemaining': lines(tableRemainingItems),
@@ -285,6 +297,7 @@ class IngredientCheckoutPayload {
         stockSources: stockSources,
         ingredientSaleRequestKey: key,
         ingredientLoyaltyContext: loyaltyContext,
+        offeredPayment: offeredPayment,
       );
 }
 
@@ -394,7 +407,7 @@ class IngredientCheckoutCoordinator {
     final precision = MoneyPrecision(p.decimalPlaces);
     // Observations must already be valid minor-unit amounts, not values that
     // become valid only after rounding. Keep ordinary checkout unchanged.
-    if (p.paymentMethod == 'whish') {
+    if (p.offeredPayment == null && p.paymentMethod == 'whish') {
       bool exact(double amount) =>
           amount.isFinite &&
           amount >= 0 &&
@@ -416,9 +429,21 @@ class IngredientCheckoutCoordinator {
         precision.units(p.taxAmount) +
         precision.units(p.serviceCharge);
     if (!preTender &&
+        p.offeredPayment == null &&
         p.paymentMethod == 'whish' &&
         precision.units(p.paidAmount) != total) {
       throw ArgumentError('Whish requires the exact full observed amount');
+    }
+    if (p.offeredPayment != null) {
+      p.offeredPayment!.validateContext(
+        baseCode: p.currencyCode,
+        places: p.decimalPlaces,
+        total: precision.value(total),
+        paymentMethod: p.paymentMethod,
+      );
+      if (!preTender) {
+        p.offeredPayment!.validateSettlement(p.tenderRows, p.paidAmount);
+      }
     }
     if (total < 0 ||
         (!preTender &&
@@ -439,6 +464,7 @@ class IngredientCheckoutCoordinator {
       throw ArgumentError('Invalid tenders');
     }
     if (!preTender &&
+        p.offeredPayment == null &&
         p.tenderRows.isNotEmpty &&
         p.tenderRows.fold<int>(
               0,

@@ -1,3 +1,4 @@
+import '../../core/models/offered_payment_snapshot.dart';
 import '../../core/services/order_stock_provenance.dart';
 import '../../core/services/whish_settings.dart';
 import '../restaurant/ingredient_receipt_dialog.dart';
@@ -366,6 +367,26 @@ class _PosScreenState extends ConsumerState<PosScreen>
       payload: IngredientCheckoutPayload.decode(jsonEncode(map)),
     );
     // Recording a declared prior tender never automatically executes a sale.
+  });
+  Future<void> _recordJournalRows(
+    IngredientPaymentRecovery payment,
+    List<OrderTenderEntity> rows,
+    double paid,
+  ) => _paymentAction(payment.entry.requestKey, (adapter) async {
+    final offered = payment.basis.offeredPayment;
+    if (offered == null) throw StateError('Original offer required');
+    offered.validateSettlement(rows, paid);
+    final map = jsonDecode(payment.basis.encode()) as Map<String, dynamic>;
+    map['paidAmount'] = paid;
+    map['tenderRows'] = rows.map((r) => r.toMap()).toList();
+    if (offered.method == 'cash') {
+      map['paymentMethod'] =
+          rows.map((r) => r.currencyCode).toSet().length > 1 ? 'mixed' : 'cash';
+    }
+    await adapter.recordTender(
+      expectedRequestKey: payment.entry.requestKey,
+      payload: IngredientCheckoutPayload.decode(jsonEncode(map)),
+    );
   });
   Future<void> _retryJournal(IngredientPaymentRecovery payment) =>
       _paymentAction(payment.entry.requestKey, (adapter) async {
@@ -2021,13 +2042,58 @@ class _PosScreenState extends ConsumerState<PosScreen>
             )
             ? selectedDisplayCurrency
             : baseCurrency;
-    final totalInPaymentCurrency = convertAmount(
+    var totalInPaymentCurrency = convertAmount(
       amount: total,
       fromCode: baseCurrency,
       toCode: paymentCurrency,
       currencies: currencies,
     );
 
+    OfferedPaymentSnapshot? offeredPayment;
+    if (_ingredientEnabled) {
+      try {
+        final allowed = [...activeCurrencies];
+        if (!allowed.any((c) => c.code == baseCurrency)) {
+          final base = currencyByCode(currencies, baseCurrency);
+          if (base == null) throw StateError('BASE_CURRENCY_UNAVAILABLE');
+          allowed.add(base);
+        }
+        String? qr;
+        if (checkoutMethod == 'whish' && checkoutWhish!.hasQrFile) {
+          final file = File(checkoutWhish.qrLocalPath!);
+          if (await file.length() > 2 * 1024 * 1024) {
+            throw StateError('QR_TOO_LARGE');
+          }
+          qr = base64Encode(await file.readAsBytes());
+        }
+        offeredPayment = OfferedPaymentSnapshot(
+          baseCurrency: baseCurrency,
+          displayCurrency: paymentCurrency,
+          method: checkoutMethod,
+          totalBase: total,
+          currencies: allowed,
+          whishPhone: checkoutMethod == 'whish' ? checkoutWhish!.phone : null,
+          whishQrBase64: qr,
+        );
+      } catch (_) {
+        if (mounted) {
+          CaveToast.showOn(
+            messenger,
+            ingredientText(
+              context,
+              'Payment currency or recipient could not be verified. No payment was started.',
+              'تعذر التحقق من عملة الدفع أو المستلم. لم يبدأ أي دفع.',
+            ),
+          );
+        }
+        return;
+      }
+      if (!mounted || !identical(user, ref.read(currentUserProvider))) return;
+    }
+
+    if (offeredPayment != null) {
+      totalInPaymentCurrency = offeredPayment.offeredTotal;
+    }
     double paidAmount = total;
     if (checkoutMethod == 'due') paidAmount = 0;
 
@@ -2152,6 +2218,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
           decimalPlaces: frozenPrecision,
           loyaltyRedeemed: frozenReward,
           loyaltyContext: frozenLoyalty,
+          offeredPayment: offeredPayment,
           tableNumber: widget.table,
           expectedTableItems: frozenExpected,
           tableRemainingItems: frozenRemaining,
@@ -2177,7 +2244,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       amount: amount,
       baseCode: baseCurrency,
       displayCode: paymentCurrency,
-      currencies: currencies,
+      currencies: offeredPayment?.currencies ?? currencies,
     );
     String lineMoney(MoneyLine l) => formatMoney(
       l.amount,
@@ -2210,11 +2277,16 @@ class _PosScreenState extends ConsumerState<PosScreen>
           tenderedText: tendered,
           changeText: change,
           whishQrPath:
-              displayWhish != null && displayWhish.hasQrFile
+              offeredPayment == null &&
+                      displayWhish != null &&
+                      displayWhish.hasQrFile
                   ? displayWhish.qrLocalPath
                   : null,
+          whishQrBase64: offeredPayment?.whishQrBase64,
           whishPhone:
-              displayWhish != null && displayWhish.phone.trim().isNotEmpty
+              offeredPayment != null
+                  ? offeredPayment.whishPhone
+                  : displayWhish != null && displayWhish.phone.trim().isNotEmpty
                   ? displayWhish.phone.trim()
                   : null,
           customerName: _cdCustomerName(),
@@ -2245,7 +2317,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
         totalInBase: total,
         baseCurrency: baseCurrency,
         defaultCurrency: paymentCurrency,
-        currencies: activeCurrencies,
+        currencies: offeredPayment?.currencies ?? activeCurrencies,
         onPreview:
             displayFlow == null
                 ? null
@@ -2327,12 +2399,23 @@ class _PosScreenState extends ConsumerState<PosScreen>
       }
       final received = await showWhishTillDialog(
         context: context,
-        settings: whish,
+        settings:
+            offeredPayment == null
+                ? whish
+                : WhishSettings(
+                  enabled: true,
+                  phone: offeredPayment.whishPhone ?? '',
+                ),
+        frozenRecipient: offeredPayment != null,
+        frozenQrBytes:
+            offeredPayment?.whishQrBase64 == null
+                ? null
+                : base64Decode(offeredPayment!.whishQrBase64!),
         amountText: displayMoney(
           amount: total,
           baseCode: baseCurrency,
           displayCode: paymentCurrency,
-          currencies: currencies,
+          currencies: offeredPayment?.currencies ?? currencies,
         ),
       );
       if (!received || !mounted) {
@@ -2351,6 +2434,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       paidAmount = total;
     } else {
       // card - the existing single-amount confirmation (no change concept).
+      double? originalCardAmount;
       final result = await showDialog<double?>(
         context: context,
         builder: (ctx) {
@@ -2417,7 +2501,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                           amount: observed ?? 0,
                           fromCode: paymentCurrency,
                           toCode: baseCurrency,
-                          currencies: currencies,
+                          currencies: offeredPayment?.currencies ?? currencies,
                         );
                         if (_ingredientEnabled &&
                             (observed == null ||
@@ -2428,14 +2512,25 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                 converted *
                                         MoneyPrecision(frozenPrecision).factor >
                                     9007199254740991 ||
-                                (MoneyPrecision(frozenPrecision).value(
-                                              MoneyPrecision(
-                                                frozenPrecision,
-                                              ).units(converted),
-                                            ) -
-                                            converted)
-                                        .abs() >
-                                    0.00000001)) {
+                                observed *
+                                        MoneyPrecision(
+                                          currencyByCode(
+                                                offeredPayment?.currencies ??
+                                                    currencies,
+                                                paymentCurrency,
+                                              )?.decimalPlaces ??
+                                              frozenPrecision,
+                                        ).factor >
+                                    9007199254740991 ||
+                                MoneyPrecision(
+                                      currencyByCode(
+                                            offeredPayment?.currencies ??
+                                                currencies,
+                                            paymentCurrency,
+                                          )?.decimalPlaces ??
+                                          frozenPrecision,
+                                    ).round(observed) !=
+                                    observed)) {
                           setDialog(
                             () =>
                                 amountError = ingredientText(
@@ -2446,6 +2541,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                           );
                           return;
                         }
+                        originalCardAmount = observed;
                         Navigator.pop(ctx, converted);
                       },
                       child: Text(t.tr('confirm')),
@@ -2465,6 +2561,11 @@ class _PosScreenState extends ConsumerState<PosScreen>
       ingredientUncertainty?.state = true;
       if (!mounted) return;
       paidAmount = result;
+      if (offeredPayment != null) {
+        tenderLines = [
+          MoneyLine(currencyCode: paymentCurrency, amount: originalCardAmount!),
+        ];
+      }
     }
 
     late final OrderEntity sale;
@@ -2522,20 +2623,60 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                 id: 0,
                                 orderId: 0,
                                 kind: 'tender',
-                                currencyCode: baseCurrency,
-                                amount: paidAmount,
-                                amountInBase: paidAmount,
+                                currencyCode:
+                                    offeredPayment?.displayCurrency ??
+                                    baseCurrency,
+                                amount:
+                                    offeredPayment == null
+                                        ? paidAmount
+                                        : effectivePaymentMethod == 'whish'
+                                        ? double.parse(
+                                          offeredPayment.offeredTotal
+                                              .toStringAsFixed(
+                                                currencyByCode(
+                                                  offeredPayment.currencies,
+                                                  offeredPayment
+                                                      .displayCurrency,
+                                                )!.decimalPlaces,
+                                              ),
+                                        )
+                                        : tenderLines.single.amount,
+                                amountInBase:
+                                    offeredPayment == null
+                                        ? paidAmount
+                                        : convertAmountStrict(
+                                          amount:
+                                              effectivePaymentMethod == 'whish'
+                                                  ? double.parse(
+                                                    offeredPayment.offeredTotal
+                                                        .toStringAsFixed(
+                                                          currencyByCode(
+                                                            offeredPayment
+                                                                .currencies,
+                                                            offeredPayment
+                                                                .displayCurrency,
+                                                          )!.decimalPlaces,
+                                                        ),
+                                                  )
+                                                  : tenderLines.single.amount,
+                                          fromCode:
+                                              offeredPayment.displayCurrency,
+                                          toCode: baseCurrency,
+                                          currencies: offeredPayment.currencies,
+                                        ),
                               ),
                             ]
                             : buildTenderRows(
                               orderId: 0,
                               tenders: tenderLines,
                               change: changeLines,
-                              currencies: currencies,
+                              currencies:
+                                  offeredPayment?.currencies ?? currencies,
                               baseCurrencyCode: baseCurrency,
                             ),
                     loyaltyRedeemed: frozenReward,
                     loyaltyContext: frozenLoyalty,
+                    offeredPayment: offeredPayment,
                     tableNumber: table,
                     expectedTableItems: expectedTable,
                     tableRemainingItems: remainingTable,
@@ -2568,7 +2709,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     orderId: 0,
                     tenders: tenderLines,
                     change: changeLines,
-                    currencies: currencies,
+                    currencies: offeredPayment?.currencies ?? currencies,
                     baseCurrencyCode: baseCurrency,
                   ),
                   loyaltyRedeemed: _useReward && _rewardReady,
@@ -3056,6 +3197,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       onNoCash:
                           (reason) =>
                               _declareJournalNoCash(paymentJournal, reason),
+                      onRecordTenderRows:
+                          (rows, paid) =>
+                              _recordJournalRows(paymentJournal, rows, paid),
                       onRecordReceived:
                           (received, change) => _recordJournalCash(
                             paymentJournal,

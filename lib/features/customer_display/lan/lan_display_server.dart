@@ -136,12 +136,9 @@ class LanDisplayServer {
     final j = _snapshot.toJson();
     j['lines'] = [
       for (final l in _snapshot.lines)
-        {
-          ...l.toJson(),
-          if (l.imagePath != null) 'image': _fileId(l.imagePath),
-        },
+        {...l.toJson(), if (l.imagePath != null) 'image': _fileId(l.imagePath)},
     ];
-    if (_snapshot.whishQrPath != null) {
+    if (_snapshot.whishQrBase64 == null && _snapshot.whishQrPath != null) {
       j['whishQr'] = _fileId(_snapshot.whishQrPath);
     }
     final review = _snapshot.reviewUrl;
@@ -245,8 +242,8 @@ class LanDisplayServer {
     response.headers.set(
       'Content-Security-Policy',
       "default-src 'none'; script-src 'nonce-$nonce'; style-src 'nonce-$nonce'; "
-      "img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; "
-      "frame-ancestors 'none'",
+          "img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; "
+          "frame-ancestors 'none'",
     );
   }
 
@@ -291,7 +288,9 @@ class LanDisplayServer {
 
   void _issue(HttpResponse response) {
     final r = Random.secure();
-    final token = base64UrlEncode(List<int>.generate(32, (_) => r.nextInt(256)));
+    final token = base64UrlEncode(
+      List<int>.generate(32, (_) => r.nextInt(256)),
+    );
     if (_sessions.length >= _maxSessions) _sessions.remove(_sessions.first);
     _sessions.add(token);
     response.cookies.add(
@@ -304,11 +303,12 @@ class LanDisplayServer {
 
   Future<void> _pair(HttpRequest request) async {
     final response = request.response;
-    final body = await utf8.decoder.bind(request).join().timeout(
-      const Duration(seconds: 5),
-      onTimeout: () => '',
-    );
-    final given = Uri.splitQueryString(body.length > 64 ? '' : body)['code'] ?? '';
+    final body = await utf8.decoder
+        .bind(request)
+        .join()
+        .timeout(const Duration(seconds: 5), onTimeout: () => '');
+    final given =
+        Uri.splitQueryString(body.length > 64 ? '' : body)['code'] ?? '';
     final nonce = _nonce();
     _csp(response, nonce);
     if (_check(request, given.trim())) {
@@ -328,11 +328,16 @@ class LanDisplayServer {
   }
 
   void _events(HttpRequest request) {
-    final response = request.response
-      ..statusCode = 200
-      ..headers.contentType = ContentType('text', 'event-stream', charset: 'utf-8')
-      ..headers.set('Connection', 'keep-alive')
-      ..bufferOutput = false;
+    final response =
+        request.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType(
+            'text',
+            'event-stream',
+            charset: 'utf-8',
+          )
+          ..headers.set('Connection', 'keep-alive')
+          ..bufferOutput = false;
     final stream = _Stream(response, () {
       _streams.removeWhere((s) => s.response == response);
       clients.value = _streams.length;
@@ -345,7 +350,9 @@ class LanDisplayServer {
 
   Future<void> _image(HttpResponse response, String id) async {
     if (id == '_app') {
-      final data = await rootBundle.load('assets/images/cave_restaurants_logo.png');
+      final data = await rootBundle.load(
+        'assets/images/cave_logo.png',
+      );
       response
         ..statusCode = 200
         ..headers.contentType = ContentType('image', 'png')
@@ -360,7 +367,9 @@ class LanDisplayServer {
     }
     final type = _imageType(path);
     final file = File(path);
-    if (type == null || !await file.exists() || await file.length() > _maxImageBytes) {
+    if (type == null ||
+        !await file.exists() ||
+        await file.length() > _maxImageBytes) {
       await _send(response, 404, 'text/plain', 'Not found');
       return;
     }

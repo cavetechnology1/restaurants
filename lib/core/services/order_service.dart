@@ -1,4 +1,5 @@
 import 'ingredient_checkout_mode.dart';
+import '../models/offered_payment_snapshot.dart';
 import 'order_stock_provenance.dart';
 import 'ingredient_loyalty_effect.dart';
 import 'package:flutter/foundation.dart';
@@ -103,6 +104,7 @@ class OrderService {
     Map<int, OrderStockSelection>? stockSources,
     String? ingredientSaleRequestKey,
     IngredientLoyaltyContext? ingredientLoyaltyContext,
+    OfferedPaymentSnapshot? offeredPayment,
 
     /// Dine-in service charge, added to the total, and its rate.
     double serviceCharge = 0,
@@ -131,7 +133,8 @@ class OrderService {
         managedStock ||
         ingredientRecipeVersions != null ||
         ingredientSaleRequestKey != null;
-    if (!ingredientMode && ingredientLoyaltyContext != null) {
+    if (!ingredientMode &&
+        (ingredientLoyaltyContext != null || offeredPayment != null)) {
       throw ArgumentError('Ingredient context requires ingredient mode');
     }
     if (ingredientMode && !_ingredientConsumptionEnabled) {
@@ -237,6 +240,15 @@ class OrderService {
         serviceUnits = precision.units(serviceCharge);
     final totalUnits = subtotalUnits - discountUnits + taxUnits + serviceUnits;
     if (totalUnits < 0) throw ArgumentError('Invalid order total');
+    if (offeredPayment != null) {
+      offeredPayment.validateContext(
+        baseCode: baseCurrency,
+        places: places,
+        total: precision.value(totalUnits),
+        paymentMethod: paymentMethod,
+      );
+      offeredPayment.validateSettlement(tenderRows, paidAmount);
+    }
     final paidUnits = precision.units(paidAmount);
     final dueUnits = (totalUnits - paidUnits).clamp(0, 9007199254740991);
     final status = dueUnits > 0 ? 'due' : 'completed';
@@ -289,6 +301,8 @@ class OrderService {
               'loyaltyRedeemed': loyaltyRedeemed,
               if (ingredientLoyaltyContext != null)
                 'loyaltyContext': ingredientLoyaltyContext.toJson(),
+              if (offeredPayment != null)
+                'offeredPayment': offeredPayment.toJson(),
               'table': tableNumber,
               'tableExpected': manifestItems(expectedTableItems),
               'tableRemaining': manifestItems(tableRemainingItems),

@@ -529,7 +529,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(16),
                                 child: Image.asset(
-                                  'assets/images/cave_restaurants_logo.png',
+                                  'assets/images/cave_logo.png',
                                   width: 80,
                                   height: 80,
                                   errorBuilder:

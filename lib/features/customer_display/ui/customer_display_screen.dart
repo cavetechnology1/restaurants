@@ -56,10 +56,7 @@ class CustomerDisplayScreen extends StatelessWidget {
             color: Theme.of(context).scaffoldBackgroundColor,
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 280),
-              child: KeyedSubtree(
-                key: ValueKey(snapshot.stage),
-                child: body,
-              ),
+              child: KeyedSubtree(key: ValueKey(snapshot.stage), child: body),
             ),
           );
         },
@@ -93,7 +90,7 @@ class _Logo extends StatelessWidget {
   Widget build(BuildContext context) {
     final path = config.logoPath;
     final fallback = Image.asset(
-      'assets/images/cave_restaurants_logo.png',
+      'assets/images/cave_logo.png',
       width: size,
       height: size,
       fit: BoxFit.contain,
@@ -150,12 +147,11 @@ class _IdleState extends State<_Idle> {
   void _restart() {
     _timer?.cancel();
     if (_promos.length > 1) {
-      _timer = Timer.periodic(
-        Duration(seconds: widget.config.promoSeconds),
-        (_) {
-          if (mounted) setState(() => _index = (_index + 1) % _promos.length);
-        },
-      );
+      _timer = Timer.periodic(Duration(seconds: widget.config.promoSeconds), (
+        _,
+      ) {
+        if (mounted) setState(() => _index = (_index + 1) % _promos.length);
+      });
     }
   }
 
@@ -227,10 +223,7 @@ class _IdleState extends State<_Idle> {
           ),
         Align(
           alignment: promos.isEmpty ? Alignment.center : Alignment.bottomCenter,
-          child: Padding(
-            padding: EdgeInsets.all(u * 4),
-            child: identity,
-          ),
+          child: Padding(padding: EdgeInsets.all(u * 4), child: identity),
         ),
         if (qr != null && qr.isNotEmpty)
           PositionedDirectional(
@@ -409,8 +402,8 @@ class _LineListState extends State<_LineList> {
               controller: _scroll,
               padding: EdgeInsets.symmetric(vertical: u * 0.6),
               itemCount: lines.length,
-              separatorBuilder: (_, __) =>
-                  Divider(height: 1, color: cs.outlineVariant),
+              separatorBuilder:
+                  (_, __) => Divider(height: 1, color: cs.outlineVariant),
               itemBuilder:
                   (_, i) => _LineRow(
                     line: lines[i],
@@ -445,7 +438,8 @@ class _LineRow extends StatelessWidget {
     final hasImage = pictures && path != null && File(path).existsSync();
     return AnimatedContainer(
       duration: const Duration(milliseconds: 400),
-      color: highlight ? cs.primary.withValues(alpha: 0.12) : Colors.transparent,
+      color:
+          highlight ? cs.primary.withValues(alpha: 0.12) : Colors.transparent,
       padding: EdgeInsets.symmetric(horizontal: u * 2.4, vertical: u * 1.1),
       child: Row(
         children: [
@@ -547,7 +541,8 @@ class _Summary extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final s = DisplayStrings(config.isArabic);
-    final black = Theme.of(context).scaffoldBackgroundColor == CaveTokens.charcoal;
+    final black =
+        Theme.of(context).scaffoldBackgroundColor == CaveTokens.charcoal;
     final onPrimary = CaveTokens.on(cs.primary, black: black);
     Widget row(String label, String? value, {bool strong = false}) {
       if (value == null) return const SizedBox.shrink();
@@ -667,8 +662,14 @@ class _Paying extends StatelessWidget {
     final s = DisplayStrings(config.isArabic);
     final payment = snapshot.payment ?? DisplayPayment.cash;
     final qrPath = snapshot.whishQrPath;
-    final hasQr = qrPath != null && File(qrPath).existsSync();
-    final black = Theme.of(context).scaffoldBackgroundColor == CaveTokens.charcoal;
+    final qrBytes = snapshot.whishQrBytes;
+    final hasQr =
+        qrBytes != null ||
+        (snapshot.whishQrBase64 == null &&
+            qrPath != null &&
+            File(qrPath).existsSync());
+    final black =
+        Theme.of(context).scaffoldBackgroundColor == CaveTokens.charcoal;
     final onPrimary = CaveTokens.on(cs.primary, black: black);
 
     Widget big(String label, String? value, {Color? color, double size = 7}) {
@@ -734,7 +735,9 @@ class _Paying extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  Flexible(child: big(s.tendered, snapshot.tenderedText, size: 5)),
+                  Flexible(
+                    child: big(s.tendered, snapshot.tenderedText, size: 5),
+                  ),
                   if (snapshot.changeText != null)
                     Flexible(
                       child: big(
@@ -756,12 +759,22 @@ class _Paying extends StatelessWidget {
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(u * 1.4),
                   ),
-                  child: Image.file(
-                    File(qrPath),
-                    width: u * 26,
-                    height: u * 26,
-                    fit: BoxFit.contain,
-                  ),
+                  child:
+                      qrBytes != null
+                          ? Image.memory(
+                            qrBytes,
+                            width: u * 26,
+                            height: u * 26,
+                            fit: BoxFit.contain,
+                            errorBuilder:
+                                (_, __, ___) => const Icon(Icons.broken_image),
+                          )
+                          : Image.file(
+                            File(qrPath!),
+                            width: u * 26,
+                            height: u * 26,
+                            fit: BoxFit.contain,
+                          ),
                 ),
               if (snapshot.whishPhone != null) ...[
                 SizedBox(height: u * 1.4),
@@ -815,7 +828,8 @@ class _Thanks extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final s = DisplayStrings(config.isArabic);
-    final black = Theme.of(context).scaffoldBackgroundColor == CaveTokens.charcoal;
+    final black =
+        Theme.of(context).scaffoldBackgroundColor == CaveTokens.charcoal;
     final onPrimary = CaveTokens.on(cs.primary, black: black);
     final review = snapshot.reviewUrl;
     return Center(
@@ -840,7 +854,11 @@ class _Thanks extends StatelessWidget {
                       color: cs.primary,
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(Icons.check_rounded, size: u * 10, color: onPrimary),
+                    child: Icon(
+                      Icons.check_rounded,
+                      size: u * 10,
+                      color: onPrimary,
+                    ),
                   ),
                 ),
                 SizedBox(height: u * 3),
@@ -852,10 +870,7 @@ class _Thanks extends StatelessWidget {
                 SizedBox(height: u),
                 Text(
                   config.name.isEmpty ? s.thanksSub : config.name,
-                  style: TextStyle(
-                    fontSize: u * 3,
-                    color: cs.onSurfaceVariant,
-                  ),
+                  style: TextStyle(fontSize: u * 3, color: cs.onSurfaceVariant),
                 ),
                 if (snapshot.changeText != null) ...[
                   SizedBox(height: u * 3),

@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:convert';
 
 /// What the customer-facing screen is showing.
@@ -103,6 +104,7 @@ class DisplaySnapshot {
     this.tenderedText,
     this.changeText,
     this.whishQrPath,
+    this.whishQrBase64,
     this.whishPhone,
     this.customerName,
     this.receiptNumber,
@@ -127,6 +129,20 @@ class DisplaySnapshot {
   final String? tenderedText;
   final String? changeText;
   final String? whishQrPath;
+
+  /// Frozen original recipient image, not a mutable file on another window.
+  final String? whishQrBase64;
+  Uint8List? get whishQrBytes {
+    final value = whishQrBase64;
+    if (value == null || value.isEmpty || value.length > 2800000) return null;
+    try {
+      final bytes = base64Decode(value);
+      return bytes.length <= 2 * 1024 * 1024 ? bytes : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
   final String? whishPhone;
 
   /// Only when the shop turned "show the customer's name" on.
@@ -157,6 +173,7 @@ class DisplaySnapshot {
     tenderedText: tenderedText ?? this.tenderedText,
     changeText: changeText ?? this.changeText,
     whishQrPath: whishQrPath,
+    whishQrBase64: whishQrBase64,
     whishPhone: whishPhone,
     customerName: customerName,
     receiptNumber: receiptNumber,
@@ -167,9 +184,25 @@ class DisplaySnapshot {
   /// Every key a message can carry. A test checks `toJson` against this list,
   /// so a field with private information cannot be added by accident.
   static const allowedKeys = <String>{
-    'stage', 'lines', 'changed', 'items', 'subtotal', 'discount', 'tax',
-    'service', 'total', 'payment', 'tendered', 'change', 'whishQr',
-    'whishPhone', 'customer', 'receipt', 'points', 'review',
+    'stage',
+    'lines',
+    'changed',
+    'items',
+    'subtotal',
+    'discount',
+    'tax',
+    'service',
+    'total',
+    'payment',
+    'tendered',
+    'change',
+    'whishQr',
+    'whishQrBase64',
+    'whishPhone',
+    'customer',
+    'receipt',
+    'points',
+    'review',
   };
 
   Map<String, Object?> toJson() => {
@@ -185,7 +218,8 @@ class DisplaySnapshot {
     if (payment != null) 'payment': payment!.name,
     if (tenderedText != null) 'tendered': tenderedText,
     if (changeText != null) 'change': changeText,
-    if (whishQrPath != null) 'whishQr': whishQrPath,
+    if (whishQrBase64 == null && whishQrPath != null) 'whishQr': whishQrPath,
+    if (whishQrBytes != null) 'whishQrBase64': base64Encode(whishQrBytes!),
     if (whishPhone != null) 'whishPhone': whishPhone,
     if (customerName != null) 'customer': customerName,
     if (receiptNumber != null) 'receipt': receiptNumber,
@@ -210,6 +244,7 @@ class DisplaySnapshot {
     tenderedText: j['tendered'] as String?,
     changeText: j['change'] as String?,
     whishQrPath: j['whishQr'] as String?,
+    whishQrBase64: j['whishQrBase64'] as String?,
     whishPhone: j['whishPhone'] as String?,
     customerName: j['customer'] as String?,
     receiptNumber: j['receipt'] as String?,
@@ -292,9 +327,10 @@ class DisplayConfig {
 
   factory DisplayConfig.fromJson(Map<String, dynamic> j) => DisplayConfig(
     language: j['language'] == 'ar' ? 'ar' : 'en',
-    theme: const {'light', 'dark', 'black'}.contains(j['theme'])
-        ? j['theme'] as String
-        : 'light',
+    theme:
+        const {'light', 'dark', 'black'}.contains(j['theme'])
+            ? j['theme'] as String
+            : 'light',
     showPictures: j['pictures'] != false,
     shopName: '${j['name'] ?? ''}',
     shopNameAr: '${j['nameAr'] ?? ''}',
@@ -337,7 +373,8 @@ class DisplayStrings {
   String get whishHint =>
       ar ? 'امسح الرمز أو أرسل المبلغ إلى الرقم' : 'Scan the code or send to';
   String get due => ar ? 'على الحساب' : 'On account';
-  String get mixed => ar ? 'الدفع بعملات متعددة' : 'Paying in several currencies';
+  String get mixed =>
+      ar ? 'الدفع بعملات متعددة' : 'Paying in several currencies';
   String get thanks => ar ? 'شكراً لزيارتكم' : 'Thank you';
   String get thanksSub => ar ? 'نراكم قريباً' : 'See you soon';
   String get receipt => ar ? 'رقم الإيصال' : 'Receipt';

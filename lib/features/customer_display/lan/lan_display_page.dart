@@ -114,6 +114,7 @@ function L(){return T[S.cfg&&S.cfg.language==='ar'?'ar':'en']}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function num(s){return '<span class="num">'+esc(s)+'</span>'}
 function img(u){return u?'/img/'+u:''}
+function whishImg(sn){var q=sn.whishQrBase64;if(q!=null)return q.length<=2800000&&/^[A-Za-z0-9+/]+={0,2}$/.test(q)?'data:image/png;base64,'+q:'';return img(sn.whishQr)}
 function show(id){['idle','selling','paying','thanks'].forEach(function(s){$(s).classList.toggle('on',s===id)})}
 function applyCfg(){var c=S.cfg;if(!c)return;var ar=c.language==='ar';document.documentElement.lang=ar?'ar':'en';document.documentElement.dir=ar?'rtl':'ltr';document.documentElement.setAttribute('data-theme',c.theme||'light');render()}
 function render(){var c=S.cfg;if(!c)return;var l=L(),sn=S.snap,st=sn.stage;if(st==='thanks'&&S.thanksOver)st='idle';show(st);
@@ -133,7 +134,7 @@ var ln='';[['subtotal',sn.subtotal],['discount',sn.discount],['service',sn.servi
 $('lines').innerHTML=ln;$('tLabel').textContent=l.total;$('tVal').textContent=sn.total||''}
 function renderPaying(c,l,sn){var p=sn.payment||'cash';$('pPill').textContent=({cash:l.cash,card:l.card,whish:l.whish,due:l.account,mixed:l.mixed})[p];$('pDueL').textContent=l.due;$('pDue').textContent=sn.total||'';
 var two='';if(p==='cash'||p==='mixed'){if(sn.tendered)two+='<div><small>'+esc(l.got)+'</small>'+num(sn.tendered)+'</div>';if(sn.change)two+='<div class="ch"><small>'+esc(l.change)+'</small>'+num(sn.change)+'</div>'}
-$('pTwo').innerHTML=two;var w=$('pWhish');if(p==='whish'){w.hidden=false;w.innerHTML=(sn.whishQr?'<img alt="" src="'+img(sn.whishQr)+'">':'')+(sn.whishPhone?'<p>'+esc(l.hint)+'</p>'+num(sn.whishPhone):'')}else w.hidden=true;
+$('pTwo').innerHTML=two;var w=$('pWhish');if(p==='whish'){w.hidden=false;w.innerHTML=(whishImg(sn)?'<img alt="" src="'+whishImg(sn)+'">':'')+(sn.whishPhone?'<p>'+esc(l.hint)+'</p>'+num(sn.whishPhone):'')}else w.hidden=true;
 $('pName').textContent=(p==='due'&&sn.customer)?sn.customer:''}
 function renderThanks(c,l,sn){$('kTitle').textContent=l.thanks;$('kSub').textContent=name(c)||l.sub;var ch=$('kChg');if(sn.change){ch.hidden=false;$('kChgL').textContent=l.change;$('kChgV').textContent=sn.change}else ch.hidden=true;
 var f='';if(sn.receipt)f+='<div><small>'+esc(l.receipt)+'</small>'+num(sn.receipt)+'</div>';if(sn.points)f+='<div><small>'+esc(l.points)+'</small>'+num(sn.points)+'</div>';$('kFacts').innerHTML=f;

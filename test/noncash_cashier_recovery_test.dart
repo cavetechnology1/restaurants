@@ -34,7 +34,7 @@ class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   Future<String?> getApplicationSupportPath() async => path;
 }
 
-void main({bool whishOnly = false}) {
+void main({bool whishOnly = false, bool currencyOnly = false}) {
   late Directory root;
   late PathProviderPlatform originalPaths;
   late ProductEntity finished, recipeProduct;
@@ -171,6 +171,13 @@ void main({bool whishOnly = false}) {
   }
 
   for (final variant in [
+    'happy-foreign-cash',
+    'happy-table-foreign-cash',
+    'happy-foreign-card',
+    'happy-foreign-whish',
+    'happy-table-foreign-card',
+    'happy-table-foreign-whish',
+    'cancel-foreign-whish',
     'whish',
     'off-whish',
     'happy-whish',
@@ -195,9 +202,13 @@ void main({bool whishOnly = false}) {
     'off-switch-card',
     'off-error-card',
   ]) {
+    if (currencyOnly && !variant.contains('foreign')) continue;
     if (whishOnly && !variant.endsWith('whish')) continue;
+    final foreign = variant.contains('foreign');
     final method =
-        variant.endsWith('whish')
+        variant.endsWith('cash')
+            ? 'cash'
+            : variant.endsWith('whish')
             ? 'whish'
             : variant.endsWith('card')
             ? 'card'
@@ -209,7 +220,8 @@ void main({bool whishOnly = false}) {
     final transientWhish =
         variant == 'loading-whish' || variant == 'unavailable-whish';
     final happy = variant.startsWith('happy-') || transientWhish;
-    final cancelWhish = variant == 'cancel-whish';
+    final cancelWhish =
+        variant == 'cancel-whish' || variant == 'cancel-foreign-whish';
     final fresh = variant == 'fresh-card' || happy || cancelWhish;
     testWidgets(
       '$variant persisted unknown intent recovers through actual cashier without new collection',
@@ -284,8 +296,47 @@ void main({bool whishOnly = false}) {
             }, conflictAlgorithm: ConflictAlgorithm.replace);
           }
         });
+        var liveForeignRate = 3.0;
         final container = ProviderContainer(
           overrides: [
+            if (foreign)
+              currencyListProvider.overrideWith(
+                (ref) async => [
+                  CurrencyEntity(
+                    code: 'USD',
+                    name: 'Dollar',
+                    symbol: r'$',
+                    rateToBase: 1,
+                    isBase: true,
+                  ),
+                  CurrencyEntity(
+                    code: 'EUR',
+                    name: 'Euro',
+                    symbol: 'E',
+                    rateToBase: liveForeignRate,
+                  ),
+                ],
+              ),
+            if (foreign)
+              activeCurrencyListProvider.overrideWith(
+                (ref) async => [
+                  CurrencyEntity(
+                    code: 'USD',
+                    name: 'Dollar',
+                    symbol: r'$',
+                    rateToBase: 1,
+                    isBase: true,
+                  ),
+                  CurrencyEntity(
+                    code: 'EUR',
+                    name: 'Euro',
+                    symbol: 'E',
+                    rateToBase: liveForeignRate,
+                  ),
+                ],
+              ),
+            if (foreign)
+              posDisplayCurrencyProvider.overrideWith((ref) async => 'EUR'),
             if (!settingError)
               ingredientCashierEnabledProvider.overrideWithValue(!modeOff),
             if (settingError)
@@ -431,7 +482,9 @@ void main({bool whishOnly = false}) {
           await tester.tap(
             find
                 .text(
-                  method == 'whish'
+                  method == 'cash'
+                      ? 'Cash'
+                      : method == 'whish'
                       ? 'Whish'
                       : method == 'card'
                       ? 'Card'
@@ -549,7 +602,9 @@ void main({bool whishOnly = false}) {
           if (happy || cancelWhish) {
             await until(
               find.text(
-                method == 'whish'
+                method == 'cash'
+                    ? 'Complete Order'
+                    : method == 'whish'
                     ? 'Pay with Whish'
                     : method == 'card'
                     ? 'Record confirmed card payment'
@@ -571,8 +626,35 @@ void main({bool whishOnly = false}) {
               expect(await getDb().query('orders'), isEmpty);
               expect(original.paymentMethod, method);
               expect(original.customerId, isNotNull);
+              if (foreign) {
+                expect(original.offeredPayment!.displayCurrency, 'EUR');
+                expect(original.offeredPayment!.offeredTotal, 6);
+              }
             });
-            if (method == 'whish') {
+            if (method == 'cash') {
+              expect(
+                tester
+                    .widget<TextField>(
+                      find
+                          .descendant(
+                            of: find.byType(AlertDialog),
+                            matching: find.byType(TextField),
+                          )
+                          .first,
+                    )
+                    .controller!
+                    .text,
+                '6.00',
+              );
+              await tester.tap(
+                find
+                    .descendant(
+                      of: find.byType(AlertDialog),
+                      matching: find.text('Confirm'),
+                    )
+                    .hitTestable(),
+              );
+            } else if (method == 'whish') {
               await tester.tap(
                 find
                     .text(cancelWhish ? 'Cancel' : 'Received - complete sale')
@@ -584,7 +666,7 @@ void main({bool whishOnly = false}) {
                   of: find.byType(AlertDialog),
                   matching: find.byType(TextField),
                 ),
-                '1',
+                foreign ? '3' : '1',
               );
               await tester.tap(
                 find
@@ -630,6 +712,22 @@ void main({bool whishOnly = false}) {
               );
             });
           }
+        }
+        if (foreign && cancelWhish) {
+          // A canceled collection cannot be revalued using later preferences.
+          liveForeignRate = 9;
+          container.invalidate(currencyListProvider);
+          container.invalidate(activeCurrencyListProvider);
+          final current = await runIO(
+            () => container.read(activeCurrencyListProvider.future),
+          );
+          expect(current!.singleWhere((c) => c.code == 'EUR').rateToBase, 9);
+          expect(
+            original.offeredPayment!.currencies
+                .singleWhere((c) => c.code == 'EUR')
+                .rateToBase,
+            3,
+          );
         }
         if (!happy) {
           final action =
@@ -713,7 +811,38 @@ void main({bool whishOnly = false}) {
           });
           await tester.tap(recoveryButton);
           await drain();
-          if (method != 'due') {
+          if (method != 'due' && original.offeredPayment != null) {
+            final amount = find.byKey(const Key('observed-amount-0'));
+            final submit = find.byKey(const Key('confirm-observed-payment'));
+            await until(amount);
+            if (method == 'whish') {
+              await tester.enterText(amount, '1');
+              await tester.ensureVisible(submit);
+              await tester.tap(submit);
+              await drain();
+              expect(
+                find.byKey(const Key('observed-payment-error')),
+                findsOneWidget,
+              );
+              await runIO(() async {
+                expect(
+                  (await getDb().query(
+                    IngredientPaymentJournal.table,
+                  )).single['final_payload'],
+                  isNull,
+                );
+                expect(await getDb().query('orders'), isEmpty);
+              });
+            }
+            await tester.enterText(amount, foreign ? '6' : '2');
+            await drain();
+            expect(
+              tester.widget<TextField>(amount).controller!.text,
+              foreign ? '6' : '2',
+            );
+            await tester.ensureVisible(submit);
+            await tester.tap(submit);
+          } else if (method != 'due') {
             await tester.enterText(
               find.widgetWithText(
                 TextField,
@@ -843,7 +972,7 @@ void main({bool whishOnly = false}) {
           expect(sale['payment_method'], method);
           expect(
             sale['paid_amount'],
-            method == 'whish'
+            ['whish', 'cash'].contains(method)
                 ? 2
                 : method == 'card'
                 ? (happy ? 1 : 2)
@@ -852,18 +981,27 @@ void main({bool whishOnly = false}) {
           if (happy) {
             expect(
               sale['due_amount'],
-              method == 'whish'
+              ['whish', 'cash'].contains(method)
                   ? 0
                   : method == 'card'
                   ? 1
                   : 2,
             );
-            expect(sale['status'], method == 'whish' ? 'completed' : 'due');
+            expect(
+              sale['status'],
+              ['whish', 'cash'].contains(method) ? 'completed' : 'due',
+            );
           }
           expect(
             await getDb().query('order_tenders'),
             method != 'due' ? hasLength(1) : isEmpty,
           );
+          if (foreign) {
+            final tender = (await getDb().query('order_tenders')).single;
+            expect(tender['currency_code'], 'EUR');
+            expect(tender['amount'], method == 'card' ? 3 : 6);
+            expect(tender['amount_in_base'], method == 'card' ? 1 : 2);
+          }
           expect(await stock(finished.id), 0);
           expect(
             await RestaurantIngredientService(getDb()).balanceMicroUnits(flour),
