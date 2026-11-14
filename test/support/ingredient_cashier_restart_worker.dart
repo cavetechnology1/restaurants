@@ -28,7 +28,10 @@ import 'package:cave_restaurants/features/restaurant/table_session.dart';
 
 void main() {
   testWidgets('isolated actual cashier process restart', (tester) async {
-    await runIngredientCashierRestartQa(tester);
+    final evidence = await runIngredientCashierRestartQa(tester);
+    File(
+      '${Platform.environment['CAVE_QA_CRASH_ROOT']}/verified.json',
+    ).writeAsStringSync(jsonEncode(evidence), flush: true);
     stdout.writeln(
       'QA_RESTART_VERIFIED:${Platform.environment['CAVE_QA_CRASH_CASE']}',
     );
@@ -59,6 +62,9 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
   final token = Platform.environment['CAVE_QA_CRASH_TOKEN']!;
   final boundary = Platform.environment['CAVE_QA_CRASH_CASE']!;
   final mode = Platform.environment['CAVE_QA_CRASH_MODE']!;
+  final offValue = Platform.environment['CAVE_QA_RECOVERY_OFF'] ?? '0';
+  if (!['0', '1'].contains(offValue)) throw StateError('Invalid recovery mode');
+  final recoveryOff = offValue == '1';
   final table = boundary.startsWith('table_');
   final full = boundary == 'table_full_receipt';
   final unpaid = boundary.endsWith('_unpaid');
@@ -166,7 +172,9 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
   final pause = _PauseBeforeCommit(currentUser: () => actor);
   var container = ProviderContainer(
     overrides: [
-      ingredientCashierEnabledProvider.overrideWithValue(true),
+      ingredientCashierEnabledProvider.overrideWithValue(
+        !(mode == 'verify' && recoveryOff),
+      ),
       shiftFeatureEnabledProvider.overrideWith((ref) async => false),
       if (mode == 'seed' && recorded)
         ingredientCashierAdapterProvider.overrideWithValue(pause),
@@ -308,6 +316,7 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
           'basis': journal['basis'],
           'finalPayload': journal['final_payload'],
           'uiSeedVerified': true,
+          'recoveryOffRequested': recoveryOff,
         }),
         flush: true,
       );
@@ -332,6 +341,8 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
           as Map<String, dynamic>;
   expect(ready['token'], token);
   expect(ready['boundary'], boundary);
+  expect(ready['recoveryOffRequested'], recoveryOff);
+  expect(container.read(ingredientCashierEnabledProvider), !recoveryOff);
   await tester.runAsync(() async {
     final journal = (await db.query(IngredientPaymentJournal.table)).single;
     expect(journal['request_key'], ready['requestKey']);
@@ -384,7 +395,7 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
     }
     container = ProviderContainer(
       overrides: [
-        ingredientCashierEnabledProvider.overrideWithValue(true),
+        ingredientCashierEnabledProvider.overrideWithValue(!recoveryOff),
         shiftFeatureEnabledProvider.overrideWith((ref) async => false),
       ],
     );
@@ -475,6 +486,8 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
               : 950000000,
       'journalTerminal': unpaid ? 'no_cash' : 'reviewed',
       'actualCashierUiVerified': true,
+      'recoveryModeOff': recoveryOff,
+      'newSaleEnabled': container.read(ingredientCashierEnabledProvider),
       'tableRemainingQuantity':
           table
               ? (unpaid

@@ -1,3 +1,5 @@
+import "package:cave_restaurants/features/restaurant/table_session.dart";
+
 import "dart:async";
 import 'package:cave_restaurants/core/services/table_tab_service.dart';
 import 'package:flutter/material.dart';
@@ -171,6 +173,10 @@ void main() {
     'card',
     'due',
     'fresh-card',
+    'happy-card',
+    'happy-due',
+    'happy-table-card',
+    'happy-table-due',
     'table-card',
     'table-due',
     'off-card',
@@ -185,7 +191,8 @@ void main() {
     final table = variant.contains('table-');
     final modeOff = variant.startsWith('off-');
     final settingError = variant == 'off-error-card';
-    final fresh = variant == 'fresh-card';
+    final happy = variant.startsWith('happy-');
+    final fresh = variant == 'fresh-card' || happy;
     testWidgets(
       '$variant persisted unknown intent recovers through actual cashier without new collection',
       (tester) async {
@@ -258,7 +265,7 @@ void main() {
           displayName: 'QA',
           role: 'owner',
         );
-        if (fresh) {
+        if (fresh && !table) {
           container.read(cartProvider.notifier).replaceAll(original.items);
         }
         await tester.binding.setSurfaceSize(const Size(1600, 1000));
@@ -302,143 +309,235 @@ void main() {
         );
         if (fresh) {
           await until(find.widgetWithIcon(FilledButton, Icons.payment));
+          if (happy) {
+            await until(find.byType(DropdownMenu<int?>));
+            await tester.tap(find.byType(DropdownMenu<int?>));
+            await until(find.text('Fake credit customer').hitTestable());
+            await tester.tap(find.text('Fake credit customer').hitTestable());
+            for (var i = 0; i < 12; i++) {
+              await drain();
+            }
+            if (table) {
+              await tester.tap(find.text('Split bill'));
+              await until(find.byType(AlertDialog));
+              final add = find.descendant(
+                of: find.byType(AlertDialog),
+                matching: find.widgetWithIcon(IconButton, Icons.add),
+              );
+              expect(add, findsNWidgets(2));
+              await tester.tap(add.at(0));
+              await tester.pump();
+              await tester.tap(add.at(1));
+              await tester.pump();
+              await tester.tap(find.text('Pay this part'));
+              for (var i = 0; i < 12; i++) {
+                await drain();
+              }
+              expect(container.read(cartProvider).map((i) => i.qty), [1, 1]);
+              expect(
+                container.read(tableSplitRestProvider)!.map((i) => i.qty),
+                [1, 1],
+              );
+            }
+          }
+          await tester.ensureVisible(
+            find.byType(DropdownButtonFormField<String>),
+          );
+          await drain();
           await tester.tap(find.byType(DropdownButtonFormField<String>));
           for (var i = 0; i < 20; i++) {
             await drain();
           }
-          await tester.tap(find.text('Card').last);
+          await tester.tap(find.text(method == 'card' ? 'Card' : 'Due').last);
           for (var i = 0; i < 20; i++) {
             await drain();
           }
+          await tester.ensureVisible(
+            find.widgetWithIcon(FilledButton, Icons.payment),
+          );
+          await drain();
           await tester.tap(find.widgetWithIcon(FilledButton, Icons.payment));
           await until(find.textContaining('QA flour'));
           await tester.tap(find.textContaining('QA flour'));
           await tester.pump();
           await tester.tap(find.text('Use selected versions'));
-          await until(find.text('Record confirmed card payment'));
-          final input = find.descendant(
-            of: find.byType(AlertDialog),
-            matching: find.byType(TextField),
-          );
-          await tester.enterText(input, '1e100');
-          await tester.tap(find.text('Confirm'));
-          await drain();
-          expect(find.text('Record confirmed card payment'), findsOneWidget);
-          expect(tester.takeException(), isNull);
-          await runIO(() async {
-            final row =
-                (await getDb().query(IngredientPaymentJournal.table)).single;
-            expect(row['final_payload'], isNull);
-            expect(await getDb().query('orders'), isEmpty);
-            key = row['request_key'] as String;
-          });
-          await tester.tap(find.text('Cancel'));
-          for (var i = 0; i < 20; i++) {
-            await drain();
-          }
-          // Original basis excludes tender fields; preserve the actual UI intent.
-          await runIO(() async {
-            final row =
-                (await getDb().query(IngredientPaymentJournal.table)).single;
-            final map =
-                jsonDecode(row['basis'] as String) as Map<String, dynamic>;
-            original = IngredientCheckoutPayload.decode(
-              jsonEncode({...map, 'paidAmount': 0.0, 'tenderRows': []}),
+          if (happy) {
+            await until(
+              find.text(
+                method == 'card'
+                    ? 'Record confirmed card payment'
+                    : 'Confirm unpaid credit sale',
+              ),
             );
-          });
-        }
-        final action =
-            method == 'card'
-                ? 'Record card payment already confirmed'
-                : 'Confirm original unpaid credit sale';
-        final recoveryButton =
-            find.widgetWithText(TextButton, action).hitTestable();
-        await until(recoveryButton);
-        if (variant == 'off-switch-card') {
-          final originalActor = container.read(currentUserProvider);
-          container.read(currentUserProvider.notifier).state = UserSession(
-            id: actor + 99,
-            username: 'other',
-            displayName: 'Other',
-            role: 'owner',
-          );
-          for (
-            var i = 0;
-            i < 160 && recoveryButton.evaluate().isNotEmpty;
-            i++
-          ) {
+            await runIO(() async {
+              final row =
+                  (await getDb().query(IngredientPaymentJournal.table)).single;
+              key = row['request_key'] as String;
+              original = IngredientCheckoutPayload.decode(
+                jsonEncode({
+                  ...jsonDecode(row['basis'] as String) as Map<String, dynamic>,
+                  'paidAmount': 0.0,
+                  'tenderRows': [],
+                }),
+              );
+              expect(row['final_payload'], isNull);
+              expect(await getDb().query('orders'), isEmpty);
+              expect(original.paymentMethod, method);
+              expect(original.customerId, isNotNull);
+            });
+            if (method == 'card') {
+              await tester.enterText(
+                find.descendant(
+                  of: find.byType(AlertDialog),
+                  matching: find.byType(TextField),
+                ),
+                '1',
+              );
+              await tester.tap(
+                find
+                    .descendant(
+                      of: find.byType(AlertDialog),
+                      matching: find.text('Confirm'),
+                    )
+                    .hitTestable(),
+              );
+            } else {
+              await tester.tap(find.text('Confirm due sale').hitTestable());
+            }
+          } else {
+            await until(find.text('Record confirmed card payment'));
+            final input = find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.byType(TextField),
+            );
+            await tester.enterText(input, '1e100');
+            await tester.tap(find.text('Confirm'));
             await drain();
+            expect(find.text('Record confirmed card payment'), findsOneWidget);
+            expect(tester.takeException(), isNull);
+            await runIO(() async {
+              final row =
+                  (await getDb().query(IngredientPaymentJournal.table)).single;
+              expect(row['final_payload'], isNull);
+              expect(await getDb().query('orders'), isEmpty);
+              key = row['request_key'] as String;
+            });
+            await tester.tap(find.text('Cancel'));
+            for (var i = 0; i < 20; i++) {
+              await drain();
+            }
+            // Original basis excludes tender fields; preserve the actual UI intent.
+            await runIO(() async {
+              final row =
+                  (await getDb().query(IngredientPaymentJournal.table)).single;
+              final map =
+                  jsonDecode(row['basis'] as String) as Map<String, dynamic>;
+              original = IngredientCheckoutPayload.decode(
+                jsonEncode({...map, 'paidAmount': 0.0, 'tenderRows': []}),
+              );
+            });
           }
-          expect(recoveryButton, findsNothing);
-          expect(
-            find.textContaining(
-              'Checkout is blocked until the original request',
-            ),
-            findsOneWidget,
-          );
+        }
+        if (!happy) {
+          final action =
+              method == 'card'
+                  ? 'Record card payment already confirmed'
+                  : 'Confirm original unpaid credit sale';
+          final recoveryButton =
+              find.widgetWithText(TextButton, action).hitTestable();
+          await until(recoveryButton);
+          if (variant == 'off-switch-card') {
+            final originalActor = container.read(currentUserProvider);
+            container.read(currentUserProvider.notifier).state = UserSession(
+              id: actor + 99,
+              username: 'other',
+              displayName: 'Other',
+              role: 'owner',
+            );
+            for (
+              var i = 0;
+              i < 160 && recoveryButton.evaluate().isNotEmpty;
+              i++
+            ) {
+              await drain();
+            }
+            expect(recoveryButton, findsNothing);
+            expect(
+              find.textContaining(
+                'Checkout is blocked until the original request',
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.widgetWithIcon(FilledButton, Icons.payment),
+              findsNothing,
+            );
+            await runIO(() async {
+              final pending =
+                  (await getDb().query(IngredientPaymentJournal.table)).single;
+              expect(pending['request_key'], key);
+              expect(pending['final_payload'], isNull);
+              expect(await getDb().query('orders'), isEmpty);
+            });
+            container.read(currentUserProvider.notifier).state = originalActor;
+            await until(recoveryButton);
+          }
           expect(
             find.widgetWithIcon(FilledButton, Icons.payment),
             findsNothing,
           );
+          // Opening and canceling review cannot imply external settlement.
+          await tester.tap(recoveryButton);
+          await drain();
+          await tester.tap(
+            find.text(method == 'card' ? 'Keep blocked' : 'Cancel'),
+          );
+          // A native dialog's reverse animation can outlive one pump. Wait for
+          // the route to disappear before selecting the underlying action again.
+          for (
+            var i = 0;
+            i < 160 && find.byType(AlertDialog).evaluate().isNotEmpty;
+            i++
+          ) {
+            await drain();
+          }
+          expect(find.byType(AlertDialog), findsNothing);
+          await until(recoveryButton);
+          expect(
+            tester.widget<TextButton>(recoveryButton).onPressed,
+            isNotNull,
+          );
           await runIO(() async {
-            final pending =
-                (await getDb().query(IngredientPaymentJournal.table)).single;
-            expect(pending['request_key'], key);
-            expect(pending['final_payload'], isNull);
+            expect(
+              (await getDb().query(
+                IngredientPaymentJournal.table,
+              )).single['final_payload'],
+              isNull,
+            );
             expect(await getDb().query('orders'), isEmpty);
           });
-          container.read(currentUserProvider.notifier).state = originalActor;
-          await until(recoveryButton);
-        }
-        expect(find.widgetWithIcon(FilledButton, Icons.payment), findsNothing);
-        // Opening and canceling review cannot imply external settlement.
-        await tester.tap(recoveryButton);
-        await drain();
-        await tester.tap(
-          find.text(method == 'card' ? 'Keep blocked' : 'Cancel'),
-        );
-        // A native dialog's reverse animation can outlive one pump. Wait for
-        // the route to disappear before selecting the underlying action again.
-        for (
-          var i = 0;
-          i < 160 && find.byType(AlertDialog).evaluate().isNotEmpty;
-          i++
-        ) {
+          await tester.tap(recoveryButton);
           await drain();
+          if (method == 'card') {
+            await tester.enterText(
+              find.widgetWithText(TextField, 'Card amount already confirmed'),
+              '2',
+            );
+            // Submit the dialog action, never a terminal/provider operation.
+            final confirm =
+                find
+                    .descendant(
+                      of: find.byType(AlertDialog),
+                      matching: find.byType(TextButton),
+                    )
+                    .last;
+            await tester.tap(confirm);
+          } else {
+            await tester.tap(find.text('Confirm'));
+          }
+          await until(find.text('Retry recorded checkout'));
+          await tester.tap(find.text('Retry recorded checkout'));
         }
-        expect(find.byType(AlertDialog), findsNothing);
-        await until(recoveryButton);
-        expect(tester.widget<TextButton>(recoveryButton).onPressed, isNotNull);
-        await runIO(() async {
-          expect(
-            (await getDb().query(
-              IngredientPaymentJournal.table,
-            )).single['final_payload'],
-            isNull,
-          );
-          expect(await getDb().query('orders'), isEmpty);
-        });
-        await tester.tap(recoveryButton);
-        await drain();
-        if (method == 'card') {
-          await tester.enterText(
-            find.widgetWithText(TextField, 'Card amount already confirmed'),
-            '2',
-          );
-          // Submit the dialog action, never a terminal/provider operation.
-          final confirm =
-              find
-                  .descendant(
-                    of: find.byType(AlertDialog),
-                    matching: find.byType(TextButton),
-                  )
-                  .last;
-          await tester.tap(confirm);
-        } else {
-          await tester.tap(find.text('Confirm'));
-        }
-        await until(find.text('Retry recorded checkout'));
-        await tester.tap(find.text('Retry recorded checkout'));
         await until(find.text('Review recorded receipt'));
         await tester.tap(find.text('Check recovery state'));
         for (var i = 0; i < 12; i++) {
@@ -471,7 +570,11 @@ void main() {
             });
           }
           expect(sale['payment_method'], method);
-          expect(sale['paid_amount'], method == 'card' ? 2 : 0);
+          expect(sale['paid_amount'], method == 'card' ? (happy ? 1 : 2) : 0);
+          if (happy) {
+            expect(sale['due_amount'], method == 'card' ? 1 : 2);
+            expect(sale['status'], 'due');
+          }
           expect(
             await getDb().query('order_tenders'),
             method == 'card' ? hasLength(1) : isEmpty,

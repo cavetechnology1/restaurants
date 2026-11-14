@@ -16,6 +16,14 @@ class NativeRestartGuardsTest(unittest.TestCase):
         self.addCleanup(self.fixture.cleanup)
         self.root = Path(self.fixture.name).resolve()
 
+    def test_boundary_modes_are_explicit_and_disjoint(self):
+        self.assertEqual(HARNESS.select_boundaries(noncash=True), ('card_begun', 'card_recorded', 'card_ack', 'due_begun', 'due_recorded', 'due_ack'))
+        self.assertEqual(len(HARNESS.select_boundaries(cashier=True, recovery_off=True)), 3)
+        self.assertEqual(len(HARNESS.select_boundaries(table=True, recovery_off=True)), 4)
+        for params in ({'noncash': True, 'cashier': True}, {'noncash': True, 'recovery_off': True}, {'recovery_off': True}):
+            with self.assertRaises(ValueError):
+                HARNESS.select_boundaries(**params)
+
     def test_relative_path_rejected(self):
         with self.assertRaises(ValueError):
             HARNESS.canonical('relative/path')

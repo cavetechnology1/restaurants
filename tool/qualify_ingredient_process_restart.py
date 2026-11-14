@@ -14,11 +14,14 @@ import uuid
 REPO = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--noncash-journal', action='store_true', help='Six fake card/due journal process boundaries; retain evidence')
+parser.add_argument('--recovery-off', action='store_true', help='UI seed ON, verify/remount OFF')
 parser.add_argument('--journal', action='store_true', help='Qualify dormant durable payment-journal boundaries')
 parser.add_argument('--table-ui', action='store_true', help='Actual table and split cashier restart cases')
 parser.add_argument('--cashier-ui', action='store_true', help='Three isolated actual cashier UI restart cases')
 args = parser.parse_args()
-if args.noncash_journal and (args.cashier_ui or args.table_ui):
+if args.recovery_off and not (args.cashier_ui or args.table_ui):
+    parser.error('Recovery OFF requires UI mode')
+if args.noncash_journal and (args.cashier_ui or args.table_ui or args.recovery_off):
     parser.error('Noncash journal cannot be combined with UI modes')
 args.journal = args.journal or args.noncash_journal
 args.cashier_ui = args.cashier_ui or args.table_ui
@@ -62,7 +65,7 @@ for boundary in BOUNDARIES:
     root = Path(tempfile.mkdtemp(prefix='restaurants-checkout-crash-')).resolve()
     token = uuid.uuid4().hex
     (root / 'qa-only').write_text(token)
-    env = dict(os.environ, CAVE_QA_CRASH_ROOT=str(root), CAVE_QA_CRASH_TOKEN=token,
+    env = dict(os.environ, CAVE_QA_RECOVERY_OFF='1' if args.recovery_off else '0', CAVE_QA_CRASH_ROOT=str(root), CAVE_QA_CRASH_TOKEN=token,
                CAVE_QA_CRASH_CASE=boundary, CAVE_QA_CRASH_MODE='seed')
     process = None
     verifier = None
@@ -91,10 +94,12 @@ for boundary in BOUNDARIES:
             raise RuntimeError(f'{boundary}: verification failed; inspect {root}/verify.log')
         print(f'PASS {boundary}: SIGKILL + separate-process SQLite reopen', flush=True)
         # Delete only this runner-created successful fake fixture.
-        if args.noncash_journal:
+        if args.noncash_journal or args.recovery_off:
             evidence = json.loads((root / 'verified.json').read_text())
             if evidence.get('status') != 'passed' or evidence.get('token') != token or evidence.get('boundary') != boundary:
                 raise RuntimeError('Invalid durable verification evidence')
+            if args.recovery_off and (evidence.get('recoveryModeOff') is not True or evidence.get('newSaleEnabled') is not False):
+                raise RuntimeError('Missing OFF-mode recovery evidence')
             print(f'Evidence retained: {root}', flush=True)
         else:
             shutil.rmtree(root)

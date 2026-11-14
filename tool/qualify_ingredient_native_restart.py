@@ -102,14 +102,31 @@ def wait_marker(process, exe, root, name, timeout):
     verify_process(process, exe)
     return read_marker(root / name)
 
+def select_boundaries(*, noncash=False, cashier=False, table=False, recovery_off=False):
+    if noncash and (cashier or table or recovery_off):
+        raise ValueError('Noncash backend cannot combine with UI recovery modes')
+    if recovery_off and not (cashier or table):
+        raise ValueError('Recovery OFF requires an actual UI mode')
+    if noncash:
+        return tuple(f'{method}_{stage}' for method in ('card', 'due') for stage in ('begun', 'recorded', 'ack'))
+    if table:
+        return ('table_unpaid', 'table_recorded', 'table_receipt', 'table_full_receipt')
+    return ('ui_unpaid', 'ui_recorded', 'ui_receipt') if cashier else BOUNDARIES
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--print-source-sha', action='store_true')
+    parser.add_argument('--noncash-journal', action='store_true', help='Six card/due backend boundaries, not fresh UI')
+    parser.add_argument('--recovery-off', action='store_true', help='UI seed ON, verify/remount OFF')
     parser.add_argument('--table-ui', action='store_true', help='Actual table and split cashier restart cases')
     parser.add_argument('--cashier-ui', action='store_true', help='Three actual cashier UI kill/relaunch cases')
     parser.add_argument('--executable')
     parser.add_argument('--qa-temp')
     args = parser.parse_args()
+    try:
+        boundaries = select_boundaries(noncash=args.noncash_journal, cashier=args.cashier_ui, table=args.table_ui, recovery_off=args.recovery_off)
+    except ValueError as error:
+        parser.error(str(error))
     args.cashier_ui = args.cashier_ui or args.table_ui
     sha = source_sha()
     if args.print_source_sha:
@@ -123,7 +140,6 @@ def main():
     manifest, bundle_sha = bundle_manifest(exe.parents[2])
     git_head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip()
     diff_sha = hashlib.sha256(subprocess.check_output(['git', 'diff', 'HEAD', '--binary'], cwd=REPO)).hexdigest()
-    boundaries = ('table_unpaid', 'table_recorded', 'table_receipt', 'table_full_receipt') if args.table_ui else ('ui_unpaid', 'ui_recorded', 'ui_receipt') if args.cashier_ui else BOUNDARIES
     for boundary in boundaries:
         if shutil.disk_usage(base).free < 2 * 1024**3:
             raise RuntimeError('2GiB reserve required')
@@ -135,12 +151,13 @@ def main():
             handle.flush()
             os.fsync(handle.fileno())
         (root / 'runner.json').write_text(json.dumps({'sourceSha': sha, 'binarySha': binary_sha,
-            'boundary': boundary, 'executable': str(exe), 'token': token,
+            'boundary': boundary, 'recoveryOffRequested': args.recovery_off, 'executable': str(exe), 'token': token,
             'gitHeadAtRun': git_head, 'trackedDiffShaAtRun': diff_sha,
             'sourceFingerprintScope': list(SOURCES), 'bundleSha256': bundle_sha,
             'bundleManifest': manifest}))
         env = dict(os.environ, CAVE_NATIVE_QA_EXECUTABLE=str(exe), CAVE_QA_SOURCE_SHA=sha,
                    CAVE_QA_CRASH_ROOT=str(root), CAVE_QA_CRASH_TOKEN=token,
+                   CAVE_QA_RECOVERY_OFF='1' if args.recovery_off else '0',
                    CAVE_QA_CRASH_CASE=boundary, CAVE_QA_CASHIER_UI='1' if args.cashier_ui else '0')
         ready = None
         for mode in ('seed', 'verify'):
@@ -169,7 +186,11 @@ def main():
                         if process.wait(timeout=20) != -signal.SIGKILL:
                             raise RuntimeError('Worker did not terminate by requested SIGKILL')
                     else:
-                        unpaid = boundary in ('begun', 'no_cash', 'ui_unpaid', 'table_unpaid')
+                        unpaid = boundary in ('begun', 'no_cash', 'ui_unpaid', 'table_unpaid', 'card_begun', 'due_begun')
+                        if args.recovery_off and (marker.get('recoveryModeOff') is not True or marker.get('newSaleEnabled') is not False):
+                            raise RuntimeError('Missing actual OFF-mode recovery evidence')
+                        if args.noncash_journal and (marker.get('paymentMethod') != boundary.split('_')[0] or marker.get('observedAmount') != (0 if boundary.startswith('due_') else 2)):
+                            raise RuntimeError('Wrong frozen noncash method/amount')
                         if args.table_ui and marker.get('tableRemainingQuantity') != (2 if unpaid else 0 if boundary == 'table_full_receipt' else 1):
                             raise RuntimeError('Incorrect authoritative table remainder')
                         if (args.cashier_ui and marker.get('actualCashierUiVerified') is not True):
@@ -177,7 +198,7 @@ def main():
                         if (marker.get('status') != 'passed' or marker.get('requestKey') != ready['requestKey'] or
                                 marker.get('orders') != (0 if unpaid else 1) or
                                 marker.get('ingredientBalanceMicro') != (1000000000 if unpaid else 900000000 if boundary == 'table_full_receipt' else 950000000) or
-                                marker.get('journalTerminal') != ('no_cash' if unpaid else 'reviewed')):
+                                marker.get('journalTerminal') != (('no_payment' if args.noncash_journal else 'no_cash') if unpaid else 'reviewed')):
                             raise RuntimeError('Incomplete or incorrect reopened invariants')
                         print(f'PASS {boundary}; retained evidence {root}', flush=True)
                 finally:

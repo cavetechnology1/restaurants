@@ -27,6 +27,10 @@ import '../test/order_stock_sources_test.dart' as stock_sources;
 import '../test/order_stock_atomicity_regression_test.dart' as stock_atomicity;
 import '../test/noncash_journal_regression_test.dart' as noncash_journal;
 import '../test/noncash_cashier_recovery_test.dart' as noncash_cashier;
+import '../test/ingredient_checkout_mode_test.dart' as mode;
+import '../test/ingredient_checkout_mode_permissions_test.dart'
+    as mode_permissions;
+import '../test/ingredient_cashier_bridge_test.dart' as recovery_bridge;
 
 class _NoNetwork extends HttpOverrides {
   @override
@@ -132,4 +136,13 @@ void main() {
   }
   group('native card and due journal accounting', noncash_journal.main);
   group('native card and due cashier recovery', noncash_cashier.main);
+  group('native activation-independent mode discovery', mode.main);
+  group(
+    'native mode permissions and fail-closed settings',
+    mode_permissions.main,
+  );
+  group(
+    'native recovery-only authority and table bridge',
+    recovery_bridge.main,
+  );
 }
