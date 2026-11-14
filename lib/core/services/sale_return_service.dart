@@ -1,3 +1,5 @@
+import 'order_stock_provenance.dart';
+import '../models/restaurant_ingredient.dart';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:cave_restaurants/core/database/app_database.dart';
@@ -272,7 +274,16 @@ class SaleReturnService {
       if ((product?['cloud_id'] as String?)?.isNotEmpty == true) {
         throw StateError('RETURN_BACKEND_REQUIRED');
       }
-      if (line.restock && (order['stock_applied'] != 1 || product == null)) {
+      final originalSource = await OrderStockProvenance.sourceForReturn(
+        tx,
+        orderId: orderId,
+        itemId: line.itemId,
+      );
+      final canRestock =
+          originalSource == null
+              ? order['stock_applied'] == 1
+              : originalSource == OrderStockSource.finished;
+      if (line.restock && (!canRestock || product == null)) {
         throw StateError('RETURN_RESTOCK_NOT_AVAILABLE');
       }
       items.add({
@@ -400,10 +411,53 @@ class SaleReturnService {
           ...item,
         });
         if (item['restock'] == 1) {
-          await tx.rawUpdate(
-            'UPDATE products SET stock_qty=stock_qty+? WHERE id=?',
-            [item['qty'], item['product_id']],
+          final source = await OrderStockProvenance.sourceForReturn(
+            tx,
+            orderId: orderId,
+            itemId: item['order_item_id'] as int,
           );
+          if (source == OrderStockSource.finished) {
+            final products = await tx.query(
+              'products',
+              columns: ['stock_qty'],
+              where: 'id=?',
+              whereArgs: [item['product_id']],
+            );
+            final stock = products.singleOrNull?['stock_qty'];
+            if (stock is! num || !stock.isFinite || stock < 0) {
+              throw StateError('MANAGED_STOCK_INVALID_BALANCE');
+            }
+            final before =
+                IngredientQuantity.parse(
+                  stock.toString(),
+                  IngredientUnit.count,
+                ).microUnits;
+            final returned =
+                IngredientQuantity.parse(
+                  item['qty'].toString(),
+                  IngredientUnit.count,
+                ).microUnits;
+            if (returned <= 0) {
+              throw StateError('MANAGED_STOCK_INVALID_RETURN');
+            }
+            final after = IngredientQuantity.bounded(
+              BigInt.from(before) + BigInt.from(returned),
+            );
+            final changed = await tx.update(
+              'products',
+              {'stock_qty': after / IngredientQuantity.scale},
+              where: 'id=?',
+              whereArgs: [item['product_id']],
+            );
+            if (changed != 1) {
+              throw StateError('MANAGED_STOCK_PRODUCT_MISSING');
+            }
+          } else {
+            await tx.rawUpdate(
+              'UPDATE products SET stock_qty=stock_qty+? WHERE id=?',
+              [item['qty'], item['product_id']],
+            );
+          }
         } else {
           final products = await tx.query(
             'products',

@@ -1,3 +1,4 @@
+import 'order_stock_provenance.dart';
 import 'ingredient_loyalty_effect.dart';
 import 'package:flutter/foundation.dart';
 import 'ingredient_sale_request_store.dart';
@@ -98,6 +99,7 @@ class OrderService {
 
     /// Dormant opt-in: explicit sealed recipe versions and stable retry identity.
     Map<int, String>? ingredientRecipeVersions,
+    Map<int, OrderStockSelection>? stockSources,
     String? ingredientSaleRequestKey,
     IngredientLoyaltyContext? ingredientLoyaltyContext,
 
@@ -105,8 +107,29 @@ class OrderService {
     double serviceCharge = 0,
     double serviceChargePercent = 0,
   }) async {
+    final managedStock = stockSources != null;
+    final sources =
+        stockSources == null
+            ? null
+            : Map<int, OrderStockSelection>.unmodifiable(stockSources);
+    if (managedStock && ingredientRecipeVersions != null) {
+      throw ArgumentError(
+        'Choose explicit stock sources or legacy recipe mode, not both',
+      );
+    }
+    if (sources != null) {
+      for (final selection in sources.values) {
+        selection.validate();
+      }
+      if (items.any((i) => !sources.containsKey(i.product.id)) ||
+          sources.keys.any((id) => !items.any((i) => i.product.id == id))) {
+        throw ArgumentError('Stock sources must cover every product exactly');
+      }
+    }
     final ingredientMode =
-        ingredientRecipeVersions != null || ingredientSaleRequestKey != null;
+        managedStock ||
+        ingredientRecipeVersions != null ||
+        ingredientSaleRequestKey != null;
     if (!ingredientMode && ingredientLoyaltyContext != null) {
       throw ArgumentError('Ingredient context requires ingredient mode');
     }
@@ -114,8 +137,9 @@ class OrderService {
       throw StateError('INGREDIENT_CONSUMPTION_NOT_QUALIFIED');
     }
     if (ingredientMode &&
-        (ingredientRecipeVersions == null ||
-            ingredientRecipeVersions.isEmpty ||
+        ((!managedStock &&
+                (ingredientRecipeVersions == null ||
+                    ingredientRecipeVersions.isEmpty)) ||
             ingredientSaleRequestKey == null ||
             ingredientSaleRequestKey.trim().isEmpty ||
             ingredientSaleRequestKey.length > 200 ||
@@ -125,9 +149,16 @@ class OrderService {
       );
     }
     final recipes = Map<int, String>.unmodifiable(
-      ingredientRecipeVersions ?? const {},
+      sources == null
+          ? ingredientRecipeVersions ?? const {}
+          : {
+            for (final e in sources.entries)
+              if (e.value.source == OrderStockSource.recipe)
+                e.key: e.value.recipeVersionId!,
+          },
     );
     if ((ingredientMode &&
+            !managedStock &&
             items.any((item) => !recipes.containsKey(item.product.id))) ||
         recipes.keys.any((id) => !items.any((item) => item.product.id == id)) ||
         recipes.values.any((id) => id.trim().isEmpty)) {
@@ -208,7 +239,7 @@ class OrderService {
     final paidUnits = precision.units(paidAmount);
     final dueUnits = (totalUnits - paidUnits).clamp(0, 9007199254740991);
     final status = dueUnits > 0 ? 'due' : 'completed';
-    if (ingredientMode && status != 'completed') {
+    if (ingredientMode && !managedStock && status != 'completed') {
       throw StateError('INGREDIENT_MODE_REQUIRES_COMPLETED_SALE');
     }
     final receiptNumber = _receiptNumber();
@@ -235,6 +266,11 @@ class OrderService {
         ingredientMode
             ? jsonEncode({
               'version': 1,
+              if (sources != null)
+                'stockSources': [
+                  for (final key in (sources.keys.toList()..sort()))
+                    sources[key]!.manifest(key),
+                ],
               'items': manifestItems(items),
               'user': userId,
               'customer': customerId,
@@ -265,6 +301,9 @@ class OrderService {
     if (ingredientMode) {
       await RestaurantIngredientService(_db.db).ensureSchema();
       await ingredientConsumption.ensureSchema(_db.db);
+      if (managedStock) {
+        await OrderStockProvenance.ensureSchema(_db.db);
+      }
       if (ingredientLoyaltyContext != null) {
         await IngredientLoyaltyEffect.ensureSchema(_db.db);
       }
@@ -345,16 +384,60 @@ class OrderService {
             throw StateError('CHECKOUT_MONETARY_CONTEXT_CHANGED');
           }
         }
-        // Mixed finished/raw stock semantics are not qualified. Never double deduct.
+        // Legacy recipe-only mode retains its original global-stock guard.
+        // Explicit managed sources account per line instead.
         final currentPolicy = await txn.query(
           'shop_profile',
           columns: ['track_stock'],
           where: 'id = 1',
         );
-        if (trackStock ||
-            currentPolicy.isEmpty ||
-            currentPolicy.single['track_stock'] != 0) {
+        if (!managedStock &&
+            (trackStock ||
+                currentPolicy.isEmpty ||
+                currentPolicy.single['track_stock'] != 0)) {
           throw StateError('INGREDIENT_MODE_REQUIRES_FINISHED_STOCK_OFF');
+        }
+      }
+      final managedBalances = <int, int>{};
+      if (managedStock) {
+        final required = <int, BigInt>{};
+        for (final item in items) {
+          if (sources![item.product.id]!.source == OrderStockSource.finished) {
+            final quantity =
+                IngredientQuantity.parse(
+                  item.qty.toString(),
+                  IngredientUnit.count,
+                ).microUnits;
+            required[item.product.id] =
+                (required[item.product.id] ?? BigInt.zero) +
+                BigInt.from(quantity);
+          }
+        }
+        for (final productId in sources!.keys) {
+          final products = await txn.query(
+            'products',
+            columns: ['stock_qty'],
+            where: 'id=?',
+            whereArgs: [productId],
+          );
+          if (products.length != 1) {
+            throw StateError('MANAGED_STOCK_PRODUCT_MISSING');
+          }
+          if (required.containsKey(productId)) {
+            final stock = products.single['stock_qty'];
+            if (stock is! num || !stock.isFinite || stock < 0) {
+              throw StateError('MANAGED_STOCK_INVALID_BALANCE');
+            }
+            final available =
+                IngredientQuantity.parse(
+                  stock.toString(),
+                  IngredientUnit.count,
+                ).microUnits;
+            managedBalances[productId] = available;
+            if (BigInt.from(available) < required[productId]!) {
+              throw StateError('MANAGED_STOCK_INSUFFICIENT');
+            }
+          }
         }
       }
       for (final item in items) {
@@ -375,7 +458,7 @@ class OrderService {
         'branch_name': branch?.localizedName(arabic: false),
         'branch_address': branch?.address,
         'branch_phone': branch?.phone,
-        'stock_applied': trackStock ? 1 : 0,
+        'stock_applied': !managedStock && trackStock ? 1 : 0,
         'receipt_number': receiptNumber,
         'customer_id': customerId,
         'user_id': userId,
@@ -440,11 +523,31 @@ class OrderService {
             ),
           );
         }
-        if (trackStock) {
-          await txn.rawUpdate(
-            'UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?',
-            [item.qty, item.product.id],
-          );
+        if (managedStock
+            ? sources![item.product.id]!.source == OrderStockSource.finished
+            : trackStock) {
+          final int updated;
+          if (managedStock) {
+            final remainder =
+                managedBalances[item.product.id]! -
+                IngredientQuantity.parse(
+                  item.qty.toString(),
+                  IngredientUnit.count,
+                ).microUnits;
+            managedBalances[item.product.id] = remainder;
+            updated = await txn.rawUpdate(
+              'UPDATE products SET stock_qty = ? WHERE id = ?',
+              [remainder / 1000000, item.product.id],
+            );
+          } else {
+            updated = await txn.rawUpdate(
+              'UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?',
+              [item.qty, item.product.id],
+            );
+          }
+          if (managedStock && updated != 1) {
+            throw StateError('MANAGED_STOCK_PRODUCT_CHANGED');
+          }
         }
       }
 
@@ -459,11 +562,20 @@ class OrderService {
       }
 
       if (ingredientMode) {
-        await ingredientConsumption.apply(
-          txn,
-          orderId: id,
-          lines: ingredientLines,
-        );
+        if (ingredientLines.isNotEmpty) {
+          await ingredientConsumption.apply(
+            txn,
+            orderId: id,
+            lines: ingredientLines,
+          );
+        }
+        if (managedStock) {
+          await OrderStockProvenance.record(
+            txn,
+            orderId: id,
+            sources: sources!,
+          );
+        }
         if (ingredientLoyaltyContext != null) {
           await IngredientLoyaltyEffect.apply(
             txn,
