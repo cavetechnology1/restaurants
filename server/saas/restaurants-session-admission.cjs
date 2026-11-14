@@ -4,8 +4,9 @@
 // No SDK initialization, exchange, minting, profile writes or HTTP protocol.
 // verifyCentralCurrent is an UNIMPLEMENTED trusted server port, not caller input:
 // it must independently check current canonical Accounts identity/session and
-// retirement for the supplied verified tuple, returning exactly true. Product
-// mirrors alone cannot establish central freshness. No live adapter ships here.
+// retirement for the supplied verified tuple, returning frozen {current:true,checkedAt,expiresAt}. Product
+// mirrors alone cannot establish central freshness. A separate source-only adapter
+// accepts the original bearer for new-purpose Accounts proof; no live wiring ships.
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9:_-]{1,128}$/.test(x);
 const sid=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{43}$/.test(x);
 const ms=x=>Number.isSafeInteger(x)&&x>=0;
@@ -59,7 +60,15 @@ function createRestaurantsSessionAdmission({enabled=false,config,auth,store,
           });
         }
         const first=await mirror();
-        if(!bound()||!first||await central(first)!==true||!bound())return null;
+        if(!bound()||!first)return null;
+        const evidence=structuredClone(await central(first,bearer));
+        const observed=now();
+        if(!bound()||!evidence||evidence.current!==true||
+          Object.keys(evidence).sort().join(',')!=='checkedAt,current,expiresAt'||
+          !ms(evidence.checkedAt)||!ms(evidence.expiresAt)||!ms(observed)||
+          evidence.checkedAt>observed||evidence.expiresAt<=observed||
+          evidence.expiresAt<=evidence.checkedAt||evidence.expiresAt-evidence.checkedAt>10000)return null;
+        const centralExpiresAt=evidence.expiresAt;
         const current=await mirror();
         if(!current||!bound()||!['projectId','audience','productUid','centralUid','sessionId','centralSessionId','admissionRevision'].every(k=>current[k]===first[k]))return null;
         // Auth disable/revocation may change while central/store awaits. Verify
@@ -69,12 +78,12 @@ function createRestaurantsSessionAdmission({enabled=false,config,auth,store,
           again.aud!==c.projectId||again.iss!==`https://securetoken.google.com/${c.projectId}`||
           again.firebase?.sign_in_provider!=='custom'||again.exp!==token.expiresAt/1000)return null;
         const final=await mirror();const at=now();
-        if(!bound()||!final||!ms(at)||at>=first.expiresAt||at>=current.expiresAt||at>=final.expiresAt||
+        if(!bound()||!final||!ms(at)||at<observed||at>=centralExpiresAt||at>=first.expiresAt||at>=current.expiresAt||at>=final.expiresAt||
           !['centralUid','centralSessionId','admissionRevision'].every(k=>final[k]===first[k]))return null;
         return Object.freeze({projectId:c.projectId,audience:c.audience,kind:'restaurants-session',
           admissionState:'central-managed',productUid:token.uid,centralUid:final.centralUid,
           sessionId:token.sessionId,admissionRevision:token.epoch,
-          expiresAt:Math.min(first.expiresAt,current.expiresAt,final.expiresAt)});
+          expiresAt:Math.min(centralExpiresAt,first.expiresAt,current.expiresAt,final.expiresAt)});
       }catch{return null;}
     };
     // Bounded response, not cancellation of an injected SDK/backchannel. All

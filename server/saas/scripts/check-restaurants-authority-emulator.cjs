@@ -43,10 +43,11 @@ const db=new Firestore({projectId,host:'127.0.0.1:18091',ssl:false});
  const token={uid,aud:projectId,iss:`https://securetoken.google.com/${projectId}`,firebase:{sign_in_provider:'custom'},cave_sid:sid,cave_epoch:1,exp:Math.floor((now+120000)/1000)};
  let authRevoked=false,centralCurrent=true,raceRetire=false;
  const auth={projectId,verifyIdToken:async(_bearer,checkRevoked)=>{assert.equal(checkRevoked,true);if(authRevoked)throw Error('fake revoked');return {...token};},getUser:async()=>({uid,disabled:false})};
- const lease=createRestaurantsSessionAdmission({enabled:true,config,auth,store:mirror,now:()=>now,verifyCentralCurrent:async verified=>{
+ const lease=createRestaurantsSessionAdmission({enabled:true,config,auth,store:mirror,now:()=>now,verifyCentralCurrent:async (verified,bearer)=>{
+  assert.equal(bearer,'fake');
   assert.equal(verified.centralSessionId,centralSid);
   if(raceRetire){raceRetire=false;await db.doc(admissionPath).set({...admission,state:'revoking',epoch:2});}
-  return centralCurrent;
+  return centralCurrent ? {current:true,checkedAt:now,expiresAt:now+10000} : false;
  }});
  assert.equal((await lease('fake')).productUid,uid);
  assert.equal(await createRestaurantsSessionAdmission({enabled:true,config,auth,store:mirror})('fake'),null);

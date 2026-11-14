@@ -200,9 +200,11 @@ store and cannot read or mutate entitlements, business records or profiles.
 
 A product mirror is not proof of independent central freshness. Therefore the
 lease factory also requires an explicit trusted `verifyCentralCurrent` read-only
-port, with no usable lease when it is absent or not exactly true. No reviewed
-central introspection endpoint was found, so **no live implementation or invented
-HTTP protocol ships**. `/broker/redeem` is a one-time exchange and is not reused
+port returning bounded `{current:true, checkedAt, expiresAt}` evidence. Bare boolean
+results are rejected; the captured expiry is rechecked after all final awaits and
+caps the returned lease. Accounts commit `b26e8db` provides a separate unmounted
+`product-session-current-v1` source contract, not a live endpoint. **No live
+implementation or invented HTTP protocol ships**. `/broker/redeem` is a one-time exchange and is not reused
 as an introspection call. Tests use a clearly fake central authority.
 
 After that awaited check, the product mirror and revoked-token verifier are
@@ -252,3 +254,32 @@ the central-check await, deletion latch and missing central authority. The busin
 sentinel remains unchanged by assertions. The process was stopped; source hashes
 and logs are retained locally. This does not exercise real Accounts, IAM/rules,
 production credentials, operator enrollment or client onboarding.
+
+## Product-side Accounts current adapter (source only)
+
+`restaurants-accounts-current.cjs` is default OFF and injects a trusted authenticated
+transport. It sends the original verified source bearer only in a new-purpose
+request with the captured exact session tuple. No fetch, URL, token logging,
+storage, response cache, service credential or endpoint is included. A production
+transport must verify the intended Accounts origin and authenticate the service
+for the configured audience, reject cross-origin redirects, and never log the
+bearer; matching metadata alone proves neither. There is
+no permission to send a real token until that transport and separate reader grant
+are reviewed. The source contract rejects unsupported native-bound sessions.
+
+Only the exact minimal current response is accepted, with safe clock values,
+matching tuple and explicit <=10-second freshness/expiry and <=2-second timeout.
+The result is frozen bounded currentness evidence, not an indefinite boolean.
+Admission forwards its per-call bearer and preserves central expiry through final
+product checks. Epoch must remain >=1 here (deliberately narrower than Accounts'
+>=0 schema). This is a point-in-time check, not atomic cross-service revocation.
+
+Fresh qualification of the structured-currentness change: all 102 fake server
+unit tests passed. The changed authority emulator script was rerun successfully
+on owned loopback `127.0.0.1:18091`, project `demo-restaurants-saas`, with real
+Firestore transactions and fake central/provider authority. Its source hashes
+were unchanged during the run and the owned emulator stopped afterward.
+Separately, five hash-pinned Accounts/Restaurants source-composition cases passed
+in the Accounts review branch: expiry-limited success, bearer mismatch, central
+revocation, expiry during final product checks and epoch-zero denial. These do
+not qualify a live route, real authentication or grant enrollment.
