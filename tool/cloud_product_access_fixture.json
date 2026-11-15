@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "product": "restaurants",
+  "organization": "org",
+  "instance": "till",
+  "revision": 1,
+  "offlineCore": true,
+  "features": [
+    "reports"
+  ],
+  "reason": "active",
+  "evaluatedAt": 1000000,
+  "paidUntil": 2000000,
+  "proof": "unsigned-online-snapshot"
+}
