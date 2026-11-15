@@ -22,3 +22,31 @@ Regenerate with `node --experimental-strip-types tool/export_cloud_fixture.mjs /
 
 ## Status-card milestone
 Shared English/Arabic informational card now clears displayed/in-flight state on session/client/binding changes and expiry, prevents repeat requests and preserves offline messaging on failures. Restaurants services includes the unconfigured card; POS component is not wired into the legacy Shops billing screen. No live Cloud transport exists yet. Cloud registration/runtime/auth, dynamic-catalog entitlement bridge and installation ownership remain prerequisites.
+
+## Authenticated HTTP transport (source integration, not activation)
+
+`HttpCloudStatusTransport` implements the existing CloudApiBoundary
+`POST /v1/entitlement` contract. The production application does not instantiate
+it yet: a qualified HTTPS Cloud origin, Cloud project and trusted Cloud Accounts
+session/admission broker are prerequisites. Never forward a POS, Restaurants or
+Shops Firebase token as Cloud identity, and never fabricate a session from local
+staff, email or decoded client claims.
+
+Inject an abort-capable `http.Client` and `CloudSessionProvider`. Session keys are
+unique non-reused generations, rotated synchronously on logout, replacement or
+revocation, including A -> B -> A. Lease tokens remain in memory, are sent only
+as bearer headers to the configured exact origin, and are never serialized or
+logged by this adapter. No cookies, redirects, retries or enrollment writes.
+
+The adapter bounds total time (8 seconds default, maximum 10) and response bytes
+(64 KiB, including unknown-length streams). It rejects cacheable/non-JSON/error
+responses and validates exact product/organization/instance scope and freshness
+before returning anything. Session changes discard results at the next check;
+stalled requests abort at the timeout, not an immediate revocation signal. The
+injected client must support AbortableRequest. Returned status is unsigned,
+display-only and cannot activate paid/offline rights.
+
+Fake HTTP tests use the service-generated response fixture, assert zero HTTP for
+missing/wrong-project/expired/session-mismatched leases, and cover redirects,
+auth failures, streaming overflow, timeouts, abort signalling and account changes.
+No deployed endpoint, real login, billing or customer data was used.

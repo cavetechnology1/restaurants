@@ -1,0 +1,148 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'cloud_commercial_status.dart';
+
+/// Obtained only by a trusted Cave Cloud Accounts/admission broker. Never build
+/// this from a local staff ID or reuse a POS/Restaurants/Shops Firebase token.
+/// In-memory only; intentionally no serialization or token-bearing toString.
+class CloudSessionLease {
+  const CloudSessionLease({
+    required this.token,
+    required this.project,
+    required this.sessionKey,
+    required this.expiresAt,
+  });
+  final String token, project, sessionKey;
+  final DateTime expiresAt;
+}
+
+abstract interface class CloudSessionProvider {
+  /// Unique, never-reused generation key (not a UID). Changes synchronously on
+  /// logout, account change, replacement or revocation, including A -> B -> A.
+  String? get currentSessionKey;
+  Future<CloudSessionLease> lease();
+}
+
+class CloudStatusUnavailable implements Exception {
+  const CloudStatusUnavailable();
+  @override
+  String toString() => 'Cloud status unavailable';
+}
+
+/// Source transport for CloudApiBoundary POST /v1/entitlement. No default URL,
+/// SDK/credential initialization, retries, enrollment, persistence or grants.
+/// Production composition must separately qualify origin/project and admission.
+/// The injected client must support AbortableRequest. Session replacement drops
+/// results at the next check; stalled requests abort at the bounded timeout.
+class HttpCloudStatusTransport implements CloudStatusTransport {
+  HttpCloudStatusTransport({
+    required Uri origin,
+    required this.cloudProject,
+    required this.sessions,
+    required this.httpClient,
+    DateTime Function()? now,
+    this.timeout = const Duration(seconds: 8),
+  }) : origin = origin,
+       now = now ?? DateTime.now {
+    if (origin.scheme != 'https' ||
+        origin.host.isEmpty ||
+        origin.userInfo.isNotEmpty ||
+        origin.hasQuery ||
+        origin.hasFragment ||
+        (origin.path.isNotEmpty && origin.path != '/') ||
+        !RegExp(r'^[a-z][a-z0-9-]{4,62}$').hasMatch(cloudProject) ||
+        timeout <= Duration.zero ||
+        timeout > const Duration(seconds: 10)) {
+      throw ArgumentError('Invalid qualified Cloud transport configuration');
+    }
+  }
+  final Uri origin;
+  final String cloudProject;
+  final CloudSessionProvider sessions;
+  final http.Client httpClient;
+  final DateTime Function() now;
+  final Duration timeout;
+  static const maxResponseBytes = 65536;
+
+  @override
+  Future<Map<String, Object?>> read(CloudProductBinding binding) async {
+    // An expired operation must not start a request after slow auth resolves.
+    var live = true;
+    final abort = Completer<void>();
+    final key = sessions.currentSessionKey;
+    final deadline = now().add(timeout);
+    bool current() =>
+        live &&
+        key != null &&
+        key.isNotEmpty &&
+        sessions.currentSessionKey == key &&
+        now().isBefore(deadline);
+    Future<Map<String, Object?>> perform() async {
+      if (!current()) throw const CloudStatusUnavailable();
+      final lease = await sessions.lease();
+      bool authorized() =>
+          current() &&
+          lease.sessionKey == key &&
+          lease.project == cloudProject &&
+          now().isBefore(lease.expiresAt);
+      if (!authorized() || !RegExp(r'^[^\s]{1,8192}$').hasMatch(lease.token)) {
+        throw const CloudStatusUnavailable();
+      }
+      final request =
+          http.AbortableRequest(
+              'POST',
+              origin.resolve('/v1/entitlement'),
+              abortTrigger: abort.future,
+            )
+            ..followRedirects = false
+            ..maxRedirects = 0
+            ..headers.addAll({
+              'authorization': 'Bearer ${lease.token}',
+              'content-type': 'application/json',
+              'origin': origin.origin,
+              'accept': 'application/json',
+            })
+            ..body = jsonEncode(binding.toQuery());
+      final response = await httpClient.send(request);
+      if (!authorized() ||
+          response.statusCode != 200 ||
+          (response.headers['content-type'] ?? '')
+                  .split(';')
+                  .first
+                  .trim()
+                  .toLowerCase() !=
+              'application/json' ||
+          response.headers['cache-control'] != 'no-store' ||
+          (response.contentLength ?? 0) > maxResponseBytes) {
+        throw const CloudStatusUnavailable();
+      }
+      final bytes = <int>[];
+      await for (final chunk in response.stream) {
+        if (!authorized() || bytes.length + chunk.length > maxResponseBytes) {
+          throw const CloudStatusUnavailable();
+        }
+        bytes.addAll(chunk);
+      }
+      if (!authorized()) throw const CloudStatusUnavailable();
+      final decoded = jsonDecode(utf8.decode(bytes));
+      if (decoded is! Map<String, dynamic>) {
+        throw const CloudStatusUnavailable();
+      }
+      final result = Map<String, Object?>.of(decoded);
+      // Validate at transport boundary too; never return unscoped response data.
+      CloudCommercialStatus.parse(result, binding, now());
+      return Map.unmodifiable(result);
+    }
+
+    try {
+      return await perform().timeout(timeout);
+    } catch (_) {
+      // Never surface credential, network body, actor or provider details.
+      throw const CloudStatusUnavailable();
+    } finally {
+      live = false;
+      if (!abort.isCompleted) abort.complete();
+    }
+  }
+}
