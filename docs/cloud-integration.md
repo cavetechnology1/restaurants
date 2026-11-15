@@ -19,3 +19,6 @@ Run `dart tool/cloud_commercial_contract_test.dart` for isolated contract checks
 `tool/cloud_product_access_fixture.json` was generated locally from Cave Cloud commit `807fa72` using actual Cloud/MemoryStore/ProductAccessService with a fictional owner, organization and zero-value fake payment. It is not production evidence. The Dart contract test parses that exact service output as well as adversarial hand-built cases. Regenerate the fixture from the Cloud service whenever its schema changes; do not manually relax parsing to accept new authority fields.
 
 Regenerate with `node --experimental-strip-types tool/export_cloud_fixture.mjs /path/to/cave-cloud` (Node 22+, local fake-only execution).
+
+## Status-card milestone
+Shared English/Arabic informational card now clears displayed/in-flight state on session/client/binding changes and expiry, prevents repeat requests and preserves offline messaging on failures. Restaurants services includes the unconfigured card; POS component is not wired into the legacy Shops billing screen. No live Cloud transport exists yet. Cloud registration/runtime/auth, dynamic-catalog entitlement bridge and installation ownership remain prerequisites.
