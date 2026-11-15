@@ -50,3 +50,18 @@ Fake HTTP tests use the service-generated response fixture, assert zero HTTP for
 missing/wrong-project/expired/session-mismatched leases, and cover redirects,
 auth failures, streaming overflow, timeouts, abort signalling and account changes.
 No deployed endpoint, real login, billing or customer data was used.
+
+### Tenant-native catalog contract
+
+The HTTP transport now targets the native catalog enrollment contract from Cloud
+`06482774b06fca385330f918cd7c38438cccc323`: pending/canceled only, empty features,
+null paid expiry. Legacy active snapshots and fake settlement must not appear as
+native activation; the transport rejects them. The generic legacy parser remains
+separate for historical contract testing and is not a paid-rights authority.
+
+`tool/cloud_native_status_fixture.json` captures actual tenant application wire
+responses for this product, including fake-active denial. Regenerate with
+`node --experimental-strip-types tool/export_cloud_native_fixture.mjs /path/to/clean/cloud/repo PRODUCT`
+where PRODUCT is `pos` or `restaurants`. The generator refuses dirty source and
+uses only Cloud's in-memory test fixture and fake admission, never deployed data.
+The native HTTP tests replay captured response status, headers and body.

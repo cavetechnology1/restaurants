@@ -105,15 +105,24 @@ class HttpCloudStatusTransport implements CloudStatusTransport {
             })
             ..body = jsonEncode(binding.toQuery());
       final response = await httpClient.send(request);
+      // HTTP field names are case-insensitive; preserve ambiguity rejection.
+      final responseHeaders = <String, String>{};
+      for (final header in response.headers.entries) {
+        final key = header.key.toLowerCase();
+        if (responseHeaders.containsKey(key)) {
+          throw const CloudStatusUnavailable();
+        }
+        responseHeaders[key] = header.value;
+      }
       if (!authorized() ||
           response.statusCode != 200 ||
-          (response.headers['content-type'] ?? '')
+          (responseHeaders['content-type'] ?? '')
                   .split(';')
                   .first
                   .trim()
                   .toLowerCase() !=
               'application/json' ||
-          response.headers['cache-control'] != 'no-store' ||
+          responseHeaders['cache-control'] != 'no-store' ||
           (response.contentLength ?? 0) > maxResponseBytes) {
         throw const CloudStatusUnavailable();
       }
@@ -132,6 +141,13 @@ class HttpCloudStatusTransport implements CloudStatusTransport {
       final result = Map<String, Object?>.of(decoded);
       // Validate at transport boundary too; never return unscoped response data.
       CloudCommercialStatus.parse(result, binding, now());
+      // Tenant-native enrollment currently has no qualified paid settlement.
+      // Legacy/fake active snapshots must not look like native paid activation.
+      if (!{'pending', 'canceled'}.contains(result['reason']) ||
+          (result['features'] as List).isNotEmpty ||
+          result['paidUntil'] != null) {
+        throw const CloudStatusUnavailable();
+      }
       return Map.unmodifiable(result);
     }
 

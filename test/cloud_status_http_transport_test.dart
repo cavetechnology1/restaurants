@@ -29,11 +29,12 @@ class _StreamingClient extends http.BaseClient {
 }
 
 void main() {
-  final fixture =
+  final native =
       jsonDecode(
-            File('tool/cloud_product_access_fixture.json').readAsStringSync(),
+            File('tool/cloud_native_status_fixture.json').readAsStringSync(),
           )
           as Map<String, dynamic>;
+  final fixture = (native['pending'] as Map)['body'] as Map<String, dynamic>;
   final now = DateTime.fromMillisecondsSinceEpoch(
     fixture['evaluatedAt'] as int,
   );
@@ -68,7 +69,14 @@ void main() {
   http.Response response([Object? body, int status = 200]) => http.Response(
     jsonEncode(body ?? fixture),
     status,
-    headers: {'content-type': 'application/json', 'cache-control': 'no-store'},
+    headers: Map<String, String>.from(
+      (native['pending'] as Map)['headers'] as Map,
+    ),
+  );
+  http.Response replay(Map route) => http.Response(
+    jsonEncode(route['body']),
+    route['status'],
+    headers: Map<String, String>.from(route['headers'] as Map),
   );
   test(
     'actual Cloud response fixture, exact route/auth/body; no cookies or redirects',
@@ -87,6 +95,58 @@ void main() {
       expect(await transport(client).read(binding), fixture);
     },
   );
+  test(
+    'actual canceled native route is accepted without paid rights',
+    () async {
+      final route = native['canceled'] as Map;
+      final result = await transport(
+        MockClient((_) async => replay(route)),
+      ).read(binding);
+      expect(result['reason'], 'canceled');
+      expect(result['features'], isEmpty);
+      expect(result['paidUntil'], isNull);
+    },
+  );
+  test('actual native route refuses fake active lifecycle', () async {
+    final denial = native['activeFake'] as Map;
+    expect(denial['status'], isNot(200));
+    await expectLater(
+      transport(MockClient((_) async => replay(denial))).read(binding),
+      throwsA(isA<CloudStatusUnavailable>()),
+    );
+  });
+  test(
+    'legacy active snapshot cannot impersonate native paid enrollment',
+    () async {
+      final body = Map<String, dynamic>.of(fixture)..addAll({
+        'reason': 'active',
+        'features': ['paid'],
+        'paidUntil': now.add(const Duration(hours: 1)).millisecondsSinceEpoch,
+      });
+      await expectLater(
+        transport(MockClient((_) async => response(body))).read(binding),
+        throwsA(isA<CloudStatusUnavailable>()),
+      );
+    },
+  );
+  test('case-folded duplicate headers are rejected as ambiguous', () async {
+    await expectLater(
+      transport(
+        MockClient(
+          (_) async => http.Response(
+            jsonEncode(fixture),
+            200,
+            headers: {
+              'Content-Type': 'application/json',
+              'content-type': 'text/html',
+              'Cache-Control': 'no-store',
+            },
+          ),
+        ),
+      ).read(binding),
+      throwsA(isA<CloudStatusUnavailable>()),
+    );
+  });
   test('reject unqualified URL and timeout configuration', () {
     for (final url in [
       'http://cloud.example.test',

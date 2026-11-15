@@ -1,0 +1,65 @@
+{
+  "sourceCommit": "06482774b06fca385330f918cd7c38438cccc323",
+  "binding": {
+    "organization": "org",
+    "product": "restaurants",
+    "instance": "register",
+    "subscription": "sub"
+  },
+  "pending": {
+    "status": 200,
+    "body": {
+      "schemaVersion": 1,
+      "product": "restaurants",
+      "organization": "org",
+      "instance": "register",
+      "revision": 0,
+      "offlineCore": true,
+      "features": [],
+      "reason": "pending",
+      "paidUntil": null,
+      "evaluatedAt": 1000,
+      "proof": "unsigned-online-snapshot"
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    }
+  },
+  "canceled": {
+    "status": 200,
+    "body": {
+      "schemaVersion": 1,
+      "product": "restaurants",
+      "organization": "org",
+      "instance": "register",
+      "revision": 2,
+      "offlineCore": true,
+      "features": [],
+      "reason": "canceled",
+      "paidUntil": null,
+      "evaluatedAt": 1000,
+      "proof": "unsigned-online-snapshot"
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    }
+  },
+  "activeFake": {
+    "status": 400,
+    "body": {
+      "error": "invalid_request"
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    }
+  }
+}
