@@ -386,6 +386,16 @@ bQIDAQAB
     };
   }
 
+  /// One paid Cloud feature decision at the caller's service action boundary.
+  /// The caller must supply an explicitly reviewed Cloud capability mapping.
+  /// This never falls back to legacy tokens, free features or UI availability,
+  /// and the result must not be cached as a long-lived authorization.
+  Future<bool> canUseCloudPaidFeature(String capability) async {
+    final cloud = _cloudEntitlement;
+    if (cloud == null) return false;
+    return cloud.hasFeature(capability);
+  }
+
   Future<bool> canCreateLocally(
     String resourceType,
     int currentLocalCount,

@@ -33,8 +33,9 @@ class MemoryState implements CloudLicenseStateStore {
     if (value == null ||
         value!.version != expected.version ||
         value!.scope != scope ||
-        value!.revoked)
+        value!.revoked) {
       return false;
+    }
     value = next;
     if (lostReply) throw StateError('ambiguous committed reply');
     return true;
@@ -199,6 +200,23 @@ void main() {
       expect(reads, before);
     },
   );
+  test('paid feature service seam is explicit and freshly verified', () async {
+    expect(
+      await LicenseService().canUseCloudPaidFeature('test-feature'),
+      false,
+    );
+    expect(reads, 0);
+    final service = LicenseService(cloudEntitlement: adapter);
+    expect(await service.canUseCloudPaidFeature('unknown'), false);
+    expect(reads, 0);
+    expect(await service.canUseCloudPaidFeature('test-feature'), true);
+    expect(state.writes, 1);
+    expect(await service.canUseCloudPaidFeature('test-feature'), true);
+    expect(state.writes, 2);
+    current = false;
+    expect(await service.canUseCloudPaidFeature('test-feature'), false);
+    expect(await service.canCreateLocally('cashiers', 0), true);
+  });
   test(
     'LicenseService bypasses sentinel conversion and free path does no IO',
     () async {
@@ -371,7 +389,7 @@ void main() {
         if (mode == 'expiry') clock = 1000;
         if (mode == 'rollback') clock = 199;
         if (mode == 'scope') current = false;
-        if (mode == 'revoked')
+        if (mode == 'revoked') {
           state.value = CloudLicenseState(
             scope: initial.scope,
             version: 1,
@@ -380,6 +398,7 @@ void main() {
             lastSeenAt: 200,
             revoked: true,
           );
+        }
       };
       expect(await adapter.hasFeature('test-feature'), false);
     }
@@ -484,18 +503,21 @@ void main() {
         payload = jsonDecode(jsonEncode(original));
         if (mode == 'v1') payload['schema'] = 1;
         if (mode == 'scope') payload['organization'] = 'other';
-        if (mode == 'unknown')
+        if (mode == 'unknown') {
           payload['limits']['unknown'] = {'kind': 'finite', 'value': 2};
+        }
         if (mode == 'null') payload['limits']['cashiers'] = null;
         if (mode == 'negative') payload['limits']['cashiers']['value'] = -1;
-        if (mode == 'unlimited')
+        if (mode == 'unlimited') {
           payload['limits']['cashiers'] = {'kind': 'unlimited'};
+        }
         if (mode == 'float') payload['limits']['cashiers']['value'] = 2.0;
         if (mode == 'extra') payload['extra'] = true;
         await sign(domain: mode == 'v1' ? 'v1' : 'v2');
         if (mode == 'key') envelope['keyId'] = 'other';
-        if (mode == 'signature')
+        if (mode == 'signature') {
           envelope['signature'] = b64(List.filled(64, 0));
+        }
         expect(await adapter.hasFeature('test-feature'), false, reason: mode);
       }
       expect(state.writes, 0);
