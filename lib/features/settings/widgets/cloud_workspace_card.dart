@@ -1,0 +1,356 @@
+import 'package:flutter/material.dart';
+import '../../../core/services/cloud_workspace_access.dart';
+import 'cloud_plan_journey_card.dart';
+
+/// Only mounted when an explicit, qualified native setup composition is supplied.
+class CloudWorkspaceCard extends StatefulWidget {
+  const CloudWorkspaceCard({super.key, required this.access});
+  final CloudWorkspaceAccess access;
+  @override
+  State<CloudWorkspaceCard> createState() => _CloudWorkspaceCardState();
+}
+
+class _CloudWorkspaceCardState extends State<CloudWorkspaceCard> {
+  bool busy = false,
+      failed = false,
+      revocationUnknown = false,
+      confirming = false;
+  String? selected;
+  int generation = 0;
+  String t(String en, String ar) =>
+      Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
+  @override
+  void didUpdateWidget(covariant CloudWorkspaceCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.access != widget.access) {
+      oldWidget.access.cancelConnect();
+      generation++;
+      busy = false;
+      failed = false;
+      selected = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    generation++;
+    widget.access.cancelConnect();
+    super.dispose();
+  }
+
+  Future<void> run(Future<void> Function() work) async {
+    if (busy) return;
+    final stamp = ++generation;
+    setState(() {
+      busy = true;
+      failed = false;
+    });
+    try {
+      await work();
+    } catch (_) {
+      if (mounted && stamp == generation) failed = true;
+    }
+    if (mounted && stamp == generation) setState(() => busy = false);
+  }
+
+  Future<void> bind() async {
+    final organization = selected, access = widget.access;
+    if (organization == null ||
+        busy ||
+        confirming ||
+        !access.currentWorkspace) {
+      return;
+    }
+    confirming = true;
+    final session = access.sessions.currentSessionKey;
+    final approve = await showDialog<bool>(
+      context: context,
+      builder:
+          (context) => AlertDialog(
+            title: Text(t('Link this installation?', 'ربط هذا التثبيت؟')),
+            content: Text(
+              t(
+                'Link this installation to $organization. It does not purchase a plan. Free offline use is unchanged.',
+                'ربط هذا التثبيت بالمؤسسة $organization دون شراء خطة. يبقى الاستخدام المجاني دون اتصال كما هو.',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(t('Cancel', 'إلغاء')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(t('Link installation', 'ربط التثبيت')),
+              ),
+            ],
+          ),
+    );
+    confirming = false;
+    if (!mounted ||
+        approve != true ||
+        access != widget.access ||
+        session != access.sessions.currentSessionKey) {
+      return;
+    }
+    await run(() async {
+      if (!await access.bind(organization, acknowledged: true)) {
+        throw StateError('Binding unavailable');
+      }
+    });
+  }
+
+  Future<void> createOrganization() async {
+    if (busy || confirming) return;
+    confirming = true;
+    final access = widget.access,
+        session = widget.access.sessions.currentSessionKey;
+    var name = '';
+    String? approved;
+    try {
+      approved = await showDialog<String>(
+        context: context,
+        builder:
+            (dialog) => AlertDialog(
+              title: Text(t('Create a new organization', 'إنشاء مؤسسة جديدة')),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    t(
+                      'Creates a new organization for this account. No plan is purchased or installation linked.',
+                      'ينشئ مؤسسة جديدة لهذا الحساب دون شراء خطة أو ربط التثبيت.',
+                    ),
+                  ),
+                  TextField(
+                    key: const Key('workspace-new-name'),
+                    onChanged: (value) => name = value,
+                    maxLength: 160,
+                    decoration: InputDecoration(
+                      labelText: t('Organization name', 'اسم المؤسسة'),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog),
+                  child: Text(t('Cancel', 'إلغاء')),
+                ),
+                FilledButton(
+                  key: const Key('workspace-create-confirm'),
+                  onPressed: () => Navigator.pop(dialog, name.trim()),
+                  child: Text(t('Create organization', 'إنشاء المؤسسة')),
+                ),
+              ],
+            ),
+      );
+    } finally {
+      confirming = false;
+    }
+    if (!mounted ||
+        approved == null ||
+        approved.isEmpty ||
+        widget.access != access ||
+        session != access.sessions.currentSessionKey) {
+      return;
+    }
+    await run(() async {
+      if (!await access.createOrganization(approved!, acknowledged: true)) {
+        throw StateError('Organization unavailable');
+      }
+      selected = null;
+      await access.discover();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final access = widget.access;
+    final available = access.currentWorkspace;
+    final rows = available ? access.organizations : <Map<String, Object?>>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  t('Cave Cloud connection', 'ربط سحابة كهف'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Text(
+                  t(
+                    'Free offline use never requires an account or organization.',
+                    'الاستخدام المجاني دون اتصال لا يتطلب حساباً أو مؤسسة.',
+                  ),
+                ),
+                if (busy) const LinearProgressIndicator(),
+                if (busy)
+                  Text(
+                    t(
+                      'Stopping does not undo a request already sent. Retrying uses the same saved intent.',
+                      'إيقاف الانتظار لا يلغي طلباً أُرسل بالفعل. إعادة المحاولة تستخدم الطلب المحفوظ نفسه.',
+                    ),
+                  ),
+                if (busy)
+                  TextButton(
+                    key: const Key('workspace-cancel'),
+                    onPressed: () {
+                      generation++;
+                      access.cancelConnect();
+                      setState(() {
+                        busy = false;
+                        selected = null;
+                        failed = false;
+                      });
+                    },
+                    child: Text(
+                      t(
+                        'Stop waiting and continue offline',
+                        'إيقاف الانتظار والمتابعة دون اتصال',
+                      ),
+                    ),
+                  ),
+                if (failed)
+                  Text(
+                    t(
+                      'Could not complete this step. Retry retains the same installation intent; continue offline anytime.',
+                      'تعذر إكمال الخطوة. إعادة المحاولة تحتفظ بطلب التثبيت نفسه ويمكن المتابعة دون اتصال.',
+                    ),
+                  ),
+                if (revocationUnknown)
+                  Text(
+                    t(
+                      'Disconnected locally; remote revocation is unconfirmed.',
+                      'تم قطع الاتصال محلياً؛ لم يتم تأكيد الإلغاء عن بُعد.',
+                    ),
+                  ),
+                OutlinedButton(
+                  key: const Key('workspace-connect'),
+                  onPressed:
+                      busy
+                          ? null
+                          : () => run(() async {
+                            selected = null;
+                            final runGeneration = generation;
+                            if (access.connected) {
+                              revocationUnknown = !await access.disconnect();
+                            } else {
+                              revocationUnknown = false;
+                              if (!await access.connect()) {
+                                throw StateError('Unavailable');
+                              }
+                              if (!mounted ||
+                                  generation != runGeneration ||
+                                  widget.access != access ||
+                                  !access.connected) {
+                                return;
+                              }
+                              await access.discover();
+                            }
+                          }),
+                  child: Text(
+                    access.connected
+                        ? t('Disconnect', 'قطع الاتصال')
+                        : t('Connect Cave Accounts', 'ربط حسابات كهف'),
+                  ),
+                ),
+                if (access.connected)
+                  TextButton(
+                    key: const Key('workspace-refresh'),
+                    onPressed:
+                        busy
+                            ? null
+                            : () => run(() async {
+                              selected = null;
+                              final runGeneration = generation;
+                              if (!mounted ||
+                                  generation != runGeneration ||
+                                  widget.access != access ||
+                                  !access.connected) {
+                                return;
+                              }
+                              await access.discover();
+                            }),
+                    child: Text(t('Refresh organizations', 'تحديث المؤسسات')),
+                  ),
+                if (access.connected &&
+                    access.prepareOrganizationIntent != null)
+                  TextButton(
+                    key: const Key('workspace-create'),
+                    onPressed: busy ? null : createOrganization,
+                    child: Text(
+                      t('Create a new organization', 'إنشاء مؤسسة جديدة'),
+                    ),
+                  ),
+                if (available)
+                  Text(
+                    t(
+                      'Only known memberships are listed; this may not be your complete list.',
+                      'تظهر العضويات المعروفة فقط وقد لا تكون القائمة كاملة.',
+                    ),
+                  ),
+                if (access.connected && !available)
+                  Text(
+                    t(
+                      'Organization discovery is unavailable or needs repair. No organization will be created automatically.',
+                      'اكتشاف المؤسسات غير متاح أو يحتاج إصلاحاً. لن يتم إنشاء مؤسسة تلقائياً.',
+                    ),
+                  ),
+                if (rows.isNotEmpty)
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(
+                      'workspace-choice-${access.sessions.currentSessionKey}',
+                    ),
+                    initialValue:
+                        rows.any((r) => r['organization'] == selected)
+                            ? selected
+                            : null,
+                    decoration: InputDecoration(
+                      labelText: t('Choose organization', 'اختر المؤسسة'),
+                    ),
+                    items:
+                        rows
+                            .map(
+                              (r) => DropdownMenuItem(
+                                value: r['organization'] as String,
+                                enabled: {
+                                  'owner',
+                                  'billing',
+                                }.contains(r['role']),
+                                child: Text(r['name'] as String),
+                              ),
+                            )
+                            .toList(),
+                    onChanged:
+                        busy
+                            ? null
+                            : (value) => setState(() {
+                              access.clearPlans();
+                              selected = value;
+                            }),
+                  ),
+                if (available && selected != null)
+                  FilledButton(
+                    key: const Key('workspace-bind'),
+                    onPressed: busy ? null : bind,
+                    child: Text(t('Link installation', 'ربط التثبيت')),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (access.currentWorkspace && access.plans != null)
+          Text('${access.boundOrganizationName} (${access.boundOrganization})'),
+        CloudPlanJourneyCard(
+          journey: access.currentWorkspace ? access.plans : null,
+          sessionGeneration: access.sessions.currentSessionKey,
+        ),
+      ],
+    );
+  }
+}

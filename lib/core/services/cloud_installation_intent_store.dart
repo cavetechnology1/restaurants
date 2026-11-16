@@ -1,0 +1,165 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:uuid/uuid.dart';
+import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as path;
+import 'cloud_commercial_status.dart';
+
+/// Local non-secret intent only; never a license, membership or session token.
+/// The caller supplies an app-private product-specific file. No default live
+/// composition exists. Single-isolate, app-private paths only. No multi-isolate
+/// serialization or power-cut/directory-fsync guarantee is claimed. Corruption or mismatched organization fails closed rather
+/// than regenerating a key after a possibly successful remote write.
+class CloudInstallationIntent {
+  const CloudInstallationIntent({required this.binding, required this.key});
+  final CloudProductBinding binding;
+  final String key;
+}
+
+class FileCloudInstallationIntentStore {
+  FileCloudInstallationIntentStore(this.file, {required this.product});
+  final File file;
+  final String product;
+  static final Map<String, Future<void>> _tails = {};
+  Future<CloudInstallationIntent> prepare(String organization) async {
+    if (!{'pos', 'restaurants'}.contains(product) || !_id(organization)) {
+      throw StateError('Invalid installation intent');
+    }
+    await file.parent.create(recursive: true);
+    final key = path.join(
+      await file.parent.resolveSymbolicLinks(),
+      path.basename(file.path),
+    );
+    final task = (_tails[key] ?? Future<void>.value()).then(
+      (_) => _prepare(organization),
+    );
+    final tail = task.then<void>((_) {}, onError: (_) {});
+    _tails[key] = tail;
+    tail.then((_) {
+      if (identical(_tails[key], tail)) _tails.remove(key);
+    });
+    return task;
+  }
+
+  Future<CloudInstallationIntent> _prepare(String organization) async {
+    if (!{'pos', 'restaurants'}.contains(product) || !_id(organization)) {
+      throw StateError('Invalid installation intent');
+    }
+    // Lock file is distinct so atomic rename never replaces the lock inode.
+    await file.parent.create(recursive: true);
+    final lock = await File('${file.path}.lock').open(mode: FileMode.append);
+    var locked = false;
+    try {
+      await lock.lock(FileLock.exclusive);
+      locked = true;
+      if (await FileSystemEntity.type(file.path, followLinks: false) ==
+          FileSystemEntityType.link) {
+        throw StateError('Invalid installation intent path');
+      }
+      if (await file.exists()) {
+        if (await file.length() > 8192) {
+          throw StateError('Invalid installation intent');
+        }
+        final value = jsonDecode(await file.readAsString());
+        if (value is! Map<String, dynamic> ||
+            (value.keys.toList()..sort()).join(',') !=
+                'instance,key,organization,product,schema,subscription' ||
+            value['schema'] != 1 ||
+            value['schema'] is! int ||
+            value['product'] != product ||
+            value['organization'] != organization ||
+            ![
+              value['organization'],
+              value['instance'],
+              value['key'],
+              value['subscription'],
+            ].every(_id)) {
+          throw StateError('Existing installation intent needs reconciliation');
+        }
+        return CloudInstallationIntent(
+          binding: CloudProductBinding(
+            organization: organization,
+            product: product,
+            instance: value['instance'],
+            subscription: value['subscription'],
+          ),
+          key: value['key'],
+        );
+      }
+      // A surviving temporary record means prior durability is uncertain; do not
+      // silently create a second installation/idempotency key.
+      final temporary = File('${file.path}.pending');
+      if (await temporary.exists()) {
+        throw StateError('Installation intent recovery required');
+      }
+      const uuid = Uuid();
+      final intent = CloudInstallationIntent(
+        binding: CloudProductBinding(
+          organization: organization,
+          product: product,
+          instance: uuid.v4(),
+          subscription: uuid.v4(),
+        ),
+        key: uuid.v4(),
+      );
+      await temporary.writeAsString(
+        jsonEncode({
+          'schema': 1,
+          ...intent.binding.toQuery(),
+          'key': intent.key,
+        }),
+        flush: true,
+      );
+      await temporary.rename(file.path);
+      return intent;
+    } finally {
+      if (locked) await lock.unlock();
+      await lock.close();
+    }
+  }
+
+  static bool _id(Object? v) =>
+      v is String &&
+      RegExp(r'^[A-Za-z0-9_-]{1,80}$').hasMatch(v) &&
+      !{
+        '__proto__',
+        'prototype',
+        'constructor',
+        'toString',
+        'valueOf',
+        'hasOwnProperty',
+      }.contains(v);
+}
+
+class CloudOrganizationIntent {
+  const CloudOrganizationIntent({
+    required this.organization,
+    required this.name,
+    required this.key,
+  });
+  final String organization, name, key;
+}
+
+/// Use a separate product-specific file from the installation binding intent.
+/// The exact normalized name hash binds retries without storing session tokens.
+class FileCloudOrganizationIntentStore {
+  FileCloudOrganizationIntentStore(File file, {required String product})
+    : _store = FileCloudInstallationIntentStore(file, product: product);
+  final FileCloudInstallationIntentStore _store;
+  Future<CloudOrganizationIntent> prepare(String name) async {
+    if (name != name.trim() ||
+        name.isEmpty ||
+        name.length > 160 ||
+        RegExp(r'[\x00-\x1f\x7f]').hasMatch(name)) {
+      throw StateError('Invalid organization name');
+    }
+    final intent = await _store.prepare(
+      sha256.convert(utf8.encode(name)).toString(),
+    );
+    return CloudOrganizationIntent(
+      organization: intent.binding.instance,
+      name: name,
+      key: intent.key,
+    );
+  }
+}

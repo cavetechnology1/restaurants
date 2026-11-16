@@ -5,6 +5,8 @@ import 'restaurants_plan_status_card.dart';
 import 'cloud_commercial_status_card.dart';
 import 'cloud_plan_journey_card.dart';
 import 'cloud_accounts_connection_card.dart';
+import 'cloud_workspace_card.dart';
+import '../../../core/services/cloud_workspace_access.dart';
 import '../../../core/services/cloud_product_access.dart';
 import '../../../core/services/cloud_plan_journey.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,10 +21,12 @@ class PosServicesPage extends ConsumerWidget {
   const PosServicesPage({
     super.key,
     this.cloudAccess,
+    this.cloudWorkspace,
     this.cloudJourney,
     this.cloudSessionGeneration,
   });
   final CloudProductAccess? cloudAccess;
+  final CloudWorkspaceAccess? cloudWorkspace;
   final CloudPlanJourney? cloudJourney;
   final Object? cloudSessionGeneration;
 
@@ -62,11 +66,14 @@ class PosServicesPage extends ConsumerWidget {
           const CloudCommercialStatusCard(),
           const SizedBox(height: 16),
           if (cloudJourney == null)
-            CloudAccountsConnectionCard(access: cloudAccess)
-          else CloudPlanJourneyCard(
-            journey: cloudJourney,
-            sessionGeneration: cloudSessionGeneration,
-          ),
+            cloudWorkspace != null
+                ? CloudWorkspaceCard(access: cloudWorkspace!)
+                : CloudAccountsConnectionCard(access: cloudAccess)
+          else
+            CloudPlanJourneyCard(
+              journey: cloudJourney,
+              sessionGeneration: cloudSessionGeneration,
+            ),
         ],
       ),
     );

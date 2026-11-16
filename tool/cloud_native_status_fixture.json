@@ -1,11 +1,25 @@
 {
-  "sourceCommit": "0df79d836e016bd7d1fc2203e975b196de1c0902",
+  "sourceCommit": "cbc72ca2b15ffe723e55d970ef88188a53bf3964",
   "identityBoundary": "NativeAccountsBoundary (fake introspection; no live authentication)",
   "binding": {
     "organization": "org",
     "product": "restaurants",
     "instance": "register",
     "subscription": "sub"
+  },
+  "created": {
+    "status": 200,
+    "body": {
+      "organization": "new-org",
+      "role": "owner",
+      "replayed": false
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    }
   },
   "notIndexed": {
     "status": 200,

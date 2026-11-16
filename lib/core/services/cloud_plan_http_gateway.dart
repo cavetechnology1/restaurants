@@ -239,6 +239,43 @@ class HttpCloudPlanGateway implements CloudPlanGateway {
     return r;
   }
 
+  /// Explicit creation of a new organization, never claiming an existing one.
+  /// The caller must durably retain the exact key, ID and name before sending.
+  Future<Map<String, Object?>> createOrganization({
+    required String product,
+    required String organization,
+    required String name,
+    required String key,
+    required bool acknowledged,
+    required bool Function() isCurrent,
+  }) async {
+    if (!acknowledged ||
+        !_identifier(organization) ||
+        !_identifier(key) ||
+        name != name.trim() ||
+        name.isEmpty ||
+        name.length > 160 ||
+        RegExp(r'[\x00-\x1f\x7f]').hasMatch(name)) {
+      throw const CloudStatusUnavailable();
+    }
+    final result = await _send(product, isCurrent, {
+      'action': 'organization.create',
+      'product': product,
+      'organization': organization,
+      'name': name,
+      'key': key,
+      'acknowledged': true,
+    });
+    final keys = result.keys.toList()..sort();
+    if (keys.join(',') != 'organization,replayed,role' ||
+        result['organization'] != organization ||
+        result['role'] != 'owner' ||
+        result['replayed'] is! bool) {
+      throw const CloudStatusUnavailable();
+    }
+    return result;
+  }
+
   static bool _identifier(Object? v) =>
       v is String &&
       RegExp(r'^[A-Za-z0-9_-]{1,80}$').hasMatch(v) &&

@@ -145,3 +145,28 @@ per product. No production endpoint, registry, membership seed or payment change
 The selection UI and durable installation-intent storage are still separate
 composition work: callers must not fabricate a known organization or mount the
 native flow merely because the transport tests pass. Free offline use is unchanged.
+
+### Optional native organization setup UI (source only)
+
+`PosServicesPage.cloudWorkspace` accepts explicit `CloudWorkspaceAccess`; no
+production app supplies it by default. The bilingual UI connects Accounts only
+on request, lists known memberships with a partial-coverage notice, and requires
+separate confirmation to link an installation. Optional new-organization creation
+is shown only when a durable creation-intent provider is supplied. Creation does
+not auto-select, bind, enroll, charge or grant paid rights. Contract fixtures use
+Cloud `cbc72ca2b15ffe723e55d970ef88188a53bf3964`.
+
+Changing organization immediately disposes the previous plan journey; the bound
+organization name and ID are displayed with plans. Cancel/continue-offline,
+sign-out and widget replacement invalidate pending work. Stale prepare/network
+results cannot install a journey or continue discovery on an old session.
+
+Local intent files contain non-secret product/organization/installation/request
+identifiers only, never tokens. Use separate app-private files for installation
+and new-organization intents. Exact-name hashes bind organization-creation retries.
+Changed/corrupt/partial intents fail closed and need explicit reconciliation;
+there is no automatic reset or new retry key. The store supports one app isolate,
+with canonical-path serialization across instances. OS nonblocking lock contention
+fails closed. Multi-isolate concurrency, directory-fsync/power-cut durability and
+actual installer filesystem behavior remain unqualified. These files are not
+licenses or membership authority. No production native registration was changed.

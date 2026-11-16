@@ -61,6 +61,14 @@ void main() {
       }),
     );
   });
+  test('explicit new organization uses actual reviewed Cloud response', () async {
+    response='created';
+    final result=await gateway.createOrganization(product:product,organization:'new-org',name:'New fictional organization',key:'create-one',acknowledged:true,isCurrent:()=>true);
+    expect(result['role'],'owner');expect(calls.single['action'],'organization.create');
+    calls.clear();
+    await expectLater(gateway.createOrganization(product:product,organization:'new-org',name:'New fictional organization',key:'create-one',acknowledged:false,isCurrent:()=>true),throwsA(isA<CloudStatusUnavailable>()));
+    expect(calls,isEmpty);
+  });
   test('actual Cloud source discovery and explicit binding fixtures', () async {
     final page = await gateway.organizations(product, isCurrent: () => true);
     expect(page['availability'], 'indexed');
