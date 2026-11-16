@@ -31,12 +31,13 @@ const accepted=await call({action:'catalog.accept',...binding,plan:'standard',re
 const pending=await call(binding);assert.equal(pending.status,200);assert.equal(pending.body.reason,'pending');
 f.rows.set(`${f.root}/organizations/org/catalogLifecycle/sub`,{schema:1,state:'active-fake',revision:1,until:9000});
 const activeFake=await call(binding);assert.notEqual(activeFake.status,200);
-f.rows.set(`${f.root}/organizations/org/catalogLifecycle/sub`,{schema:1,state:'canceled',revision:2,until:9000});
+f.rows.delete(`${f.root}/organizations/org/catalogLifecycle/sub`);
+const cancelPending=await call({action:'catalog.cancelPending',...binding,expectedRevision:0,key:'cancel-one'},'/v1/commands');assert.equal(cancelPending.status,200);assert.equal(cancelPending.body.paymentChanged,false);
 const canceled=await call(binding);assert.equal(canceled.status,200);assert.equal(canceled.body.reason,'canceled');
 const wrongShop=await call({...binding,organization:'other'});assert.notEqual(wrongShop.status,200);
 const created=await call({action:'organization.create',product,organization:'new-org',name:'New fictional organization',key:'create-one',acknowledged:true},'/v1/commands');assert.equal(created.status,200);
 revoked=true;
 const revokedSession=await call(binding);assert.equal(revokedSession.status,401);
 const sourceCommit=execFileSync('git',['-C',resolve(repo),'rev-parse','HEAD'],{encoding:'utf8'}).trim();
-writeFileSync(new URL('./cloud_native_status_fixture.json',import.meta.url),JSON.stringify({sourceCommit,identityBoundary:"NativeAccountsBoundary (fake introspection; no live authentication)",binding,created,notIndexed,organizations,bound,plans,accepted,pending,canceled,activeFake,wrongShop,revokedSession},null,2)+'\n');
+writeFileSync(new URL('./cloud_native_status_fixture.json',import.meta.url),JSON.stringify({sourceCommit,identityBoundary:"NativeAccountsBoundary (fake introspection; no live authentication)",binding,created,notIndexed,organizations,bound,plans,accepted,pending,cancelPending,canceled,activeFake,wrongShop,revokedSession},null,2)+'\n');
 console.log(`Exported ${product} native pending/canceled fixture; fake active denied. No live calls.`);

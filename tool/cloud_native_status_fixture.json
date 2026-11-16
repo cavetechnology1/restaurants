@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "cbc72ca2b15ffe723e55d970ef88188a53bf3964",
+  "sourceCommit": "30bedd83c89751522c07d541c54d18c19556be51",
   "identityBoundary": "NativeAccountsBoundary (fake introspection; no live authentication)",
   "binding": {
     "organization": "org",
@@ -151,6 +151,22 @@
       "Referrer-Policy": "no-referrer"
     }
   },
+  "cancelPending": {
+    "status": 200,
+    "body": {
+      "subscription": "sub",
+      "state": "canceled",
+      "revision": 1,
+      "replayed": false,
+      "paymentChanged": false
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    }
+  },
   "canceled": {
     "status": 200,
     "body": {
@@ -158,7 +174,7 @@
       "product": "restaurants",
       "organization": "org",
       "instance": "register",
-      "revision": 2,
+      "revision": 1,
       "offlineCore": true,
       "features": [],
       "reason": "canceled",

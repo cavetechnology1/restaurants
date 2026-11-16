@@ -197,3 +197,25 @@ revocation. The owned client closes; an already issued native grant may remain
 valid until expiry. Explicit Disconnect performs the bounded remote revoke and
 reports when it cannot be confirmed. Synthetic runtime tests do not qualify real
 native login, OS installer behavior or production browser acceptance.
+
+### Pending enrollment reconciliation and cancellation
+
+Native plans now expose explicit status refresh and separately confirmed pending
+request cancellation, pinned to Cloud source
+`30bedd83c89751522c07d541c54d18c19556be51`. The confirmation names the exact
+organization, product and immutable subscription. Cancellation keys are derived
+from the complete immutable binding, so uncertain outcomes retry the same scope
+and key rather than creating another request. Canceled request IDs cannot be
+reused for another enrollment; that remains a separately reviewed new-intent flow.
+
+Only verified pending/canceled, unsigned online snapshots are displayed. Active
+or paid-right outputs fail closed in this source lane. A failed status read is
+not proof that no subscription exists. A cancellation response must explicitly
+report paymentChanged false and canceled revision1; malformed/paid-effect outputs
+remain uncertain. Refresh/retry never automatically enrolls, activates paid
+features, changes local access, refunds or cancels an external payment.
+
+An in-flight provider payment is outside this contract. No live native endpoint,
+provider interaction or production subscription was changed. Session loss and
+widget replacement cannot apply late cancellation state or authorize an old
+tenant's confirmation. Free offline operation remains available.

@@ -64,6 +64,8 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
         j.busy ||
         j.pending ||
         j.enrollmentUncertain ||
+        j.canceled ||
+        j.cancellationUncertain ||
         dialogOpen) {
       return;
     }
@@ -71,26 +73,31 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
     final session = j.gateway?.sessionGeneration;
     final catalog = j.catalog;
     dialogOpen = true;
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder:
-          (context) => AlertDialog(
-            title: Text(t('Request this plan?', 'طلب هذه الخطة؟')),
-            content: Text(
-              '${plan.name}\n${price(plan)}\n\n${t('This sends a pending enrollment request only. No payment is collected and no paid features are activated.', 'يُرسل طلب اشتراك قيد الانتظار فقط. لن يُحصّل أي مبلغ ولن تُفعّل ميزات مدفوعة.')}',
+    bool? accepted;
+    try {
+      accepted = await showDialog<bool>(
+        context: context,
+        builder:
+            (context) => AlertDialog(
+              title: Text(t('Request this plan?', 'طلب هذه الخطة؟')),
+              content: Text(
+                '${plan.name}\n${price(plan)}\n\n${t('This sends a pending enrollment request only. No payment is collected and no paid features are activated.', 'يُرسل طلب اشتراك قيد الانتظار فقط. لن يُحصّل أي مبلغ ولن تُفعّل ميزات مدفوعة.')}',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: Text(t('Cancel', 'إلغاء')),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Text(t('Request plan', 'طلب الخطة')),
+                ),
+              ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(t('Cancel', 'إلغاء')),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(t('Request plan', 'طلب الخطة')),
-              ),
-            ],
-          ),
-    );
+      );
+    } finally {
+      dialogOpen = false;
+    }
     if (!mounted ||
         run != generation ||
         accepted != true ||
@@ -100,6 +107,65 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
       return;
     }
     final task = j.requestPending(plan.id);
+    setState(() {});
+    await task;
+    if (mounted && run == generation) setState(() {});
+  }
+
+  Future<void> refreshEnrollment() async {
+    final j = widget.journey;
+    if (j == null || !j.connected || j.busy) return;
+    final run = generation;
+    final task = j.refreshEnrollment();
+    setState(() {});
+    await task;
+    if (mounted && run == generation) setState(() {});
+  }
+
+  Future<void> cancelEnrollment() async {
+    final j = widget.journey;
+    if (j == null || !j.canCancelPending || dialogOpen) return;
+    final run = generation, session = j.gateway?.sessionGeneration;
+    dialogOpen = true;
+    bool? accepted;
+    try {
+      accepted = await showDialog<bool>(
+        context: context,
+        builder:
+            (context) => AlertDialog(
+              title: Text(
+                t('Cancel pending enrollment?', 'إلغاء طلب الاشتراك المعلق؟'),
+              ),
+              content: Text(
+                '${j.binding.organization} / ${j.binding.product} / ${j.binding.subscription}\n\n${t('This cancels only the pending request. It does not cancel a payment, issue a refund or change offline access.', 'يلغي الطلب المعلق فقط. لا يلغي دفعة أو يصدر استرداداً ولا يغير العمل دون اتصال.')}',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: Text(t('Keep request', 'الاحتفاظ بالطلب')),
+                ),
+                FilledButton(
+                  key: const Key('cloud-confirm-cancel-pending'),
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Text(
+                    t('Cancel pending request', 'إلغاء الطلب المعلق'),
+                  ),
+                ),
+              ],
+            ),
+      );
+    } finally {
+      dialogOpen = false;
+    }
+    if (!mounted ||
+        run != generation ||
+        widget.journey != j ||
+        accepted != true ||
+        session != j.gateway?.sessionGeneration ||
+        !j.canCancelPending) {
+      return;
+    }
+    final task = j.cancelPendingEnrollment();
     setState(() {});
     await task;
     if (mounted && run == generation) setState(() {});
@@ -142,7 +208,21 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
                 ),
               )
             else ...[
-              if (j.pending)
+              if (j.cancellationUncertain)
+                Text(
+                  t(
+                    'Cancellation status is uncertain. Refresh status or retry the same request; no payment cancellation is confirmed.',
+                    'حالة الإلغاء غير مؤكدة. حدّث الحالة أو أعد الطلب نفسه؛ لم يتم تأكيد إلغاء أي دفعة.',
+                  ),
+                )
+              else if (j.canceled)
+                Text(
+                  t(
+                    'Pending request canceled. No payment or refund was performed. A new enrollment needs a new request identity.',
+                    'أُلغي الطلب المعلق. لم يتم دفع أو استرداد أي مبلغ. طلب اشتراك جديد يحتاج هوية طلب جديدة.',
+                  ),
+                )
+              else if (j.pending)
                 Text(
                   t(
                     'Plan request pending. No payment or paid activation.',
@@ -171,10 +251,32 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
                   ),
                 ),
               if (j.busy) const LinearProgressIndicator(),
+              if (j.supportsLifecycle)
+                TextButton(
+                  key: const Key('cloud-refresh-enrollment'),
+                  onPressed: j.busy ? null : refreshEnrollment,
+                  child: Text(
+                    t('Refresh enrollment status', 'تحديث حالة الاشتراك'),
+                  ),
+                ),
+              if (j.canCancelPending)
+                TextButton(
+                  key: const Key('cloud-cancel-pending'),
+                  onPressed: cancelEnrollment,
+                  child: Text(
+                    t('Cancel pending request', 'إلغاء الطلب المعلق'),
+                  ),
+                ),
               OutlinedButton(
                 key: const Key('cloud-load-plans'),
                 onPressed:
-                    j.busy || j.pending || j.enrollmentUncertain ? null : load,
+                    j.busy ||
+                            j.pending ||
+                            j.enrollmentUncertain ||
+                            j.canceled ||
+                            j.cancellationUncertain
+                        ? null
+                        : load,
                 child: Text(t('View online plans', 'عرض الخطط عبر الإنترنت')),
               ),
               for (final p in j.catalog?.plans ?? <CloudCatalogPlan>[])
@@ -194,7 +296,11 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
                       OutlinedButton(
                         key: Key('cloud-request-${p.id}'),
                         onPressed:
-                            j.busy || j.pending || j.enrollmentUncertain
+                            j.busy ||
+                                    j.pending ||
+                                    j.enrollmentUncertain ||
+                                    j.canceled ||
+                                    j.cancellationUncertain
                                 ? null
                                 : () => request(p),
                         child: Text(t('Request plan', 'طلب الخطة')),

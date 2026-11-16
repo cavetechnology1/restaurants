@@ -8,7 +8,8 @@ import 'cloud_status_http_transport.dart';
 /// Unwired command gateway. A trusted, separately qualified Cave Accounts broker
 /// must supply leases. Enrollment writes only pending records, never payment or
 /// entitlement. Timeout can leave a pending write uncertain; never auto-retry.
-class HttpCloudPlanGateway implements CloudPlanGateway {
+class HttpCloudPlanGateway
+    implements CloudPlanGateway, CloudEnrollmentLifecycleGateway {
   HttpCloudPlanGateway({
     required Uri origin,
     required this.accountsAudience,
@@ -99,6 +100,60 @@ class HttpCloudPlanGateway implements CloudPlanGateway {
         result['subscription'] != binding.subscription ||
         result['state'] != 'pending' ||
         result['replayed'] is! bool) {
+      throw const CloudStatusUnavailable();
+    }
+    return result;
+  }
+
+  @override
+  Future<CloudCommercialStatus> enrollmentStatus(
+    CloudProductBinding binding,
+    CloudPlanOperation operation,
+  ) async {
+    _validateBinding(binding);
+    if (!operation.current) throw const CloudStatusUnavailable();
+    final result = await HttpCloudStatusTransport(
+      origin: origin,
+      accountsAudience: accountsAudience,
+      accountsClientId: accountsClientId,
+      sessions: sessions,
+      httpClient: httpClient,
+      now: now,
+      timeout: timeout,
+    ).read(binding);
+    if (!operation.current) throw const CloudStatusUnavailable();
+    final status = CloudCommercialStatus.parse(result, binding, now());
+    if (!{'pending', 'canceled'}.contains(status.reason) ||
+        status.features.isNotEmpty ||
+        status.paidUntil != null) {
+      throw const CloudStatusUnavailable();
+    }
+    return status;
+  }
+
+  @override
+  Future<Object?> cancelPendingEnrollment(
+    CloudProductBinding binding,
+    String key,
+    CloudPlanOperation operation,
+  ) async {
+    _validateBinding(binding);
+    if (!_identifier(key)) throw const CloudStatusUnavailable();
+    final result = await _send(binding.product, () => operation.current, {
+      'action': 'catalog.cancelPending',
+      ...binding.toQuery(),
+      'expectedRevision': 0,
+      'key': key,
+    });
+    final keys = result.keys.toList()..sort();
+    if (keys.join(',') !=
+            'paymentChanged,replayed,revision,state,subscription' ||
+        result['subscription'] != binding.subscription ||
+        result['state'] != 'canceled' ||
+        result['revision'] is! int ||
+        result['revision'] != 1 ||
+        result['replayed'] is! bool ||
+        result['paymentChanged'] != false) {
       throw const CloudStatusUnavailable();
     }
     return result;

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'cloud_commercial_status.dart';
 
 Never _bad() => throw const FormatException('Invalid Cloud plan contract');
@@ -173,6 +174,18 @@ abstract interface class CloudPlanGateway {
   );
 }
 
+abstract interface class CloudEnrollmentLifecycleGateway {
+  Future<CloudCommercialStatus> enrollmentStatus(
+    CloudProductBinding binding,
+    CloudPlanOperation operation,
+  );
+  Future<Object?> cancelPendingEnrollment(
+    CloudProductBinding binding,
+    String key,
+    CloudPlanOperation operation,
+  );
+}
+
 class CloudPlanOperation {
   CloudPlanOperation._(this._current);
   final bool Function() _current;
@@ -208,8 +221,27 @@ class CloudPlanJourney {
       _busy = false,
       _pending = false,
       _uncertain = false,
-      _failed = false;
+      _failed = false,
+      _canceled = false,
+      _cancellationUncertain = false;
   CloudPlanCatalog? _catalog;
+  bool get supportsLifecycle => gateway is CloudEnrollmentLifecycleGateway;
+  bool get canceled {
+    _sync();
+    return _canceled;
+  }
+
+  bool get cancellationUncertain {
+    _sync();
+    return _cancellationUncertain;
+  }
+
+  bool get canCancelPending =>
+      connected &&
+      supportsLifecycle &&
+      !_busy &&
+      !_canceled &&
+      (_pending || _cancellationUncertain);
   bool get offlineAvailable => true;
   void _sync() {
     if (_session != gateway?.sessionGeneration) {
@@ -255,6 +287,8 @@ class CloudPlanJourney {
     _busy = false;
     _catalog = null;
     _pending = false;
+    _canceled = false;
+    _cancellationUncertain = false;
     _uncertain = _enrollmentAttempted;
     _failed = false;
   }
@@ -269,8 +303,89 @@ class CloudPlanJourney {
   /// Explicit user action only, after choosing a plan from the current catalog.
   /// This requests pending enrollment, not payment or activation.
   Future<void> requestPending(String plan) => _run(plan);
+  Future<void> refreshEnrollment() => _lifecycle(false);
+  Future<void> cancelPendingEnrollment() => _lifecycle(true);
+  Future<void> _lifecycle(bool cancelRequest) async {
+    if (!connected ||
+        _busy ||
+        !supportsLifecycle ||
+        (cancelRequest && !canCancelPending)) {
+      return;
+    }
+    final lifecycle = gateway as CloudEnrollmentLifecycleGateway;
+    final generation = ++_generation, session = _session;
+    var live = true;
+    bool current() =>
+        live &&
+        !_disposed &&
+        generation == _generation &&
+        session == gateway?.sessionGeneration;
+    final operation = CloudPlanOperation._(current);
+    _busy = true;
+    _failed = false;
+    try {
+      if (cancelRequest) {
+        final result = await lifecycle
+            .cancelPendingEnrollment(
+              binding,
+              'cancel-${sha256.convert(utf8.encode(jsonEncode(binding.toQuery())))}',
+              operation,
+            )
+            .timeout(timeout);
+        if (!current()) return;
+        final r = _map(
+          result,
+          'paymentChanged,replayed,revision,state,subscription',
+        );
+        if (r['subscription'] != binding.subscription ||
+            r['state'] != 'canceled' ||
+            r['revision'] is! int ||
+            r['revision'] != 1 ||
+            r['replayed'] is! bool ||
+            r['paymentChanged'] != false) {
+          _bad();
+        }
+        _canceled = true;
+        _pending = false;
+        _uncertain = false;
+        _cancellationUncertain = false;
+        _enrollmentAttempted = true;
+      } else {
+        final status = await lifecycle
+            .enrollmentStatus(binding, operation)
+            .timeout(timeout);
+        if (!current()) return;
+        if (!{'pending', 'canceled'}.contains(status.reason) ||
+            status.features.isNotEmpty ||
+            status.paidUntil != null) {
+          _bad();
+        }
+        _pending = status.reason == 'pending';
+        _canceled = status.reason == 'canceled';
+        _enrollmentAttempted = true;
+        _uncertain = false;
+        _cancellationUncertain = false;
+      }
+    } catch (_) {
+      if (current()) {
+        _failed = true;
+        if (cancelRequest) {
+          _cancellationUncertain = true;
+          _pending = false;
+        }
+      }
+    } finally {
+      if (current()) _busy = false;
+      live = false;
+      _sync();
+    }
+  }
+
   Future<void> _run(String? plan) async {
-    if (!connected || _busy || (plan != null && (_pending || _uncertain))) {
+    if (!connected ||
+        _busy ||
+        (plan != null &&
+            (_pending || _uncertain || _canceled || _cancellationUncertain))) {
       return;
     }
     final snapshot = _catalog;
