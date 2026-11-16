@@ -73,7 +73,14 @@ class HttpCloudPlanGateway implements CloudPlanGateway {
     CloudPlanOperation operation,
   ) async {
     if (!RegExp(r'^[A-Za-z0-9_-]{1,80}$').hasMatch(plan) ||
-        {'__proto__', 'prototype', 'constructor'}.contains(plan) ||
+        {
+          '__proto__',
+          'prototype',
+          'constructor',
+          'toString',
+          'valueOf',
+          'hasOwnProperty',
+        }.contains(plan) ||
         revision < 1 ||
         revision > 9007199254740991) {
       throw const CloudStatusUnavailable();
@@ -100,7 +107,14 @@ class HttpCloudPlanGateway implements CloudPlanGateway {
   static void _validateBinding(CloudProductBinding binding) {
     for (final value in binding.toQuery().values) {
       if (!RegExp(r'^[A-Za-z0-9_-]{1,80}$').hasMatch(value) ||
-          {'__proto__', 'prototype', 'constructor'}.contains(value)) {
+          {
+            '__proto__',
+            'prototype',
+            'constructor',
+            'toString',
+            'valueOf',
+            'hasOwnProperty',
+          }.contains(value)) {
         throw const CloudStatusUnavailable();
       }
     }
@@ -171,6 +185,8 @@ class HttpCloudPlanGateway implements CloudPlanGateway {
     if (next != null &&
         (next is! Map ||
             !shape(next, 'offset,revision') ||
+            next['revision'] is! int ||
+            next['offset'] is! int ||
             next['revision'] != rev ||
             next['offset'] != offset + 25 ||
             offset >= 75)) {
@@ -207,6 +223,14 @@ class HttpCloudPlanGateway implements CloudPlanGateway {
         r['product'] != product ||
         r['instance'] != instance ||
         r['actor'] is! String ||
+        {
+          '__proto__',
+          'prototype',
+          'constructor',
+          'toString',
+          'valueOf',
+          'hasOwnProperty',
+        }.contains(r['actor']) ||
         !RegExp(r'^[A-Za-z0-9:_-]{1,128}$').hasMatch(r['actor'] as String) ||
         r['state'] != 'bound' ||
         r['replayed'] is! bool) {
@@ -218,7 +242,14 @@ class HttpCloudPlanGateway implements CloudPlanGateway {
   static bool _identifier(Object? v) =>
       v is String &&
       RegExp(r'^[A-Za-z0-9_-]{1,80}$').hasMatch(v) &&
-      !{'__proto__', 'prototype', 'constructor'}.contains(v);
+      !{
+        '__proto__',
+        'prototype',
+        'constructor',
+        'toString',
+        'valueOf',
+        'hasOwnProperty',
+      }.contains(v);
 
   Future<Map<String, Object?>> _send(
     String product,

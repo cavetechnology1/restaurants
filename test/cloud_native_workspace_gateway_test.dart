@@ -97,6 +97,69 @@ void main() {
     expect(r['availability'], 'repair_needed');
     expect(calls.length, 1);
   });
+  test('valid next page and binding replay preserve supplied intent', () async {
+    overrideBody = {
+      ...Map<String, dynamic>.from(wire['organizations']['body']),
+      'next': {'revision': 1, 'offset': 25},
+    };
+    final first = await gateway.organizations(product, isCurrent: () => true);
+    expect((first['next'] as Map)['offset'], 25);
+    overrideBody = {
+      ...Map<String, dynamic>.from(wire['organizations']['body']),
+      'organizations': [],
+    };
+    await gateway.organizations(
+      product,
+      revision: 1,
+      offset: 25,
+      isCurrent: () => true,
+    );
+    expect(calls.last['offset'], 25);
+    overrideBody = {
+      ...Map<String, dynamic>.from(wire['bound']['body']),
+      'replayed': true,
+    };
+    final bound = await gateway.bindInstallation(
+      product: product,
+      organization: 'org',
+      instance: 'register',
+      key: 'bind-one',
+      acknowledged: true,
+      isCurrent: () => true,
+    );
+    expect(bound['replayed'], true);
+    expect(calls.last['key'], 'bind-one');
+  });
+  test('reserved actor and identifiers fail closed', () async {
+    overrideBody = {
+      ...Map<String, dynamic>.from(wire['bound']['body']),
+      'actor': 'toString',
+    };
+    await expectLater(
+      gateway.bindInstallation(
+        product: product,
+        organization: 'org',
+        instance: 'register',
+        key: 'bind-one',
+        acknowledged: true,
+        isCurrent: () => true,
+      ),
+      throwsA(isA<CloudStatusUnavailable>()),
+    );
+    calls.clear();
+    await expectLater(
+      gateway.bindInstallation(
+        product: product,
+        organization: 'org',
+        instance: 'valueOf',
+        key: 'bind-one',
+        acknowledged: true,
+        isCurrent: () => true,
+      ),
+      throwsA(isA<CloudStatusUnavailable>()),
+    );
+    expect(calls, isEmpty);
+  });
   test('invalid page or missing consent never starts HTTP', () async {
     await expectLater(
       gateway.organizations(product, offset: 25, isCurrent: () => true),
@@ -162,6 +225,12 @@ void main() {
         'next': {'revision': 1, 'offset': 50},
       },
       {'revision': -1},
+      {
+        'next': {'revision': 1.0, 'offset': 25},
+      },
+      {
+        'next': {'revision': 1, 'offset': 25.0},
+      },
       {'coverage': 'complete'},
       {'availability': 'not_indexed'},
     ]) {

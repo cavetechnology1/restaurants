@@ -140,7 +140,7 @@ stable key; uncertain writes must not be retried with a fresh key.
 
 Actual source fixtures now come from Cloud
 `0df79d836e016bd7d1fc2203e975b196de1c0902` and bind the synthetic installation before
-pending enrollment/status. The combined focused native suite passes 115 tests
+pending enrollment/status. The combined focused native suite passes 117 tests
 per product. No production endpoint, registry, membership seed or payment changed.
 The selection UI and durable installation-intent storage are still separate
 composition work: callers must not fabricate a known organization or mount the
