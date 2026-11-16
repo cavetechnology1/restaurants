@@ -1,11 +1,65 @@
 {
-  "sourceCommit": "79acf69e8735050920eb860a685fdb9fcf8bb038",
+  "sourceCommit": "1060fd1715832209f672787eea46943dd874b785",
   "identityBoundary": "DirectAccountsBoundary (fake introspection; no live authentication)",
   "binding": {
     "organization": "org",
     "product": "restaurants",
     "instance": "register",
     "subscription": "sub"
+  },
+  "plans": {
+    "status": 200,
+    "body": {
+      "product": "restaurants",
+      "name": "Fictional Restaurant",
+      "revision": 1,
+      "capabilities": [
+        {
+          "id": "registers",
+          "kind": "quantity",
+          "unit": "register"
+        }
+      ],
+      "plans": [
+        {
+          "id": "standard",
+          "name": "Standard",
+          "audience": {
+            "kind": "public"
+          },
+          "price": {
+            "amount": 100,
+            "currency": "USD",
+            "exponent": 2
+          },
+          "billing": "monthly",
+          "features": [],
+          "limits": {
+            "registers": 2
+          }
+        }
+      ]
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    }
+  },
+  "accepted": {
+    "status": 200,
+    "body": {
+      "subscription": "sub",
+      "state": "pending",
+      "replayed": false
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    }
   },
   "pending": {
     "status": 200,

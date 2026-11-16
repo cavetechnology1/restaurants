@@ -1,0 +1,204 @@
+import 'package:flutter/material.dart';
+import '../../../core/services/cloud_plan_journey.dart';
+
+/// Caller owns trusted Accounts session wiring. No production gateway is defaulted.
+class CloudPlanJourneyCard extends StatefulWidget {
+  const CloudPlanJourneyCard({super.key, this.journey, this.sessionGeneration});
+  final CloudPlanJourney? journey;
+  final Object? sessionGeneration;
+  @override
+  State<CloudPlanJourneyCard> createState() => _CloudPlanJourneyCardState();
+}
+
+class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
+  int generation = 0;
+  bool dialogOpen = false;
+  String t(String en, String ar) =>
+      Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
+  @override
+  void didUpdateWidget(covariant CloudPlanJourneyCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.journey != widget.journey ||
+        oldWidget.sessionGeneration != widget.sessionGeneration) {
+      generation++;
+      oldWidget.journey?.cancel();
+      widget.journey?.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    generation++;
+    widget.journey?.cancel();
+    super.dispose();
+  }
+
+  Future<void> load() async {
+    final j = widget.journey;
+    if (j == null || !j.connected || j.busy) return;
+    final run = generation;
+    final task = j.load();
+    setState(() {});
+    await task;
+    if (mounted && run == generation) setState(() {});
+  }
+
+  String price(CloudCatalogPlan p) {
+    final raw = p.amount.toString().padLeft(p.exponent + 1, '0');
+    final amount =
+        p.exponent == 0
+            ? raw
+            : '${raw.substring(0, raw.length - p.exponent)}.${raw.substring(raw.length - p.exponent)}';
+    final period = switch (p.billing) {
+      'monthly' => t('monthly', 'شهرياً'),
+      'yearly' => t('yearly', 'سنوياً'),
+      _ => t('one-time', 'مرة واحدة'),
+    };
+    return '$amount ${p.currency} · $period';
+  }
+
+  Future<void> request(CloudCatalogPlan plan) async {
+    final j = widget.journey;
+    if (j == null ||
+        !j.connected ||
+        j.busy ||
+        j.pending ||
+        j.enrollmentUncertain ||
+        dialogOpen) {
+      return;
+    }
+    final run = generation;
+    final session = j.gateway?.sessionGeneration;
+    final catalog = j.catalog;
+    dialogOpen = true;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder:
+          (context) => AlertDialog(
+            title: Text(t('Request this plan?', 'طلب هذه الخطة؟')),
+            content: Text(
+              '${plan.name}\n${price(plan)}\n\n${t('This sends a pending enrollment request only. No payment is collected and no paid features are activated.', 'يُرسل طلب اشتراك قيد الانتظار فقط. لن يُحصّل أي مبلغ ولن تُفعّل ميزات مدفوعة.')}',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(t('Cancel', 'إلغاء')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(t('Request plan', 'طلب الخطة')),
+              ),
+            ],
+          ),
+    );
+    if (!mounted ||
+        run != generation ||
+        accepted != true ||
+        !j.connected ||
+        session != j.gateway?.sessionGeneration ||
+        !identical(catalog, j.catalog)) {
+      return;
+    }
+    final task = j.requestPending(plan.id);
+    setState(() {});
+    await task;
+    if (mounted && run == generation) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final j = widget.journey;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              t('Plans', 'الخطط'),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              t(
+                'Free offline • No Cave account required',
+                'مجاني دون اتصال • لا يتطلب حساب كهف',
+              ),
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              t(
+                'Keep using the local app without signing in. Cloud plans never block free offline operation.',
+                'تابع استخدام التطبيق محلياً دون تسجيل الدخول. خطط السحابة لا تمنع العمل المجاني دون اتصال.',
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (j == null || !j.connected)
+              Text(
+                t(
+                  'Online plans will be available after a secure Cave Accounts connection is configured.',
+                  'ستتوفر الخطط عبر الإنترنت بعد تهيئة اتصال آمن بحسابات كهف.',
+                ),
+              )
+            else ...[
+              if (j.pending)
+                Text(
+                  t(
+                    'Plan request pending. No payment or paid activation.',
+                    'طلب الخطة قيد الانتظار. لا دفع أو تفعيل مدفوع.',
+                  ),
+                )
+              else if (j.enrollmentUncertain)
+                Text(
+                  t(
+                    'Request status is uncertain. Check Cloud before trying another plan. Free offline remains available.',
+                    'حالة الطلب غير مؤكدة. تحقق من السحابة قبل طلب خطة أخرى. يبقى العمل المجاني دون اتصال متاحاً.',
+                  ),
+                )
+              else if (j.failed)
+                Text(
+                  t(
+                    'Cloud unavailable. Continue offline and try again later.',
+                    'السحابة غير متاحة. تابع دون اتصال وحاول لاحقاً.',
+                  ),
+                ),
+              if (j.busy) const LinearProgressIndicator(),
+              OutlinedButton(
+                key: const Key('cloud-load-plans'),
+                onPressed:
+                    j.busy || j.pending || j.enrollmentUncertain ? null : load,
+                child: Text(t('View online plans', 'عرض الخطط عبر الإنترنت')),
+              ),
+              for (final p in j.catalog?.plans ?? <CloudCatalogPlan>[])
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        p.name,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      Text(price(p)),
+                      if (p.features.isNotEmpty) Text(p.features.join(' · ')),
+                      for (final limit in p.limits.entries)
+                        Text('${limit.key}: ${limit.value}'),
+                      OutlinedButton(
+                        key: Key('cloud-request-${p.id}'),
+                        onPressed:
+                            j.busy || j.pending || j.enrollmentUncertain
+                                ? null
+                                : () => request(p),
+                        child: Text(t('Request plan', 'طلب الخطة')),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
