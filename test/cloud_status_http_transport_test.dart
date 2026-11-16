@@ -110,6 +110,16 @@ void main() {
       expect(result['paidUntil'], isNull);
     },
   );
+  for (final denialCase in ['wrongShop', 'revokedSession']) {
+    test('Accounts-only native $denialCase denial fails closed', () async {
+      final denial = native[denialCase] as Map;
+      expect(denial['status'], isNot(200));
+      await expectLater(
+        transport(MockClient((_) async => replay(denial))).read(binding),
+        throwsA(isA<CloudStatusUnavailable>()),
+      );
+    });
+  }
   test('actual native route refuses fake active lifecycle', () async {
     final denial = native['activeFake'] as Map;
     expect(denial['status'], isNot(200));

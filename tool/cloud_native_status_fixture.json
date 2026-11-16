@@ -1,5 +1,6 @@
 {
-  "sourceCommit": "06482774b06fca385330f918cd7c38438cccc323",
+  "sourceCommit": "79acf69e8735050920eb860a685fdb9fcf8bb038",
+  "identityBoundary": "DirectAccountsBoundary (fake introspection; no live authentication)",
   "binding": {
     "organization": "org",
     "product": "restaurants",
@@ -54,6 +55,30 @@
     "status": 400,
     "body": {
       "error": "invalid_request"
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    }
+  },
+  "wrongShop": {
+    "status": 403,
+    "body": {
+      "error": "access_denied"
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    }
+  },
+  "revokedSession": {
+    "status": 401,
+    "body": {
+      "error": "unauthenticated"
     },
     "headers": {
       "Content-Type": "application/json",

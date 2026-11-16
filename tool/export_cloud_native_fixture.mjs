@@ -9,21 +9,27 @@ if (!repo || !['pos','restaurants'].includes(product)) throw Error('Pass Cloud r
 if(execFileSync('git',['-C',resolve(repo),'status','--porcelain','--untracked-files=normal'],{encoding:'utf8'}).trim()) throw Error('Cloud fixture source must be clean committed checkout');
 const base=pathToFileURL(resolve(repo)+'/');
 const {fixture}=await import(new URL('test/fixtures/accounts-workspace-fixture.ts',base));
-const {createTenantCatalogApplication}=await import(new URL('src/tenant-catalog-application.ts',base));
+const {createDirectAccountsCatalogApplication}=await import(new URL('src/tenant-catalog-application.ts',base));
 const f=await fixture();
 if(product==='restaurants') await f.catalog.publish('admin',{expectedRevision:0,release:{product,name:'Fictional Restaurant',revision:1,capabilities:[{id:'registers',kind:'quantity',unit:'register'}],plans:[{id:'standard',name:'Standard',audience:{kind:'public'},price:{amount:100,currency:'USD',exponent:2},billing:'monthly',features:[],limits:{registers:2}}]}});
-const project='demo-cave-cloud',origin='https://cloud.example.test';
-const app=createTenantCatalogApplication({database:f.database,namespace:f.root,project,origin,clock:()=>1000,admit:async()=>true,
- auth:{app:{options:{projectId:project}},verifyIdToken:async(token,revoked)=>{assert.equal(token,'fake-customer');assert.equal(revoked,true);return {uid:'customer',iss:`https://securetoken.google.com/${project}`,aud:project,iat:0,exp:5,cave_sid:'s'.repeat(43),cave_epoch:1};}},
- admissions:{read:async()=>({policy:{state:'central-managed',centralUid:'central-customer',epoch:1},session:{productUid:'customer',centralUid:'central-customer',epoch:1,revokedAt:null,expiresAt:5000}})}});
+const origin='https://cloud.cave.technology', token='t'.repeat(43);
+let revoked=false;
+const app=createDirectAccountsCatalogApplication({database:f.database,namespace:f.root,origin,clock:()=>1000,admit:async()=>true,
+ verifier:{introspect:async(t,context)=>{
+  assert.equal(t,token);assert.deepEqual(context,{clientId:'cave-cloud-web',audience:origin});
+  return {active:!revoked,issuer:'https://accounts.cave.technology',audience:origin,clientId:'cave-cloud-web',subject:'customer',session:'s'.repeat(43),issuedAt:100,expiresAt:5000};
+ }}});
 const binding={organization:'org',product,instance:'register',subscription:'sub'};
-const call=(body,path='/v1/entitlement')=>app.handle({method:'POST',path,headers:{origin,'content-type':'application/json',authorization:'Bearer fake-customer'},body:JSON.stringify(body)});
+const call=(body,path='/v1/entitlement')=>app.handle({method:'POST',path,headers:{origin,'content-type':'application/json',authorization:`Bearer ${token}`},body:JSON.stringify(body)});
 assert.equal((await call({action:'catalog.accept',...binding,plan:'standard',revision:1},'/v1/commands')).status,200);
 const pending=await call(binding);assert.equal(pending.status,200);assert.equal(pending.body.reason,'pending');
 f.rows.set(`${f.root}/organizations/org/catalogLifecycle/sub`,{schema:1,state:'active-fake',revision:1,until:9000});
 const activeFake=await call(binding);assert.notEqual(activeFake.status,200);
 f.rows.set(`${f.root}/organizations/org/catalogLifecycle/sub`,{schema:1,state:'canceled',revision:2,until:9000});
 const canceled=await call(binding);assert.equal(canceled.status,200);assert.equal(canceled.body.reason,'canceled');
+const wrongShop=await call({...binding,organization:'other'});assert.notEqual(wrongShop.status,200);
+revoked=true;
+const revokedSession=await call(binding);assert.equal(revokedSession.status,401);
 const sourceCommit=execFileSync('git',['-C',resolve(repo),'rev-parse','HEAD'],{encoding:'utf8'}).trim();
-writeFileSync(new URL('./cloud_native_status_fixture.json',import.meta.url),JSON.stringify({sourceCommit,binding,pending,canceled,activeFake},null,2)+'\n');
+writeFileSync(new URL('./cloud_native_status_fixture.json',import.meta.url),JSON.stringify({sourceCommit,identityBoundary:"DirectAccountsBoundary (fake introspection; no live authentication)",binding,pending,canceled,activeFake,wrongShop,revokedSession},null,2)+'\n');
 console.log(`Exported ${product} native pending/canceled fixture; fake active denied. No live calls.`);

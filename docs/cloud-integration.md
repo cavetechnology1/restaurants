@@ -55,7 +55,7 @@ No deployed endpoint, real login, billing or customer data was used.
 ### Tenant-native catalog contract
 
 The HTTP transport now targets the native catalog enrollment contract from Cloud
-`06482774b06fca385330f918cd7c38438cccc323`: pending/canceled only, empty features,
+`79acf69` (original native shape introduced at `0648277`): pending/canceled only, empty features,
 null paid expiry. Legacy active snapshots and fake settlement must not appear as
 native activation; the transport rejects them. The generic legacy parser remains
 separate for historical contract testing and is not a paid-rights authority.
@@ -64,7 +64,7 @@ separate for historical contract testing and is not a paid-rights authority.
 responses for this product, including fake-active denial. Regenerate with
 `node --experimental-strip-types tool/export_cloud_native_fixture.mjs /path/to/clean/cloud/repo PRODUCT`
 where PRODUCT is `pos` or `restaurants`. The generator refuses dirty source and
-uses only Cloud's in-memory test fixture and fake admission, never deployed data.
+uses only Cloud's in-memory test fixture and fake central Accounts introspection, never deployed data.
 The native HTTP tests replay captured response status, headers and body.
 
 ### Accounts-only identity correction (2026-11-16)
@@ -79,5 +79,11 @@ construct leases from user-entered claims or reuse product Firebase tokens.
 The external Accounts broker/token protocol is still unqualified. No login URL,
 token exchange, client ID default or production audience is guessed or activated
 here. Tests use fixture-only audience/client values. Existing pinned native
-response fixtures establish response shape only, not approval of the historical
-Firebase admission composition used by that older fake generator.
+response fixtures establish response shape only, not approval of live authentication.
+The current generator uses direct Accounts fake introspection, not Firebase admission.
+
+### Central Accounts contract refresh (2026-11-16)
+
+The native fixture exporter now executes `createDirectAccountsCatalogApplication` from Cloud source `79acf69`, using fake server introspection with the central Accounts issuer, Cloud audience and client. This supersedes the earlier historical Firebase-admission fixture. Generated pending/canceled snapshots, fake-active denial, unknown-organization denial and revoked-session denial are replayed through the product HTTP adapter. No real login, introspection endpoint, Firebase Auth initialization, production request or customer record is used.
+
+This qualifies the source response boundary only. The native login/session provider and audience-to-endpoint deployment mapping still require qualification; no endpoint is activated and no paid entitlement is granted. Free offline operation remains unchanged.
