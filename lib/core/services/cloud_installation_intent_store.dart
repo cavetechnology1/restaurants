@@ -21,7 +21,22 @@ class FileCloudInstallationIntentStore {
   final File file;
   final String product;
   static final Map<String, Future<void>> _tails = {};
-  Future<CloudInstallationIntent> prepare(String organization) async {
+  Future<CloudInstallationIntent> prepare(String organization) =>
+      _schedule(organization, null);
+
+  /// Caller must freshly verify cancellation online. This is local CAS only,
+  /// not authority or a remote subscription change.
+  Future<CloudInstallationIntent> rotateCanceledRequest(
+    CloudProductBinding expected,
+  ) {
+    if (expected.product != product) throw StateError('Wrong product');
+    return _schedule(expected.organization, expected);
+  }
+
+  Future<CloudInstallationIntent> _schedule(
+    String organization,
+    CloudProductBinding? rotateFrom,
+  ) async {
     if (!{'pos', 'restaurants'}.contains(product) || !_id(organization)) {
       throw StateError('Invalid installation intent');
     }
@@ -31,7 +46,7 @@ class FileCloudInstallationIntentStore {
       path.basename(file.path),
     );
     final task = (_tails[key] ?? Future<void>.value()).then(
-      (_) => _prepare(organization),
+      (_) => _prepare(organization, rotateFrom),
     );
     final tail = task.then<void>((_) {}, onError: (_) {});
     _tails[key] = tail;
@@ -41,7 +56,10 @@ class FileCloudInstallationIntentStore {
     return task;
   }
 
-  Future<CloudInstallationIntent> _prepare(String organization) async {
+  Future<CloudInstallationIntent> _prepare(
+    String organization,
+    CloudProductBinding? rotateFrom,
+  ) async {
     if (!{'pos', 'restaurants'}.contains(product) || !_id(organization)) {
       throw StateError('Invalid installation intent');
     }
@@ -55,6 +73,11 @@ class FileCloudInstallationIntentStore {
       if (await FileSystemEntity.type(file.path, followLinks: false) ==
           FileSystemEntityType.link) {
         throw StateError('Invalid installation intent path');
+      }
+      final temporary = File('${file.path}.pending');
+      if (await FileSystemEntity.type(temporary.path, followLinks: false) !=
+          FileSystemEntityType.notFound) {
+        throw StateError('Installation intent recovery required');
       }
       if (await file.exists()) {
         if (await file.length() > 8192) {
@@ -76,6 +99,15 @@ class FileCloudInstallationIntentStore {
             ].every(_id)) {
           throw StateError('Existing installation intent needs reconciliation');
         }
+        if (rotateFrom != null) {
+          if (rotateFrom.instance != value['instance'] ||
+              rotateFrom.subscription != value['subscription']) {
+            throw StateError('Installation intent changed');
+          }
+          value['subscription'] = const Uuid().v4();
+          await temporary.writeAsString(jsonEncode(value), flush: true);
+          await temporary.rename(file.path);
+        }
         return CloudInstallationIntent(
           binding: CloudProductBinding(
             organization: organization,
@@ -88,9 +120,8 @@ class FileCloudInstallationIntentStore {
       }
       // A surviving temporary record means prior durability is uncertain; do not
       // silently create a second installation/idempotency key.
-      final temporary = File('${file.path}.pending');
-      if (await temporary.exists()) {
-        throw StateError('Installation intent recovery required');
+      if (rotateFrom != null) {
+        throw StateError('Existing installation intent required');
       }
       const uuid = Uuid();
       final intent = CloudInstallationIntent(

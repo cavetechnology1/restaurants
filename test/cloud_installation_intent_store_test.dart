@@ -13,12 +13,85 @@ void main() {
   tearDown(() async {
     await dir.delete(recursive: true);
   });
-  test('new organization exact name is retained across restart and changed name fails', () async {
-    final first=await FileCloudOrganizationIntentStore(file,product:'pos').prepare('Fictional business');
-    final next=await FileCloudOrganizationIntentStore(file,product:'pos').prepare('Fictional business');
-    expect(next.organization,first.organization);expect(next.key,first.key);
-    await expectLater(FileCloudOrganizationIntentStore(file,product:'pos').prepare('Other name'),throwsStateError);
+  test(
+    'competing rotations from one snapshot have exactly one winner',
+    () async {
+      final first = await FileCloudInstallationIntentStore(
+        file,
+        product: 'pos',
+      ).prepare('fictional-org');
+      final results = await Future.wait(
+        List.generate(
+          5,
+          (_) => FileCloudInstallationIntentStore(file, product: 'pos')
+              .rotateCanceledRequest(first.binding)
+              .then<Object>((v) => v, onError: (Object error) => error),
+        ),
+      );
+      final winners = results.whereType<CloudInstallationIntent>().toList();
+      expect(winners.length, 1);
+      final durable = await FileCloudInstallationIntentStore(
+        file,
+        product: 'pos',
+      ).prepare('fictional-org');
+      expect(durable.binding.subscription, winners.single.binding.subscription);
+    },
+  );
+  test('a dangling pending symlink cannot be overwritten', () async {
+    await Link('${file.path}.pending').create('${dir.path}/outside');
+    await expectLater(
+      FileCloudInstallationIntentStore(
+        file,
+        product: 'pos',
+      ).prepare('fictional-org'),
+      throwsStateError,
+    );
+    expect(await File('${dir.path}/outside').exists(), false);
   });
+  test('fresh request rotation is scoped CAS and survives reopening', () async {
+    final store = FileCloudInstallationIntentStore(file, product: 'pos');
+    final first = await store.prepare('fictional-org');
+    final rotated = await store.rotateCanceledRequest(first.binding);
+    expect(rotated.binding.subscription, isNot(first.binding.subscription));
+    expect(rotated.binding.instance, first.binding.instance);
+    expect(rotated.binding.organization, first.binding.organization);
+    expect(rotated.key, first.key);
+    final reopened = await FileCloudInstallationIntentStore(
+      file,
+      product: 'pos',
+    ).prepare('fictional-org');
+    expect(reopened.binding.subscription, rotated.binding.subscription);
+    await expectLater(
+      store.rotateCanceledRequest(first.binding),
+      throwsStateError,
+    );
+    expect(
+      (await store.prepare('fictional-org')).binding.subscription,
+      rotated.binding.subscription,
+    );
+  });
+  test(
+    'new organization exact name is retained across restart and changed name fails',
+    () async {
+      final first = await FileCloudOrganizationIntentStore(
+        file,
+        product: 'pos',
+      ).prepare('Fictional business');
+      final next = await FileCloudOrganizationIntentStore(
+        file,
+        product: 'pos',
+      ).prepare('Fictional business');
+      expect(next.organization, first.organization);
+      expect(next.key, first.key);
+      await expectLater(
+        FileCloudOrganizationIntentStore(
+          file,
+          product: 'pos',
+        ).prepare('Other name'),
+        throwsStateError,
+      );
+    },
+  );
   test('restart preserves intent without network or authentication', () async {
     final first = await FileCloudInstallationIntentStore(
       file,

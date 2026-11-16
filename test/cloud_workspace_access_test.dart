@@ -43,16 +43,20 @@ void main() {
   final product = wire['binding']['product'] as String;
   late CloudWorkspaceAccess access;
   late Broker broker;
-  Completer<CloudInstallationIntent>? intentDelay;
+  Completer<CloudInstallationIntent>? intentDelay, rotateDelay;
   late List<String> actions;
-  late int prepares;
+  late int prepares, rotations;
+  late bool denyStatus;
   late String availability;
   Completer<http.Response>? delayed;
   setUp(() {
     actions = [];
     broker = Broker(product);
     intentDelay = null;
+    rotateDelay = null;
     prepares = 0;
+    rotations = 0;
+    denyStatus = false;
     availability = 'organizations';
     delayed = null;
     access = CloudWorkspaceAccess(
@@ -64,6 +68,19 @@ void main() {
             name: name,
             key: 'create-one',
           ),
+      rotateCanceledIntent: (binding) async {
+        rotations++;
+        if (rotateDelay != null) return rotateDelay!.future;
+        return CloudInstallationIntent(
+          binding: CloudProductBinding(
+            organization: binding.organization,
+            product: binding.product,
+            instance: binding.instance,
+            subscription: 'new-sub',
+          ),
+          key: 'bind-one',
+        );
+      },
       prepareIntent: (organization) async {
         prepares++;
         if (intentDelay != null) return intentDelay!.future;
@@ -78,10 +95,13 @@ void main() {
         );
       },
       httpClient: MockClient((r) async {
-        final action = jsonDecode(r.body)['action'] as String;
+        final action =
+            (jsonDecode(r.body)['action'] ?? 'entitlement') as String;
         actions.add(action);
         final name =
-            action == 'workspace.organizations'
+            action == 'entitlement'
+                ? 'canceled'
+                : action == 'workspace.organizations'
                 ? availability
                 : action == 'organization.create'
                 ? 'created'
@@ -90,8 +110,12 @@ void main() {
                 : 'plans';
         return delayed?.future ??
             http.Response(
-              jsonEncode(wire[name]['body']),
-              200,
+              jsonEncode({
+                ...Map<String, dynamic>.from(wire[name]['body']),
+                if (action == 'entitlement')
+                  'evaluatedAt': DateTime.now().millisecondsSinceEpoch,
+              }),
+              action == 'entitlement' && denyStatus ? 503 : 200,
               headers: {
                 'content-type': 'application/json',
                 'cache-control': 'no-store',
@@ -450,6 +474,136 @@ void main() {
       expect(access.plans, isNull);
       expect(find.text('Fictional (org)'), findsNothing);
       expect(actions.length, before);
+    },
+  );
+  test(
+    'new request requires fresh canceled status and never enrolls automatically',
+    () async {
+      await access.connect();
+      await access.discover();
+      await access.bind('org', acknowledged: true);
+      await access.plans!.refreshEnrollment();
+      expect(access.plans!.canceled, true);
+      expect(await access.startNewRequest(acknowledged: false), false);
+      expect(rotations, 0);
+      expect(await access.startNewRequest(acknowledged: true), true);
+      expect(rotations, 1);
+      expect(access.plans!.binding.subscription, 'new-sub');
+      expect(access.plans!.pending, false);
+      expect(actions.where((a) => a == 'catalog.accept'), isEmpty);
+      expect(actions.where((a) => a == 'entitlement').length, 2);
+    },
+  );
+  test(
+    'failed fresh status never rotates a previously canceled request',
+    () async {
+      await access.connect();
+      await access.discover();
+      await access.bind('org', acknowledged: true);
+      await access.plans!.refreshEnrollment();
+      denyStatus = true;
+      expect(await access.startNewRequest(acknowledged: true), false);
+      expect(rotations, 0);
+      expect(access.plans!.binding.subscription, 'sub');
+    },
+  );
+  testWidgets(
+    'confirmed fresh request checks status and replaces only local request identity',
+    (tester) async {
+      await access.connect();
+      await access.discover();
+      await access.bind('org', acknowledged: true);
+      await access.plans!.refreshEnrollment();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: CloudWorkspaceCard(access: access),
+            ),
+          ),
+        ),
+      );
+      final button = find.byKey(const Key('cloud-new-request'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(rotations, 0);
+      await tester.tap(find.byKey(const Key('cloud-confirm-new-request')));
+      await tester.pumpAndSettle();
+      expect(rotations, 1);
+      expect(access.plans!.binding.subscription, 'new-sub');
+      expect(actions.where((a) => a == 'catalog.accept'), isEmpty);
+    },
+  );
+  test('repeated fresh-request clicks cannot rotate twice', () async {
+    await access.connect();
+    await access.discover();
+    await access.bind('org', acknowledged: true);
+    await access.plans!.refreshEnrollment();
+    final results = await Future.wait([
+      access.startNewRequest(acknowledged: true),
+      access.startNewRequest(acknowledged: true),
+    ]);
+    expect(results.where((v) => v).length, 1);
+    expect(rotations, 1);
+  });
+  test(
+    'logout during local rotation cannot install a late request journey',
+    () async {
+      await access.connect();
+      await access.discover();
+      await access.bind('org', acknowledged: true);
+      await access.plans!.refreshEnrollment();
+      rotateDelay = Completer<CloudInstallationIntent>();
+      final result = access.startNewRequest(acknowledged: true);
+      await Future<void>.delayed(Duration.zero);
+      expect(rotations, 1);
+      await access.disconnect();
+      rotateDelay!.complete(
+        CloudInstallationIntent(
+          binding: CloudProductBinding(
+            organization: 'org',
+            product: product,
+            instance: 'register',
+            subscription: 'new-sub',
+          ),
+          key: 'bind-one',
+        ),
+      );
+      expect(await result, false);
+      expect(access.plans, isNull);
+      expect(actions.where((a) => a == 'catalog.accept'), isEmpty);
+    },
+  );
+  test(
+    'an already busy status refresh cannot be mistaken for fresh verification',
+    () async {
+      await access.connect();
+      await access.discover();
+      await access.bind('org', acknowledged: true);
+      await access.plans!.refreshEnrollment();
+      expect(access.plans!.canceled, true);
+      delayed = Completer<http.Response>();
+      final refresh = access.plans!.refreshEnrollment();
+      await Future<void>.delayed(Duration.zero);
+      expect(access.plans!.busy, true);
+      expect(await access.startNewRequest(acknowledged: true), false);
+      expect(rotations, 0);
+      delayed!.complete(
+        http.Response(
+          jsonEncode({
+            ...Map<String, dynamic>.from(wire['canceled']['body']),
+            'evaluatedAt': DateTime.now().millisecondsSinceEpoch,
+          }),
+          200,
+          headers: {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+          },
+        ),
+      );
+      await refresh;
+      expect(rotations, 0);
     },
   );
 }

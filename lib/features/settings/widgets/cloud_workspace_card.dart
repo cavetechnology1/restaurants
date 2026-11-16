@@ -347,6 +347,14 @@ class _CloudWorkspaceCardState extends State<CloudWorkspaceCard> {
         if (access.currentWorkspace && access.plans != null)
           Text('${access.boundOrganizationName} (${access.boundOrganization})'),
         CloudPlanJourneyCard(
+          onNewRequest:
+              access.rotateCanceledIntent == null
+                  ? null
+                  : () => run(() async {
+                    if (!await access.startNewRequest(acknowledged: true)) {
+                      throw StateError('Fresh request unavailable');
+                    }
+                  }),
           journey: access.currentWorkspace ? access.plans : null,
           sessionGeneration: access.sessions.currentSessionKey,
         ),

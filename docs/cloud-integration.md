@@ -219,3 +219,20 @@ An in-flight provider payment is outside this contract. No live native endpoint,
 provider interaction or production subscription was changed. Session loss and
 widget replacement cannot apply late cancellation state or authorize an old
 tenant's confirmation. Free offline operation remains available.
+
+### Explicit fresh request after confirmed cancellation
+
+A separate confirmation can prepare a new request identity only after a fresh
+online canceled-status read for the current session, organization, installation
+and old immutable subscription. It performs no enrollment or payment. Local
+compare-and-swap requires the old persisted scope/subscription to still match;
+only the subscription UUID changes. Organization, product, installation and
+installation-binding key remain unchanged. Competing or stale rotations fail
+closed, and reopening reads the same newly persisted identifier.
+
+Logout, tenant changes and repeated clicks cannot install a stale journey or
+silently create multiple requests. Local persistence can still finish after a
+client timeout: no remote enrollment is started, and a stale retry must not
+replace the new saved identity. Reconnect/reopen setup to load the saved intent
+when local completion is uncertain; do not delete the intent or fabricate a fresh
+key. This retains the single-isolate/private-path and no power-cut guarantee.

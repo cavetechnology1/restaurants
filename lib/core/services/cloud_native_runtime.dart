@@ -69,6 +69,11 @@ class CloudNativeRuntime {
             await intentFile('installation'),
             product: product,
           ).prepare(organization),
+      rotateCanceledIntent:
+          (binding) async => FileCloudInstallationIntentStore(
+            await intentFile('installation'),
+            product: product,
+          ).rotateCanceledRequest(binding),
       prepareOrganizationIntent:
           (name) async => FileCloudOrganizationIntentStore(
             await intentFile('organization-create'),

@@ -3,8 +3,14 @@ import '../../../core/services/cloud_plan_journey.dart';
 
 /// Caller owns trusted Accounts session wiring. No production gateway is defaulted.
 class CloudPlanJourneyCard extends StatefulWidget {
-  const CloudPlanJourneyCard({super.key, this.journey, this.sessionGeneration});
+  const CloudPlanJourneyCard({
+    super.key,
+    this.journey,
+    this.sessionGeneration,
+    this.onNewRequest,
+  });
   final CloudPlanJourney? journey;
+  final Future<void> Function()? onNewRequest;
   final Object? sessionGeneration;
   @override
   State<CloudPlanJourneyCard> createState() => _CloudPlanJourneyCardState();
@@ -12,7 +18,7 @@ class CloudPlanJourneyCard extends StatefulWidget {
 
 class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
   int generation = 0;
-  bool dialogOpen = false;
+  bool dialogOpen = false, newRequestRunning = false;
   String t(String en, String ar) =>
       Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
   @override
@@ -171,6 +177,63 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
     if (mounted && run == generation) setState(() {});
   }
 
+  Future<void> newRequest() async {
+    final j = widget.journey, action = widget.onNewRequest;
+    if (j == null ||
+        action == null ||
+        !j.connected ||
+        !j.canceled ||
+        j.busy ||
+        dialogOpen ||
+        newRequestRunning) {
+      return;
+    }
+    final run = generation, session = j.gateway?.sessionGeneration;
+    dialogOpen = true;
+    bool? accepted;
+    try {
+      accepted = await showDialog<bool>(
+        context: context,
+        builder:
+            (context) => AlertDialog(
+              title: Text(
+                t('Prepare a new plan request?', 'تحضير طلب خطة جديد؟'),
+              ),
+              content: Text(
+                '${j.binding.organization} / ${j.binding.product}\n\n${t('Rechecks the canceled request and saves a new request identity for this installation. No enrollment or payment is sent.', 'يعيد التحقق من الطلب الملغى ويحفظ هوية طلب جديدة لهذا التثبيت. لا يُرسل اشتراك أو دفع.')}',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: Text(t('Cancel', 'إلغاء')),
+                ),
+                FilledButton(
+                  key: const Key('cloud-confirm-new-request'),
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Text(t('Prepare new request', 'تحضير طلب جديد')),
+                ),
+              ],
+            ),
+      );
+    } finally {
+      dialogOpen = false;
+    }
+    if (!mounted ||
+        accepted != true ||
+        run != generation ||
+        widget.journey != j ||
+        session != j.gateway?.sessionGeneration ||
+        !j.canceled) {
+      return;
+    }
+    setState(() => newRequestRunning = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => newRequestRunning = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final j = widget.journey;
@@ -251,6 +314,14 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
                   ),
                 ),
               if (j.busy) const LinearProgressIndicator(),
+              if (j.canceled && widget.onNewRequest != null)
+                TextButton(
+                  key: const Key('cloud-new-request'),
+                  onPressed: newRequestRunning || j.busy ? null : newRequest,
+                  child: Text(
+                    t('Prepare new plan request', 'تحضير طلب خطة جديد'),
+                  ),
+                ),
               if (j.supportsLifecycle)
                 TextButton(
                   key: const Key('cloud-refresh-enrollment'),

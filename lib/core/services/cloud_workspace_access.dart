@@ -1,3 +1,4 @@
+import 'cloud_commercial_status.dart';
 import 'package:http/http.dart' as http;
 import 'cloud_accounts_session_provider.dart';
 import 'cloud_native_accounts_broker.dart';
@@ -13,6 +14,7 @@ class CloudWorkspaceAccess {
     required http.Client httpClient,
     required this.prepareIntent,
     this.prepareOrganizationIntent,
+    this.rotateCanceledIntent,
     DateTime Function()? now,
   }) {
     if (!{'pos', 'restaurants'}.contains(product)) {
@@ -39,6 +41,8 @@ class CloudWorkspaceAccess {
   prepareIntent;
   final Future<CloudOrganizationIntent> Function(String name)?
   prepareOrganizationIntent;
+  final Future<CloudInstallationIntent> Function(CloudProductBinding binding)?
+  rotateCanceledIntent;
   late final AccountsCloudSessionProvider sessions;
   late final HttpCloudPlanGateway gateway;
   CloudPlanJourney? plans;
@@ -201,6 +205,45 @@ class CloudWorkspaceAccess {
         isCurrent: current,
       );
       return current();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<bool> startNewRequest({required bool acknowledged}) async {
+    final old = plans, rotate = rotateCanceledIntent;
+    if (_busy ||
+        !acknowledged ||
+        !currentWorkspace ||
+        old == null ||
+        old.busy ||
+        !old.canceled ||
+        rotate == null) {
+      return false;
+    }
+    _busy = true;
+    final generation = _generation, session = sessions.currentSessionKey;
+    bool current() =>
+        generation == _generation &&
+        session != null &&
+        session == sessions.currentSessionKey &&
+        identical(plans, old);
+    try {
+      await old.refreshEnrollment();
+      if (!current() || !old.canceled || old.failed) return false;
+      final intent = await rotate(
+        old.binding,
+      ).timeout(const Duration(seconds: 8));
+      if (!current() ||
+          intent.binding.product != old.binding.product ||
+          intent.binding.organization != old.binding.organization ||
+          intent.binding.instance != old.binding.instance ||
+          intent.binding.subscription == old.binding.subscription) {
+        return false;
+      }
+      old.dispose();
+      plans = CloudPlanJourney(binding: intent.binding, gateway: gateway);
+      return true;
     } finally {
       _busy = false;
     }
