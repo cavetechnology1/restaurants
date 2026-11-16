@@ -163,6 +163,13 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
                     'السحابة غير متاحة. تابع دون اتصال وحاول لاحقاً.',
                   ),
                 ),
+              if (j.catalog != null && !j.catalog!.published)
+                Text(
+                  t(
+                    'No online plans are published yet. Free offline remains available.',
+                    'لم تُنشر خطط عبر الإنترنت بعد. يبقى العمل المجاني دون اتصال متاحاً.',
+                  ),
+                ),
               if (j.busy) const LinearProgressIndicator(),
               OutlinedButton(
                 key: const Key('cloud-load-plans'),

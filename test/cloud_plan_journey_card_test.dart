@@ -14,9 +14,18 @@ class Fake implements CloudPlanGateway {
   @override
   String? sessionGeneration = 'A';
   int requests = 0, lists = 0;
+  bool unpublished = false;
   @override
   Future<Object?> plans(CloudProductBinding b, CloudPlanOperation op) async {
     lists++;
+    if (unpublished) {
+      return {
+        'product': b.product,
+        'revision': null,
+        'plans': <Object?>[],
+        'availability': 'not_published',
+      };
+    }
     return wire['plans']['body'];
   }
 
@@ -152,5 +161,19 @@ void main() {
     await t.tap(find.widgetWithText(FilledButton, 'Request plan'));
     await t.pumpAndSettle();
     expect(gateway.requests, 1);
+  });
+  testWidgets('unpublished catalog stays offline with no request button', (
+    t,
+  ) async {
+    gateway.unpublished = true;
+    await load(t);
+    expect(
+      find.text(
+        'No online plans are published yet. Free offline remains available.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('cloud-request-standard')), findsNothing);
+    expect(gateway.requests, 0);
   });
 }

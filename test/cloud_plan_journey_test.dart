@@ -252,4 +252,38 @@ void main() {
       expect(c.failed, true);
     }
   });
+  test('explicit unpublished catalog is empty and cannot enroll', () async {
+    final absent = {
+      'product': binding.product,
+      'revision': null,
+      'plans': <Object?>[],
+      'availability': 'not_published',
+    };
+    final parsed = CloudPlanCatalog.parse(absent, binding);
+    expect(parsed.published, false);
+    expect(parsed.plans, isEmpty);
+    expect(parsed.revision, null);
+    final gateway = Fake()..result = absent;
+    final journey = CloudPlanJourney(binding: binding, gateway: gateway);
+    await journey.load();
+    await expectLater(journey.requestPending('standard'), throwsArgumentError);
+    expect(gateway.requests, 0);
+    expect(journey.offlineAvailable, true);
+    journey.dispose();
+    expect(
+      () => CloudPlanCatalog.parse({...absent, 'product': 'foreign'}, binding),
+      throwsFormatException,
+    );
+    expect(
+      () => CloudPlanCatalog.parse({...absent, 'revision': 1}, binding),
+      throwsFormatException,
+    );
+    expect(
+      () => CloudPlanCatalog.parse({
+        ...absent,
+        'plans': [{}],
+      }, binding),
+      throwsFormatException,
+    );
+  });
 }

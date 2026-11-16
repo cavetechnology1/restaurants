@@ -57,15 +57,27 @@ class CloudPlanCatalog {
     List<CloudCatalogPlan> plans,
   ) : plans = List.unmodifiable(plans);
   final String product, name;
-  final int revision;
+  final int? revision;
+  bool get published => revision != null;
   final List<CloudCatalogPlan> plans;
   static CloudPlanCatalog parse(Object? value, CloudProductBinding binding) {
     if (utf8.encode(jsonEncode(value)).length > 300000) _bad();
-    final r = _map(value, 'capabilities,name,plans,product,revision');
-    if (_id(r['product']) != binding.product) _bad();
     _id(binding.organization);
     _id(binding.instance);
     _id(binding.subscription);
+    if (value is Map<String, dynamic> && value.containsKey('availability')) {
+      final absent = _map(value, 'availability,plans,product,revision');
+      if (_id(absent['product']) != binding.product ||
+          absent['availability'] != 'not_published' ||
+          absent['revision'] != null ||
+          absent['plans'] is! List ||
+          (absent['plans'] as List).isNotEmpty) {
+        _bad();
+      }
+      return CloudPlanCatalog._(binding.product, binding.product, null, []);
+    }
+    final r = _map(value, 'capabilities,name,plans,product,revision');
+    if (_id(r['product']) != binding.product) _bad();
     final name = _text(r['name']), revision = _number(r['revision'], 1);
     final caps = r['capabilities'], plans = r['plans'];
     if (caps is! List ||
@@ -263,7 +275,9 @@ class CloudPlanJourney {
     }
     final snapshot = _catalog;
     if (plan != null &&
-        (snapshot == null || !snapshot.plans.any((p) => p.id == plan))) {
+        (snapshot == null ||
+            snapshot.revision == null ||
+            !snapshot.plans.any((p) => p.id == plan))) {
       throw ArgumentError('Select a loaded plan');
     }
     final generation = ++_generation, session = _session;
@@ -284,7 +298,7 @@ class CloudPlanJourney {
               : gateway!.requestPending(
                 binding,
                 plan,
-                snapshot!.revision,
+                snapshot!.revision!,
                 operation,
               ))
           .timeout(timeout);
