@@ -412,7 +412,7 @@ class AuthService {
 
   Future<void> _checkCashierCapacity(
     DatabaseExecutor db,
-    int? limit, {
+    Future<bool> Function(int) allowsCreation, {
     bool addingOwner = false,
   }) async {
     final owners = await db.query(
@@ -429,7 +429,7 @@ class AuthService {
       'SELECT COUNT(*) AS c FROM users WHERE is_active = 1 AND id != ?',
       [owners.firstOrNull?['id'] ?? -1],
     );
-    if (!limitAllowsCreation(limit, rows.first['c'] as int)) {
+    if (!await allowsCreation(rows.first['c'] as int)) {
       throw StateError('CASHIER_LIMIT_REACHED');
     }
   }
@@ -440,7 +440,7 @@ class AuthService {
     required String role,
     required String password,
   }) async {
-    final limit = (await _license.localLimits())['cashiers'];
+    final allowsCreation = await _license.prepareCreationCheck('cashiers');
     if (password.isEmpty && await localSignInMode() == 'password') {
       throw ArgumentError('A local password is required in Password mode.');
     }
@@ -448,7 +448,11 @@ class AuthService {
       password.isEmpty ? _privateCredential() : password,
     );
     await _db.db.transaction((txn) async {
-      await _checkCashierCapacity(txn, limit, addingOwner: role == 'owner');
+      await _checkCashierCapacity(
+        txn,
+        allowsCreation,
+        addingOwner: role == 'owner',
+      );
       await txn.insert('users', {
         'username': username,
         'display_name': displayName,
@@ -466,7 +470,7 @@ class AuthService {
     String? role,
     bool? isActive,
   }) async {
-    final limit = (await _license.localLimits())['cashiers'];
+    final allowsCreation = await _license.prepareCreationCheck('cashiers');
     await _db.db.transaction((txn) async {
       final existing = await txn.query(
         'users',
@@ -480,7 +484,7 @@ class AuthService {
         if (willBeActive && before['is_active'] != 1) {
           await _checkCashierCapacity(
             txn,
-            limit,
+            allowsCreation,
             addingOwner: (role ?? before['role']) == 'owner',
           );
         }

@@ -1,0 +1,37 @@
+{
+  "fixtureOnly": true,
+  "noPaymentEvidence": true,
+  "publicKeyRawBase64Url": "htGhE0D3Bf0EQwzgDN8tBBIfPzCSlXIOHnUN97sFoF8",
+  "envelope": {
+    "algorithm": "Ed25519",
+    "keyId": "fixture_key_v2",
+    "payload": "eyJzY2hlbWEiOjIsImlzc3VlciI6ImZpeHR1cmVfY2F2ZV9jbG91ZCIsIm9yZ2FuaXphdGlvbiI6ImZpeHR1cmVfb3JnIiwicHJvZHVjdCI6InBvcyIsImluc3RhbmNlIjoiZml4dHVyZV9pbnN0YW5jZSIsImRldmljZSI6ImZpeHR1cmVfZGV2aWNlIiwicmV2aXNpb24iOjcsImlzc3VlZEF0IjoxMDAwLCJleHBpcmVzQXQiOjQwMDAsIm9mZmxpbmVVbnRpbCI6NTAwMCwiZmVhdHVyZXMiOlsicmVwb3J0cyJdLCJsaW1pdHMiOnsiY2FzaGllcnMiOnsia2luZCI6ImZpbml0ZSIsInZhbHVlIjoyfSwicHJvZHVjdHMiOnsia2luZCI6ImZpbml0ZSIsInZhbHVlIjowfX19",
+    "signature": "ahNoAKvqZ4fxm3pZGn2Yj9POn8PBdSfNpyBRjYoyQCQ-bw-wExJI1eIXeswDKgIFYbEKKbuAj8Q61ianennIAQ"
+  },
+  "decoded": {
+    "schema": 2,
+    "issuer": "fixture_cave_cloud",
+    "organization": "fixture_org",
+    "product": "pos",
+    "instance": "fixture_instance",
+    "device": "fixture_device",
+    "revision": 7,
+    "issuedAt": 1000,
+    "expiresAt": 4000,
+    "offlineUntil": 5000,
+    "features": [
+      "reports"
+    ],
+    "limits": {
+      "cashiers": {
+        "kind": "finite",
+        "value": 2
+      },
+      "products": {
+        "kind": "finite",
+        "value": 0
+      }
+    }
+  },
+  "payloadDigestSha256": "22e9c129721b886c89d8329c0ad826ea4c3a9f0cb64e67c46eec5ac1b2d96e97"
+}

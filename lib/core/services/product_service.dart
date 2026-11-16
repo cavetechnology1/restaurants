@@ -376,7 +376,9 @@ class ProductService {
     await assertCatalogPricing(p);
     final online = await _cloudSync.isSyncEnabled();
 
-    final limit = (await _licenseService.localLimits())['products'];
+    final allowsCreation = await _licenseService.prepareCreationCheck(
+      'products',
+    );
     final map = p.toMap()..remove('id');
     map['sync_status'] = 'pending';
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
@@ -390,12 +392,17 @@ class ProductService {
     map['initial_stock_shop_id'] = await _cloudSync.getLinkedShopId();
     map['initial_stock_quantity'] = p.stockQty;
     final id = await _db.db.transaction<int?>((txn) async {
-      final base = (await txn.query('shop_profile', columns: ['base_currency'], limit: 1)).single['base_currency'];
+      final base =
+          (await txn.query(
+            'shop_profile',
+            columns: ['base_currency'],
+            limit: 1,
+          )).single['base_currency'];
       if (p.currencyCode != base) throw StateError('CATALOG_CURRENCY_CHANGED');
       final rows = await txn.rawQuery(
         'SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1',
       );
-      if (p.isActive && !limitAllowsCreation(limit, rows.first['cnt'] as int)) {
+      if (p.isActive && !await allowsCreation(rows.first['cnt'] as int)) {
         return null;
       }
       await InventoryLedger.begin(
@@ -439,7 +446,9 @@ class ProductService {
     map['sync_status'] = 'pending';
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
     final online = await _cloudSync.isSyncEnabled();
-    final limit = (await _licenseService.localLimits())['products'];
+    final allowsCreation = await _licenseService.prepareCreationCheck(
+      'products',
+    );
     final branchMode = await StockPerBranch.enabled();
     final branchId = await StockPerBranch.activeBranchId();
     final shopId = await _cloudSync.getLinkedShopId();
@@ -460,7 +469,7 @@ class ProductService {
                   'SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1',
                 )).first['cnt']
                 as int;
-        if (!limitAllowsCreation(limit, count)) {
+        if (!await allowsCreation(count)) {
           throw StateError('PRODUCT_LIMIT_REACHED');
         }
       }
@@ -542,7 +551,11 @@ class ProductService {
             ? 'USD'
             : (profile.first['base_currency'] as String? ?? 'USD');
 
-    if (rows.any((row) => row.sourceCurrency != null && row.sourceCurrency != baseCurrency)) { throw StateError('CATALOG_CURRENCY_CHANGED'); }
+    if (rows.any(
+      (row) => row.sourceCurrency != null && row.sourceCurrency != baseCurrency,
+    )) {
+      throw StateError('CATALOG_CURRENCY_CHANGED');
+    }
     final categoryIds = {
       for (final c in await listCategories()) c.name.toLowerCase(): c.id,
     };

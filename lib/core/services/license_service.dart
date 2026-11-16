@@ -1,3 +1,4 @@
+import 'cloud_typed_entitlement.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:uuid/uuid.dart';
@@ -197,11 +198,16 @@ bQIDAQAB
   static const graceDays = 7;
   static const soonDays = 14;
 
-  LicenseService({TrustedClock? clock, String? verificationKey})
-    : _clock = clock ?? TrustedClock.instance,
-      _verificationKey = verificationKey ?? _publicKeyPem;
+  LicenseService({
+    TrustedClock? clock,
+    String? verificationKey,
+    CloudTypedEntitlement? cloudEntitlement,
+  }) : _cloudEntitlement = cloudEntitlement,
+       _clock = clock ?? TrustedClock.instance,
+       _verificationKey = verificationKey ?? _publicKeyPem;
 
   final String _verificationKey;
+  final CloudTypedEntitlement? _cloudEntitlement;
 
   final TrustedClock _clock;
   final _prefs = PreferencesService();
@@ -343,17 +349,47 @@ bQIDAQAB
 
   /// Expired paid features fall back to Free; selling is never limited.
   Future<Map<String, int?>> localLimits() async {
+    // Typed Cloud quantities never enter legacy sentinel-based display limits.
+    if (_cloudEntitlement != null) return Map.unmodifiable(freeTierLimits);
     final current = await status();
     return effectiveLocalLimits(current, registered: await isRegistered());
+  }
+
+  /// Prepare outside the product SQLite transaction. Legacy behavior is retained;
+  /// the optional Cloud lane performs a fresh typed decision per invocation and
+  /// must use a separate trusted state store, never this transaction's database.
+  Future<Future<bool> Function(int)> prepareCreationCheck(
+    String resource,
+  ) async {
+    final cloud = _cloudEntitlement;
+    if (cloud == null) {
+      final limit = (await localLimits())[resource];
+      return (count) async => count >= 0 && limitAllowsCreation(limit, count);
+    }
+    return (count) async {
+      if (count < 0 ||
+          count > 9007199254740991 ||
+          !freeTierLimits.containsKey(resource)) {
+        return false;
+      }
+      // Free baseline is independent: no token/state/auth/network read required.
+      if ({
+            'products',
+            'customers',
+            'categories',
+            'brands',
+          }.contains(resource) ||
+          (resource == 'cashiers' && count < 1)) {
+        return true;
+      }
+      return cloud.allowsQuantity(resource, count);
+    };
   }
 
   Future<bool> canCreateLocally(
     String resourceType,
     int currentLocalCount,
-  ) async {
-    final limits = await localLimits();
-    return limitAllowsCreation(limits[resourceType], currentLocalCount);
-  }
+  ) async => (await prepareCreationCheck(resourceType))(currentLocalCount);
 }
 
 bool limitAllowsCreation(int? limit, int count) =>

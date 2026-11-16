@@ -50,7 +50,9 @@ class CustomerService {
   Future<CustomerCreateResult> create(CustomerEntity c) async {
     final online = await _cloudSync.isSyncEnabled();
 
-    final limit = (await _licenseService.localLimits())['customers'];
+    final allowsCreation = await _licenseService.prepareCreationCheck(
+      'customers',
+    );
     final map = c.toMap()..remove('id');
     map['sync_status'] = 'pending';
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
@@ -60,7 +62,7 @@ class CustomerService {
                 'SELECT COUNT(*) AS cnt FROM customers',
               )).first['cnt']
               as int;
-      if (!limitAllowsCreation(limit, count)) return null;
+      if (!await allowsCreation(count)) return null;
       return txn.insert('customers', map);
     });
     if (id == null) return const CustomerCreateResult.limitReached();

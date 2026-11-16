@@ -42,6 +42,7 @@ dependencies:
 
   # Security
   crypto: ^3.0.6
+  cryptography: 2.9.0
   # RSA signature verification for offline-verifiable desktop POS licenses
   # (see lib/core/services/license_service.dart) - pointycastle does the
   # actual RSA-SHA256 verify, basic_utils parses the embedded PEM public key
