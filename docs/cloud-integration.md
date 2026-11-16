@@ -236,3 +236,15 @@ client timeout: no remote enrollment is started, and a stale retry must not
 replace the new saved identity. Reconnect/reopen setup to load the saved intent
 when local completion is uncertain; do not delete the intent or fabricate a fresh
 key. This retains the single-isolate/private-path and no power-cut guarantee.
+
+### Cross-project native runtime fixture
+
+The fake-only fixture generator now executes Cloud runtime source `5bcafaf`,
+including its actual transport, verifier and fixed native application routing.
+Only the in-process fixture explicitly enables the otherwise default-off runtime.
+Managed OIDC and Accounts HTTP are synthetic injections, not real credentials or
+network calls. The fixture covers disabled dependency isolation, wrong web-client
+identity rejection, admission denial without token work, current membership,
+binding and pending/canceled requests. Existing Flutter product/settings tests
+consume the resulting exact response bodies. This qualifies source composition,
+not raw HTTP ingress, deployed native endpoints, OS browser login or full E2E.
