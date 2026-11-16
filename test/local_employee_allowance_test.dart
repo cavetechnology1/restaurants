@@ -18,6 +18,10 @@ class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
 
 class _License extends LicenseService {
   _License(String key) : super(verificationKey: key);
+  // Capacity policy fixture only, not evidence of a valid Restaurants issuer.
+  bool registered = true;
+  @override
+  Future<bool> isRegistered() async => registered;
   LicenseStatus? paid;
   @override
   Future<LicenseStatus> status() async => paid ?? await super.status();
@@ -30,7 +34,9 @@ void main() {
   late Directory root;
   late _License license;
   late AuthService auth;
+  late PathProviderPlatform previousPaths;
   setUp(() async {
+    previousPaths = PathProviderPlatform.instance;
     root = await Directory.systemTemp.createTemp('cave_employee_allowance_');
     PathProviderPlatform.instance = _Paths(root.path);
     await AppDatabase.instance.init();
@@ -38,7 +44,7 @@ void main() {
     await prefs.ensureTable();
     await prefs.setString('pos_installation_id', fixture['installationId']);
     license = _License(fixture['publicKey']);
-    expect(await license.cacheRegistration(fixture['token']), isTrue);
+    // POS registration fixtures are deliberately not accepted by Restaurants.
     auth = AuthService(license: license);
     if (await auth.mainOwner() == null) {
       await auth.createUser(
@@ -51,6 +57,7 @@ void main() {
   });
   tearDown(() async {
     await AppDatabase.instance.close();
+    PathProviderPlatform.instance = previousPaths;
     await root.delete(recursive: true);
   });
 
@@ -62,7 +69,27 @@ void main() {
   );
 
   test(
-    'registered Free includes three employees and races cannot create a fourth',
+    'real Restaurants verifier rejects copied POS registration authority',
+    () async {
+      final real = LicenseService(verificationKey: fixture['publicKey']);
+      expect(
+        real.verifyRegistration(fixture['token'], fixture['installationId']),
+        isNull,
+      );
+      expect(await real.cacheRegistration(fixture['token']), false);
+      expect(await real.isRegistered(), false);
+    },
+  );
+  test(
+    'unregistered capacity retains one free employee without activation',
+    () async {
+      license.registered = false;
+      await add('first');
+      await expectLater(add('second'), throwsStateError);
+    },
+  );
+  test(
+    'synthetic registered capacity includes three employees and races cannot create a fourth',
     () async {
       await add('cashier');
       await add('manager', role: 'manager');
@@ -101,7 +128,7 @@ void main() {
   );
 
   test(
-    'paid allowances expand the team and expiry keeps existing employees usable',
+    'synthetic paid capacity expands the team and expiry keeps existing employees usable',
     () async {
       final now = DateTime.utc(2026, 10, 13);
       LicenseStatus status(int days) => evaluateLicense(
