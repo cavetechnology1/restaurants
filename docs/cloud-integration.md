@@ -127,3 +127,21 @@ All fixture tokens are ephemeral synthetic values, already revoked in that memor
 store. They are not production credentials. Focused broker/callback checks pass
 16/16 for each product. External HTTP remains mocked; real local loopback is
 exercised. This is not native production registration or installer acceptance.
+
+### Native membership discovery and explicit binding transport
+
+The source gateway now supports `workspace.organizations` and acknowledged
+`installation.bind` on fixed product-native routes. It validates indexed coverage
+as `known_memberships_only`, bounded revision/offset paging and current roles.
+`not_indexed` and `repair_needed` remain distinct unavailable states, not proof of
+an empty account. There is no automatic organization assignment, global scan or
+reconciliation. Binding requires explicit acknowledgment and a caller-retained
+stable key; uncertain writes must not be retried with a fresh key.
+
+Actual source fixtures now come from Cloud
+`0df79d836e016bd7d1fc2203e975b196de1c0902` and bind the synthetic installation before
+pending enrollment/status. The combined focused native suite passes 115 tests
+per product. No production endpoint, registry, membership seed or payment changed.
+The selection UI and durable installation-intent storage are still separate
+composition work: callers must not fabricate a known organization or mount the
+native flow merely because the transport tests pass. Free offline use is unchanged.

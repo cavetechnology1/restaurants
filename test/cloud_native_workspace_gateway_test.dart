@@ -1,0 +1,175 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+// ignore: avoid_relative_lib_imports
+import '../lib/core/services/cloud_plan_http_gateway.dart';
+// ignore: avoid_relative_lib_imports
+import '../lib/core/services/cloud_status_http_transport.dart';
+
+class Sessions implements CloudSessionProvider {
+  @override
+  String? currentSessionKey = 'session';
+  @override
+  Future<CloudSessionLease> lease() async => CloudSessionLease(
+    token: 'fake',
+    issuer: HttpCloudPlanGateway.accountsIssuer,
+    audience: 'https://cloud.cave.technology',
+    clientId: 'fake-native',
+    sessionKey: 'session',
+    expiresAt: DateTime.utc(2027),
+  );
+}
+
+void main() {
+  final wire =
+      jsonDecode(
+            File('tool/cloud_native_status_fixture.json').readAsStringSync(),
+          )
+          as Map;
+  final product = wire['binding']['product'] as String;
+  late Sessions sessions;
+  late String response;
+  late Map<String, dynamic>? overrideBody;
+  late List<Map> calls;
+  late HttpCloudPlanGateway gateway;
+  setUp(() {
+    sessions = Sessions();
+    response = 'organizations';
+    overrideBody = null;
+    calls = [];
+    gateway = HttpCloudPlanGateway(
+      origin: Uri.parse('https://cloud.cave.technology'),
+      accountsAudience: 'https://cloud.cave.technology',
+      accountsClientId: 'fake-native',
+      sessions: sessions,
+      now: () => DateTime.utc(2026),
+      httpClient: MockClient((r) async {
+        expect(r.url.path, '/native/$product/v1/commands');
+        expect(r.headers.containsKey('origin'), false);
+        expect(r.headers.containsKey('cookie'), false);
+        calls.add(jsonDecode(r.body) as Map);
+        return http.Response(
+          jsonEncode(overrideBody ?? wire[response]['body']),
+          200,
+          headers: {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+          },
+        );
+      }),
+    );
+  });
+  test('actual Cloud source discovery and explicit binding fixtures', () async {
+    final page = await gateway.organizations(product, isCurrent: () => true);
+    expect(page['availability'], 'indexed');
+    expect((page['organizations'] as List).single['name'], 'Fictional');
+    expect(calls.single['revision'], null);
+    expect(calls.single['offset'], 0);
+    response = 'bound';
+    final bound = await gateway.bindInstallation(
+      product: product,
+      organization: 'org',
+      instance: 'register',
+      key: 'bind-one',
+      acknowledged: true,
+      isCurrent: () => true,
+    );
+    expect(bound['state'], 'bound');
+    expect(calls.last['key'], 'bind-one');
+    expect(calls.any((r) => r['action'] == 'catalog.accept'), false);
+  });
+  test('missing index stays distinct from empty indexed membership', () async {
+    response = 'notIndexed';
+    final r = await gateway.organizations(product, isCurrent: () => true);
+    expect(r['availability'], 'not_indexed');
+    expect(calls.length, 1);
+  });
+  test('repair marker is unavailable, not proof of an empty account', () async {
+    overrideBody = {
+      'availability': 'repair_needed',
+      'organizations': [],
+      'revision': null,
+      'next': null,
+    };
+    final r = await gateway.organizations(product, isCurrent: () => true);
+    expect(r['availability'], 'repair_needed');
+    expect(calls.length, 1);
+  });
+  test('invalid page or missing consent never starts HTTP', () async {
+    await expectLater(
+      gateway.organizations(product, offset: 25, isCurrent: () => true),
+      throwsA(isA<CloudStatusUnavailable>()),
+    );
+    await expectLater(
+      gateway.bindInstallation(
+        product: product,
+        organization: 'org',
+        instance: 'register',
+        key: 'bind-one',
+        acknowledged: false,
+        isCurrent: () => true,
+      ),
+      throwsA(isA<CloudStatusUnavailable>()),
+    );
+    expect(calls, isEmpty);
+  });
+  test('canceled and signed-out discovery starts no HTTP', () async {
+    await expectLater(
+      gateway.organizations(product, isCurrent: () => false),
+      throwsA(isA<CloudStatusUnavailable>()),
+    );
+    sessions.currentSessionKey = null;
+    await expectLater(
+      gateway.organizations(product, isCurrent: () => true),
+      throwsA(isA<CloudStatusUnavailable>()),
+    );
+    expect(calls, isEmpty);
+  });
+  test('reject foreign binding response', () async {
+    overrideBody = {
+      ...Map<String, dynamic>.from(wire['bound']['body']),
+      'organization': 'foreign',
+    };
+    await expectLater(
+      gateway.bindInstallation(
+        product: product,
+        organization: 'org',
+        instance: 'register',
+        key: 'bind-one',
+        acknowledged: true,
+        isCurrent: () => true,
+      ),
+      throwsA(isA<CloudStatusUnavailable>()),
+    );
+  });
+  test('reject malformed roles, duplicates, revision and pagination', () async {
+    final valid = Map<String, dynamic>.from(wire['organizations']['body']);
+    for (final change in [
+      {
+        'organizations': [
+          {'organization': 'org', 'name': 'x', 'role': 'admin'},
+        ],
+      },
+      {
+        'organizations': [
+          ...(valid['organizations'] as List),
+          ...(valid['organizations'] as List),
+        ],
+      },
+      {
+        'next': {'revision': 1, 'offset': 50},
+      },
+      {'revision': -1},
+      {'coverage': 'complete'},
+      {'availability': 'not_indexed'},
+    ]) {
+      overrideBody = {...valid, ...change};
+      await expectLater(
+        gateway.organizations(product, isCurrent: () => true),
+        throwsA(isA<CloudStatusUnavailable>()),
+      );
+    }
+  });
+}

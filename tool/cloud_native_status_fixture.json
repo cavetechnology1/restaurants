@@ -1,11 +1,65 @@
 {
-  "sourceCommit": "ac200a04dc20ff68b146e9c97bb56e6145b9c57e",
+  "sourceCommit": "0df79d836e016bd7d1fc2203e975b196de1c0902",
   "identityBoundary": "NativeAccountsBoundary (fake introspection; no live authentication)",
   "binding": {
     "organization": "org",
     "product": "restaurants",
     "instance": "register",
     "subscription": "sub"
+  },
+  "notIndexed": {
+    "status": 200,
+    "body": {
+      "availability": "not_indexed",
+      "organizations": [],
+      "next": null,
+      "revision": null
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    }
+  },
+  "organizations": {
+    "status": 200,
+    "body": {
+      "availability": "indexed",
+      "coverage": "known_memberships_only",
+      "organizations": [
+        {
+          "organization": "org",
+          "name": "Fictional",
+          "role": "owner"
+        }
+      ],
+      "revision": 1,
+      "next": null
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    }
+  },
+  "bound": {
+    "status": 200,
+    "body": {
+      "organization": "org",
+      "product": "restaurants",
+      "instance": "register",
+      "actor": "customer",
+      "state": "bound",
+      "replayed": false
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    }
   },
   "plans": {
     "status": 200,

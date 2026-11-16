@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 const [repo,product] = process.argv.slice(2);
 if (!repo || !['pos','restaurants'].includes(product)) throw Error('Pass Cloud repo and pos/restaurants');
 if(execFileSync('git',['-C',resolve(repo),'status','--porcelain','--untracked-files=normal'],{encoding:'utf8'}).trim()) throw Error('Cloud fixture source must be clean committed checkout');
@@ -21,6 +22,10 @@ const app=createNativeCatalogApplication({database:f.database,namespace:f.root,p
  }}});
 const binding={organization:'org',product,instance:'register',subscription:'sub'};
 const call=(body,path='/v1/entitlement')=>app.handle({method:'POST',path:`/native/${product}${path}`,headers:{'content-type':'application/json',authorization:`Bearer ${token}`},body:JSON.stringify(body)});
+const notIndexed=await call({action:'workspace.organizations',product,revision:null,offset:0},'/v1/commands');assert.equal(notIndexed.body.availability,'not_indexed');
+f.rows.set(`${f.root}/subjectOrganizations/${createHash('sha256').update('customer').digest('hex')}`,{schema:1,subject:'customer',revision:1,organizations:['org']});
+const organizations=await call({action:'workspace.organizations',product,revision:null,offset:0},'/v1/commands');assert.equal(organizations.status,200);
+const bound=await call({action:'installation.bind',organization:'org',product,instance:'register',key:'bind-one',acknowledged:true},'/v1/commands');assert.equal(bound.status,200);
 const plans=await call({action:'catalog.plans',organization:binding.organization,product},'/v1/commands');assert.equal(plans.status,200);
 const accepted=await call({action:'catalog.accept',...binding,plan:'standard',revision:1},'/v1/commands');assert.equal(accepted.status,200);assert.equal(accepted.body.state,'pending');
 const pending=await call(binding);assert.equal(pending.status,200);assert.equal(pending.body.reason,'pending');
@@ -32,5 +37,5 @@ const wrongShop=await call({...binding,organization:'other'});assert.notEqual(wr
 revoked=true;
 const revokedSession=await call(binding);assert.equal(revokedSession.status,401);
 const sourceCommit=execFileSync('git',['-C',resolve(repo),'rev-parse','HEAD'],{encoding:'utf8'}).trim();
-writeFileSync(new URL('./cloud_native_status_fixture.json',import.meta.url),JSON.stringify({sourceCommit,identityBoundary:"NativeAccountsBoundary (fake introspection; no live authentication)",binding,plans,accepted,pending,canceled,activeFake,wrongShop,revokedSession},null,2)+'\n');
+writeFileSync(new URL('./cloud_native_status_fixture.json',import.meta.url),JSON.stringify({sourceCommit,identityBoundary:"NativeAccountsBoundary (fake introspection; no live authentication)",binding,notIndexed,organizations,bound,plans,accepted,pending,canceled,activeFake,wrongShop,revokedSession},null,2)+'\n');
 console.log(`Exported ${product} native pending/canceled fixture; fake active denied. No live calls.`);

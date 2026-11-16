@@ -51,7 +51,8 @@ class HttpCloudPlanGateway implements CloudPlanGateway {
     CloudProductBinding binding,
     CloudPlanOperation operation,
   ) async {
-    final result = await _send(binding, operation, {
+    _validateBinding(binding);
+    final result = await _send(binding.product, () => operation.current, {
       'action': 'catalog.plans',
       'organization': binding.organization,
       'product': binding.product,
@@ -77,7 +78,8 @@ class HttpCloudPlanGateway implements CloudPlanGateway {
         revision > 9007199254740991) {
       throw const CloudStatusUnavailable();
     }
-    final result = await _send(binding, operation, {
+    _validateBinding(binding);
+    final result = await _send(binding.product, () => operation.current, {
       'action': 'catalog.accept',
       ...binding.toQuery(),
       'plan': plan,
@@ -95,19 +97,136 @@ class HttpCloudPlanGateway implements CloudPlanGateway {
     return result;
   }
 
-  Future<Map<String, Object?>> _send(
-    CloudProductBinding binding,
-    CloudPlanOperation operation,
-    Map<String, Object?> body,
-  ) async {
+  static void _validateBinding(CloudProductBinding binding) {
     for (final value in binding.toQuery().values) {
       if (!RegExp(r'^[A-Za-z0-9_-]{1,80}$').hasMatch(value) ||
           {'__proto__', 'prototype', 'constructor'}.contains(value)) {
         throw const CloudStatusUnavailable();
       }
     }
+  }
+
+  /// Discovery is only a membership hint. No index is not an empty account.
+  Future<Map<String, Object?>> organizations(
+    String product, {
+    int? revision,
+    int offset = 0,
+    required bool Function() isCurrent,
+  }) async {
+    if (offset < 0 ||
+        offset > 75 ||
+        offset % 25 != 0 ||
+        (offset > 0 && revision == null) ||
+        (revision != null && (revision < 0 || revision > 9007199254740991))) {
+      throw const CloudStatusUnavailable();
+    }
+    final r = await _send(product, isCurrent, {
+      'action': 'workspace.organizations',
+      'product': product,
+      'revision': revision,
+      'offset': offset,
+    });
+    bool shape(Map m, String keys) =>
+        (m.keys.map((e) => e.toString()).toList()..sort()).join(',') == keys;
+    if (!shape(
+          r,
+          r['availability'] == 'indexed'
+              ? 'availability,coverage,next,organizations,revision'
+              : 'availability,next,organizations,revision',
+        ) ||
+        r['organizations'] is! List) {
+      throw const CloudStatusUnavailable();
+    }
+    final rows = r['organizations'] as List;
+    if ({'not_indexed', 'repair_needed'}.contains(r['availability'])) {
+      if (rows.isNotEmpty || r['revision'] != null || r['next'] != null) {
+        throw const CloudStatusUnavailable();
+      }
+      return r;
+    }
+    final rev = r['revision'];
+    if (r['availability'] != 'indexed' ||
+        r['coverage'] != 'known_memberships_only' ||
+        rev is! int ||
+        rev < 0 ||
+        rev > 9007199254740991 ||
+        (revision != null && revision != rev) ||
+        rows.length > 25) {
+      throw const CloudStatusUnavailable();
+    }
+    final ids = <String>{};
+    for (final row in rows) {
+      if (row is! Map ||
+          !shape(row, 'name,organization,role') ||
+          !_identifier(row['organization']) ||
+          !ids.add(row['organization'] as String) ||
+          row['name'] is! String ||
+          (row['name'] as String).isEmpty ||
+          (row['name'] as String).length > 160 ||
+          !{'owner', 'billing', 'viewer'}.contains(row['role'])) {
+        throw const CloudStatusUnavailable();
+      }
+    }
+    final next = r['next'];
+    if (next != null &&
+        (next is! Map ||
+            !shape(next, 'offset,revision') ||
+            next['revision'] != rev ||
+            next['offset'] != offset + 25 ||
+            offset >= 75)) {
+      throw const CloudStatusUnavailable();
+    }
+    return r;
+  }
+
+  /// Explicit user-confirmed binding only. The caller retains key across uncertain
+  /// outcomes; neither this method nor discovery creates a subscription.
+  Future<Map<String, Object?>> bindInstallation({
+    required String product,
+    required String organization,
+    required String instance,
+    required String key,
+    required bool acknowledged,
+    required bool Function() isCurrent,
+  }) async {
+    if (!acknowledged || ![organization, instance, key].every(_identifier)) {
+      throw const CloudStatusUnavailable();
+    }
+    final r = await _send(product, isCurrent, {
+      'action': 'installation.bind',
+      'product': product,
+      'organization': organization,
+      'instance': instance,
+      'key': key,
+      'acknowledged': true,
+    });
+    final keys = r.keys.toList()..sort();
+    if (keys.join(',') !=
+            'actor,instance,organization,product,replayed,state' ||
+        r['organization'] != organization ||
+        r['product'] != product ||
+        r['instance'] != instance ||
+        r['actor'] is! String ||
+        !RegExp(r'^[A-Za-z0-9:_-]{1,128}$').hasMatch(r['actor'] as String) ||
+        r['state'] != 'bound' ||
+        r['replayed'] is! bool) {
+      throw const CloudStatusUnavailable();
+    }
+    return r;
+  }
+
+  static bool _identifier(Object? v) =>
+      v is String &&
+      RegExp(r'^[A-Za-z0-9_-]{1,80}$').hasMatch(v) &&
+      !{'__proto__', 'prototype', 'constructor'}.contains(v);
+
+  Future<Map<String, Object?>> _send(
+    String product,
+    bool Function() isCurrent,
+    Map<String, Object?> body,
+  ) async {
     // An expired operation must not start a request after slow auth resolves.
-    if (!{'pos', 'restaurants'}.contains(binding.product)) {
+    if (!{'pos', 'restaurants'}.contains(product)) {
       throw const CloudStatusUnavailable();
     }
     var live = true;
@@ -116,7 +235,7 @@ class HttpCloudPlanGateway implements CloudPlanGateway {
     final deadline = now().add(timeout);
     bool current() =>
         live &&
-        operation.current &&
+        isCurrent() &&
         key != null &&
         key.isNotEmpty &&
         sessions.currentSessionKey == key &&
@@ -137,7 +256,7 @@ class HttpCloudPlanGateway implements CloudPlanGateway {
       final request =
           http.AbortableRequest(
               'POST',
-              origin.resolve('/native/${binding.product}/v1/commands'),
+              origin.resolve('/native/$product/v1/commands'),
               abortTrigger: abort.future,
             )
             ..followRedirects = false
