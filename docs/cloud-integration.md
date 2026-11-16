@@ -170,3 +170,30 @@ with canonical-path serialization across instances. OS nonblocking lock contenti
 fails closed. Multi-isolate concurrency, directory-fsync/power-cut durability and
 actual installer filesystem behavior remain unqualified. These files are not
 licenses or membership authority. No production native registration was changed.
+
+### Actual settings route and default-off development composition
+
+The normal services settings route now mounts `CloudNativeServicesPage`, which
+preserves the existing offline page unless `CAVE_NATIVE_CLOUD_SETUP_ENABLED` is
+explicitly enabled in a non-release desktop build. The flag defaults false and
+is ignored for release, web and mobile builds. No build invocation or production
+flag was enabled by this source change.
+
+The enabled development route owns one `CloudNativeRuntime`: the existing native
+Accounts broker opens only the system browser, the in-memory session is scoped
+to the route, and disposal invalidates pending work and closes its HTTP client.
+Construction makes no HTTP, browser or directory calls. After an explicit choice,
+local non-secret intents use separate `installation.json` and
+`organization-create.json` under the product-specific app-support directory.
+Reopening the route requires an explicit connection again; saved IDs do not convey
+authentication or paid access. Existing settings permission gates remain intact.
+
+This makes the source flow composable through the actual app route, not a live
+native release. Server registration/mounting, deployment, real desktop browser
+acceptance and installer/offline power-cut qualification remain separate gates.
+
+Route disposal and stop-waiting clear local authority only, not verified remote
+revocation. The owned client closes; an already issued native grant may remain
+valid until expiry. Explicit Disconnect performs the bounded remote revoke and
+reports when it cannot be confirmed. Synthetic runtime tests do not qualify real
+native login, OS installer behavior or production browser acceptance.

@@ -10,7 +10,7 @@ import 'package:cave_restaurants/features/auth/user_management_screen.dart';
 import 'package:cave_restaurants/features/shared/app_shell.dart';
 import 'package:cave_restaurants/features/shared/responsive_page_header.dart';
 import 'widgets/account_tab.dart';
-import 'widgets/pos_services_page.dart';
+import 'widgets/cloud_native_services_page.dart';
 import 'widgets/local_owner_tab.dart';
 import 'widgets/cloud_sync_page.dart';
 import 'widgets/subscription_page.dart';
@@ -93,7 +93,7 @@ final _groups = <_GroupDef>[
         SettingsPages.posServices,
         'posServicesTitle',
         Icons.workspace_premium_outlined,
-        () => const PosServicesPage(),
+        () => const CloudNativeServicesPage(),
         Permission.manageAccountAndCloud,
       ),
     ]),
