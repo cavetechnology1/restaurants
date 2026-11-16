@@ -234,6 +234,81 @@ void main() {
       expect((await service.localLimits())['cashiers'], 1);
     },
   );
+  for (final denial in ['expired', 'revoked', 'unavailable', 'disconnected']) {
+    test(
+      'paid $denial leaves synthetic sale, dues and rate snapshot unchanged',
+      () async {
+        final root = await Directory.systemTemp.createTemp(
+          'synthetic_license_records_',
+        );
+        final previous = PathProviderPlatform.instance;
+        PathProviderPlatform.instance = TestPaths(root.path);
+        try {
+          await AppDatabase.instance.init();
+          await PreferencesService().ensureTable();
+          final owner = await AuthService().completeFirstRunSetup(
+            displayName: 'Synthetic owner',
+            username: 'owner',
+            password: '',
+            signInMode: 'open',
+          );
+          final db = AppDatabase.instance.db;
+          final customer = await db.insert('customers', {
+            'name': 'Synthetic debtor',
+            'total_spent': 100,
+            'total_orders': 1,
+          });
+          // Existing persisted-record fixture, not a sale workflow or real payment.
+          await db.insert('orders', {
+            'receipt_number': 'SYNTHETIC-HISTORICAL',
+            'customer_id': customer,
+            'user_id': owner.id,
+            'subtotal': 100,
+            'total_amount': 100,
+            'paid_amount': 25,
+            'due_amount': 75,
+            'currency_code': 'LBP',
+            'exchange_rate': 89500.0,
+            'payment_method': 'due',
+            'status': 'completed',
+          });
+          final orders = await db.query('orders');
+          final customers = await db.query('customers');
+          final service = LicenseService(cloudEntitlement: adapter);
+          expect(await service.canUseCloudPaidFeature('test-feature'), true);
+          if (denial == 'expired') clock = 1000;
+          if (denial == 'disconnected') current = false;
+          if (denial == 'unavailable') state.value = null;
+          if (denial == 'revoked') {
+            final old = state.value!;
+            state.value = CloudLicenseState(
+              scope: old.scope,
+              version: old.version + 1,
+              highestRevision: old.highestRevision,
+              payloadDigest: old.payloadDigest,
+              lastSeenAt: clock,
+              revoked: true,
+            );
+          }
+          expect(await service.canUseCloudPaidFeature('test-feature'), false);
+          expect(await service.canCreateLocally('cashiers', 1), false);
+          expect(await service.canCreateLocally('products', 100000), true);
+          expect(await service.canCreateLocally('customers', 100000), true);
+          expect(await service.localLimits(), LicenseService.freeTierLimits);
+          expect(await db.query('orders'), orders);
+          expect(await db.query('customers'), customers);
+          await AppDatabase.instance.close();
+          await AppDatabase.instance.init();
+          expect(await AppDatabase.instance.db.query('orders'), orders);
+          expect(await AppDatabase.instance.db.query('customers'), customers);
+        } finally {
+          await AppDatabase.instance.close();
+          PathProviderPlatform.instance = previous;
+          await root.delete(recursive: true);
+        }
+      },
+    );
+  }
   test(
     'actual AuthService preserves free first employee and typed paid capacity',
     () async {
