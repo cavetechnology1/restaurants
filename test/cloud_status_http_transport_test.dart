@@ -50,7 +50,9 @@ void main() {
         _Sessions()
           ..value = CloudSessionLease(
             token: 'synthetic-cloud-only',
-            project: 'cave-cloud',
+            issuer: HttpCloudStatusTransport.accountsIssuer,
+            audience: 'https://cloud.example.test',
+            clientId: 'fixture-cloud-client',
             sessionKey: 'session-A',
             expiresAt: now.add(const Duration(hours: 1)),
           );
@@ -60,7 +62,8 @@ void main() {
     Duration timeout = const Duration(seconds: 1),
   }) => HttpCloudStatusTransport(
     origin: Uri.parse('https://cloud.example.test'),
-    cloudProject: 'cave-cloud',
+    accountsAudience: 'https://cloud.example.test',
+    accountsClientId: 'fixture-cloud-client',
     sessions: sessions,
     httpClient: client,
     now: () => now,
@@ -158,7 +161,8 @@ void main() {
       expect(
         () => HttpCloudStatusTransport(
           origin: Uri.parse(url),
-          cloudProject: 'cave-cloud',
+          accountsAudience: 'https://cloud.example.test',
+          accountsClientId: 'fixture-cloud-client',
           sessions: sessions,
           httpClient: MockClient((_) async => response()),
         ),
@@ -189,7 +193,9 @@ void main() {
     expect(sessions.reads, 0);
   });
   for (final kind in [
-    'product-token',
+    'wrong-issuer',
+    'wrong-audience',
+    'wrong-client',
     'expired',
     'whitespace',
     'wrong-session',
@@ -198,7 +204,16 @@ void main() {
       var calls = 0;
       sessions.value = CloudSessionLease(
         token: kind == 'whitespace' ? 'bad token' : 'synthetic',
-        project: kind == 'product-token' ? 'cave-pos' : 'cave-cloud',
+        issuer:
+            kind == 'wrong-issuer'
+                ? 'https://securetoken.google.com/cave-cloud'
+                : HttpCloudStatusTransport.accountsIssuer,
+        audience:
+            kind == 'wrong-audience'
+                ? 'https://pos.example.test'
+                : 'https://cloud.example.test',
+        clientId:
+            kind == 'wrong-client' ? 'wrong-client' : 'fixture-cloud-client',
         sessionKey: kind == 'wrong-session' ? 'session-B' : 'session-A',
         expiresAt: kind == 'expired' ? now : now.add(const Duration(hours: 1)),
       );

@@ -27,8 +27,9 @@ Shared English/Arabic informational card now clears displayed/in-flight state on
 
 `HttpCloudStatusTransport` implements the existing CloudApiBoundary
 `POST /v1/entitlement` contract. The production application does not instantiate
-it yet: a qualified HTTPS Cloud origin, Cloud project and trusted Cloud Accounts
-session/admission broker are prerequisites. Never forward a POS, Restaurants or
+it yet: a qualified HTTPS Cloud origin and trusted Cave Accounts session broker with
+explicit audience/client scope are prerequisites. Cloud has no Firebase Auth
+project or duplicate authentication user in this architecture. Never forward a POS, Restaurants or
 Shops Firebase token as Cloud identity, and never fabricate a session from local
 staff, email or decoded client claims.
 
@@ -47,7 +48,7 @@ injected client must support AbortableRequest. Returned status is unsigned,
 display-only and cannot activate paid/offline rights.
 
 Fake HTTP tests use the service-generated response fixture, assert zero HTTP for
-missing/wrong-project/expired/session-mismatched leases, and cover redirects,
+missing/wrong-issuer/audience/client/expired/session-mismatched leases, and cover redirects,
 auth failures, streaming overflow, timeouts, abort signalling and account changes.
 No deployed endpoint, real login, billing or customer data was used.
 
@@ -65,3 +66,18 @@ responses for this product, including fake-active denial. Regenerate with
 where PRODUCT is `pos` or `restaurants`. The generator refuses dirty source and
 uses only Cloud's in-memory test fixture and fake admission, never deployed data.
 The native HTTP tests replay captured response status, headers and body.
+
+### Accounts-only identity correction (2026-11-16)
+
+Cloud authentication belongs exclusively to Cave Accounts. The native transport
+no longer expects a Cloud Firebase project token. Its injected session lease must
+be supplied by a trusted Accounts broker and match the exact Accounts issuer plus
+explicitly qualified Cloud audience/client ID. Local metadata checks are not JWT
+verification or proof of admission; the server remains authoritative. Do not
+construct leases from user-entered claims or reuse product Firebase tokens.
+
+The external Accounts broker/token protocol is still unqualified. No login URL,
+token exchange, client ID default or production audience is guessed or activated
+here. Tests use fixture-only audience/client values. Existing pinned native
+response fixtures establish response shape only, not approval of the historical
+Firebase admission composition used by that older fake generator.

@@ -3,17 +3,19 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'cloud_commercial_status.dart';
 
-/// Obtained only by a trusted Cave Cloud Accounts/admission broker. Never build
+/// Obtained only by a trusted Cave Accounts session broker for Cloud. Never build
 /// this from a local staff ID or reuse a POS/Restaurants/Shops Firebase token.
 /// In-memory only; intentionally no serialization or token-bearing toString.
 class CloudSessionLease {
   const CloudSessionLease({
     required this.token,
-    required this.project,
+    required this.issuer,
+    required this.audience,
+    required this.clientId,
     required this.sessionKey,
     required this.expiresAt,
   });
-  final String token, project, sessionKey;
+  final String token, issuer, audience, clientId, sessionKey;
   final DateTime expiresAt;
 }
 
@@ -32,13 +34,14 @@ class CloudStatusUnavailable implements Exception {
 
 /// Source transport for CloudApiBoundary POST /v1/entitlement. No default URL,
 /// SDK/credential initialization, retries, enrollment, persistence or grants.
-/// Production composition must separately qualify origin/project and admission.
+/// Production composition must separately qualify the Accounts token/audience/client contract and admission.
 /// The injected client must support AbortableRequest. Session replacement drops
 /// results at the next check; stalled requests abort at the bounded timeout.
 class HttpCloudStatusTransport implements CloudStatusTransport {
   HttpCloudStatusTransport({
     required Uri origin,
-    required this.cloudProject,
+    required this.accountsAudience,
+    required this.accountsClientId,
     required this.sessions,
     required this.httpClient,
     DateTime Function()? now,
@@ -51,14 +54,20 @@ class HttpCloudStatusTransport implements CloudStatusTransport {
         origin.hasQuery ||
         origin.hasFragment ||
         (origin.path.isNotEmpty && origin.path != '/') ||
-        !RegExp(r'^[a-z][a-z0-9-]{4,62}$').hasMatch(cloudProject) ||
+        Uri.tryParse(accountsAudience)?.scheme != 'https' ||
+        Uri.tryParse(accountsAudience)?.hasAuthority != true ||
+        Uri.tryParse(accountsAudience)?.host.isEmpty != false ||
+        Uri.tryParse(accountsAudience)?.origin != accountsAudience ||
+        Uri.tryParse(accountsAudience)?.userInfo.isNotEmpty == true ||
+        !RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(accountsClientId) ||
         timeout <= Duration.zero ||
         timeout > const Duration(seconds: 10)) {
       throw ArgumentError('Invalid qualified Cloud transport configuration');
     }
   }
   final Uri origin;
-  final String cloudProject;
+  static const accountsIssuer = 'https://accounts.cave.technology';
+  final String accountsAudience, accountsClientId;
   final CloudSessionProvider sessions;
   final http.Client httpClient;
   final DateTime Function() now;
@@ -84,7 +93,9 @@ class HttpCloudStatusTransport implements CloudStatusTransport {
       bool authorized() =>
           current() &&
           lease.sessionKey == key &&
-          lease.project == cloudProject &&
+          lease.issuer == accountsIssuer &&
+          lease.audience == accountsAudience &&
+          lease.clientId == accountsClientId &&
           now().isBefore(lease.expiresAt);
       if (!authorized() || !RegExp(r'^[^\s]{1,8192}$').hasMatch(lease.token)) {
         throw const CloudStatusUnavailable();
