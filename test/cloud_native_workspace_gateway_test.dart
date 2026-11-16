@@ -61,14 +61,124 @@ void main() {
       }),
     );
   });
-  test('explicit new organization uses actual reviewed Cloud response', () async {
-    response='created';
-    final result=await gateway.createOrganization(product:product,organization:'new-org',name:'New fictional organization',key:'create-one',acknowledged:true,isCurrent:()=>true);
-    expect(result['role'],'owner');expect(calls.single['action'],'organization.create');
+  test('explicit repair consumes actual Cloud revision and coverage', () async {
+    response = 'reconciled';
+    await gateway.reconcileOrganizations(
+      product: product,
+      organizations: ['org'],
+      expectedRevision: null,
+      acknowledged: true,
+      isCurrent: () => true,
+    );
+    expect(calls.single['expectedRevision'], null);
+    expect(calls.single['organizations'], ['org']);
+    response = 'reconciledAgain';
+    await gateway.reconcileOrganizations(
+      product: product,
+      organizations: ['org'],
+      expectedRevision: 1,
+      acknowledged: true,
+      isCurrent: () => true,
+    );
     calls.clear();
-    await expectLater(gateway.createOrganization(product:product,organization:'new-org',name:'New fictional organization',key:'create-one',acknowledged:false,isCurrent:()=>true),throwsA(isA<CloudStatusUnavailable>()));
-    expect(calls,isEmpty);
+    for (final ids in [
+      <String>[],
+      ['org', 'org'],
+      ['../org'],
+      ['toString'],
+      List.generate(101, (i) => 'org$i'),
+    ]) {
+      await expectLater(
+        gateway.reconcileOrganizations(
+          product: product,
+          organizations: ids,
+          expectedRevision: null,
+          acknowledged: true,
+          isCurrent: () => true,
+        ),
+        throwsA(isA<CloudStatusUnavailable>()),
+      );
+    }
+    await expectLater(
+      gateway.reconcileOrganizations(
+        product: product,
+        organizations: ['org'],
+        expectedRevision: null,
+        acknowledged: false,
+        isCurrent: () => true,
+      ),
+      throwsA(isA<CloudStatusUnavailable>()),
+    );
+    expect(calls, isEmpty);
   });
+  test(
+    'repair refuses malformed, wrong revision and stale session output',
+    () async {
+      for (final body in [
+        {
+          'revision': 1.0,
+          'coverage': 'known_memberships_only',
+          'changed': true,
+        },
+        {'revision': 2, 'coverage': 'known_memberships_only', 'changed': true},
+        {'revision': 1, 'coverage': 'all', 'changed': true},
+        {'revision': 1, 'coverage': 'known_memberships_only', 'changed': false},
+      ]) {
+        overrideBody = body;
+        await expectLater(
+          gateway.reconcileOrganizations(
+            product: product,
+            organizations: ['org'],
+            expectedRevision: null,
+            acknowledged: true,
+            isCurrent: () => true,
+          ),
+          throwsA(isA<CloudStatusUnavailable>()),
+        );
+      }
+      calls.clear();
+      await expectLater(
+        gateway.reconcileOrganizations(
+          product: product,
+          organizations: ['org'],
+          expectedRevision: null,
+          acknowledged: true,
+          isCurrent: () => false,
+        ),
+        throwsA(isA<CloudStatusUnavailable>()),
+      );
+      expect(calls, isEmpty);
+    },
+  );
+  test(
+    'explicit new organization uses actual reviewed Cloud response',
+    () async {
+      response = 'created';
+      final result = await gateway.createOrganization(
+        product: product,
+        organization: 'new-org',
+        name: 'New fictional organization',
+        key: 'create-one',
+        acknowledged: true,
+        isCurrent: () => true,
+      );
+      expect(result['role'], 'owner');
+      expect(calls.single['action'], 'organization.create');
+      calls.clear();
+      await expectLater(
+        gateway.createOrganization(
+          product: product,
+          organization: 'new-org',
+          name: 'New fictional organization',
+          key: 'create-one',
+          acknowledged: false,
+          isCurrent: () => true,
+        ),
+        throwsA(isA<CloudStatusUnavailable>()),
+      );
+      expect(calls, isEmpty);
+    },
+  );
   test('actual Cloud source discovery and explicit binding fixtures', () async {
     final page = await gateway.organizations(product, isCurrent: () => true);
     expect(page['availability'], 'indexed');

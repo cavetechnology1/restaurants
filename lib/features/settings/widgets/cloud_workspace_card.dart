@@ -164,6 +164,79 @@ class _CloudWorkspaceCardState extends State<CloudWorkspaceCard> {
     });
   }
 
+  Future<void> repairOrganizations() async {
+    if (busy || confirming || !widget.access.connected) return;
+    confirming = true;
+    final access = widget.access,
+        session = widget.access.sessions.currentSessionKey,
+        stamp = generation;
+    var input = '';
+    String? approved;
+    try {
+      approved = await showDialog<String>(
+        context: context,
+        builder:
+            (dialog) => AlertDialog(
+              title: Text(
+                t('Find known organizations', 'إظهار المؤسسات المعروفة'),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    t(
+                      'Enter organization IDs you already know, separated by commas or spaces. This only repairs your list after checking current membership. It does not grant access, create an organization or link an installation. No automatic retry on failure.',
+                      'أدخل معرفات المؤسسات التي تعرفها مفصولة بفواصل أو مسافات. يصلح هذا قائمتك بعد التحقق من العضوية الحالية دون منح صلاحيات أو إنشاء مؤسسة أو ربط التثبيت. لن تتم إعادة المحاولة تلقائياً.',
+                    ),
+                  ),
+                  TextField(
+                    key: const Key('workspace-repair-ids'),
+                    maxLength: 8100,
+                    maxLines: 3,
+                    onChanged: (value) => input = value,
+                    decoration: InputDecoration(
+                      labelText: t(
+                        'Known organization IDs (up to 100)',
+                        'معرفات المؤسسات المعروفة (حتى ١٠٠)',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog),
+                  child: Text(t('Cancel', 'إلغاء')),
+                ),
+                FilledButton(
+                  key: const Key('workspace-repair-confirm'),
+                  onPressed: () => Navigator.pop(dialog, input.trim()),
+                  child: Text(t('Check and repair list', 'تحقق وأصلح القائمة')),
+                ),
+              ],
+            ),
+      );
+    } finally {
+      confirming = false;
+    }
+    if (!mounted ||
+        approved == null ||
+        approved.isEmpty ||
+        stamp != generation ||
+        widget.access != access ||
+        session != access.sessions.currentSessionKey) {
+      return;
+    }
+    final ids = approved.split(RegExp(r'[\s,]+'));
+    await run(() async {
+      selected = null;
+      if (!await access.repairKnownOrganizations(ids, acknowledged: true)) {
+        throw StateError('Repair unavailable');
+      }
+      await access.discover();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final access = widget.access;
@@ -285,6 +358,14 @@ class _CloudWorkspaceCardState extends State<CloudWorkspaceCard> {
                     onPressed: busy ? null : createOrganization,
                     child: Text(
                       t('Create a new organization', 'إنشاء مؤسسة جديدة'),
+                    ),
+                  ),
+                if (access.connected)
+                  TextButton(
+                    key: const Key('workspace-repair'),
+                    onPressed: busy ? null : repairOrganizations,
+                    child: Text(
+                      t('Find known organizations', 'إظهار المؤسسات المعروفة'),
                     ),
                   ),
                 if (available)

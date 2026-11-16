@@ -135,6 +135,41 @@ class CloudWorkspaceAccess {
     }
   }
 
+  Future<bool> repairKnownOrganizations(
+    List<String> knownIds, {
+    required bool acknowledged,
+  }) async {
+    if (_busy ||
+        !acknowledged ||
+        !connected ||
+        !HttpCloudPlanGateway.validKnownOrganizations(knownIds)) {
+      return false;
+    }
+    final ids = List<String>.unmodifiable(knownIds);
+    _busy = true;
+    clear();
+    final generation = _generation, session = sessions.currentSessionKey;
+    bool current() =>
+        generation == _generation &&
+        session != null &&
+        session == sessions.currentSessionKey;
+    try {
+      // Fresh revision only; no inferred IDs or automatic repair/retry.
+      final page = await gateway.organizations(product, isCurrent: current);
+      if (!current()) return false;
+      await gateway.reconcileOrganizations(
+        product: product,
+        organizations: ids,
+        expectedRevision: page['revision'] as int?,
+        acknowledged: true,
+        isCurrent: current,
+      );
+      return current();
+    } finally {
+      _busy = false;
+    }
+  }
+
   Future<bool> bind(String organization, {required bool acknowledged}) async {
     if (_busy || !acknowledged || !currentWorkspace) return false;
     final allowed = organizations.any(

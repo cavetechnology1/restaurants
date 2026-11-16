@@ -248,3 +248,18 @@ identity rejection, admission denial without token work, current membership,
 binding and pending/canceled requests. Existing Flutter product/settings tests
 consume the resulting exact response bodies. This qualifies source composition,
 not raw HTTP ingress, deployed native endpoints, OS browser login or full E2E.
+
+### Explicit known-membership list repair
+
+The native settings page can now repair its navigation hints from up to 100
+unique organization IDs the signed-in person explicitly supplies. Confirmation
+precedes a fresh discovery revision read and revision-checked self-reconciliation.
+No directory scan, guessed IDs, new organization, membership grant, installation
+bind or subscription is performed. Missing/repair markers use null revision; a
+conflict fails without automatic retry. The list is reread only after success.
+
+The current plan journey is cleared before repair. Logout, replacement and stale
+responses cannot restore an old workspace. A sent repair can complete server-side
+after cancellation; that only repairs navigation hints subject to current canonical
+membership checks, not access. Reconnect and explicitly refresh rather than assume
+a failed response proves no change. Free offline use is unchanged.

@@ -48,7 +48,7 @@ void main() {
   late int prepares, rotations;
   late bool denyStatus;
   late String availability;
-  Completer<http.Response>? delayed;
+  Completer<http.Response>? delayed, repairDelay;
   setUp(() {
     actions = [];
     broker = Broker(product);
@@ -59,6 +59,7 @@ void main() {
     denyStatus = false;
     availability = 'organizations';
     delayed = null;
+    repairDelay = null;
     access = CloudWorkspaceAccess(
       product: product,
       broker: broker,
@@ -103,11 +104,15 @@ void main() {
                 ? 'canceled'
                 : action == 'workspace.organizations'
                 ? availability
+                : action == 'workspace.reconcile'
+                ? 'reconciled'
                 : action == 'organization.create'
                 ? 'created'
                 : action == 'installation.bind'
                 ? 'bound'
                 : 'plans';
+        if (action == 'workspace.reconcile' && repairDelay != null)
+          return repairDelay!.future;
         return delayed?.future ??
             http.Response(
               jsonEncode({
@@ -125,6 +130,151 @@ void main() {
     );
   });
   tearDown(() => access.dispose());
+  test(
+    'repair is explicit bounded and fresh revision checked without bind',
+    () async {
+      await access.connect();
+      availability = 'notIndexed';
+      expect(
+        await access.repairKnownOrganizations(['org'], acknowledged: false),
+        false,
+      );
+      expect(
+        await access.repairKnownOrganizations([
+          'org',
+          'org',
+        ], acknowledged: true),
+        false,
+      );
+      expect(actions, isEmpty);
+      expect(
+        await access.repairKnownOrganizations(['org'], acknowledged: true),
+        true,
+      );
+      expect(actions, ['workspace.organizations', 'workspace.reconcile']);
+      expect(access.plans, null);
+      expect(prepares, 0);
+      expect(access.currentWorkspace, false);
+    },
+  );
+  test('logout while repair preflight waits prevents mutation', () async {
+    await access.connect();
+    delayed = Completer<http.Response>();
+    final pending = access.repairKnownOrganizations([
+      'org',
+    ], acknowledged: true);
+    await Future<void>.delayed(Duration.zero);
+    expect(
+      await access.repairKnownOrganizations(['org'], acknowledged: true),
+      false,
+    );
+    await access.disconnect();
+    delayed!.complete(
+      http.Response(
+        jsonEncode(wire['notIndexed']['body']),
+        200,
+        headers: {
+          'content-type': 'application/json',
+          'cache-control': 'no-store',
+        },
+      ),
+    );
+    await expectLater(pending, throwsA(anything));
+    expect(actions, ['workspace.organizations']);
+    expect(access.plans, null);
+  });
+  test(
+    'logout during sent repair does not restore workspace or auto retry',
+    () async {
+      await access.connect();
+      availability = 'notIndexed';
+      repairDelay = Completer<http.Response>();
+      final pending = access.repairKnownOrganizations([
+        'org',
+      ], acknowledged: true);
+      while (!actions.contains('workspace.reconcile')) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      await access.disconnect();
+      repairDelay!.complete(
+        http.Response(
+          jsonEncode(wire['reconciled']['body']),
+          200,
+          headers: {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+          },
+        ),
+      );
+      await expectLater(pending, throwsA(anything));
+      expect(actions, ['workspace.organizations', 'workspace.reconcile']);
+      expect(access.currentWorkspace, false);
+      expect(access.plans, null);
+    },
+  );
+  testWidgets('repair cancel and stale dialog cannot send requests', (
+    tester,
+  ) async {
+    await access.connect();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CloudWorkspaceCard(access: access),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('workspace-repair')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('workspace-repair-ids')),
+      'org',
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(actions, isEmpty);
+    await tester.tap(find.byKey(const Key('workspace-repair')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('workspace-repair-ids')),
+      'org',
+    );
+    await access.disconnect();
+    await tester.tap(find.byKey(const Key('workspace-repair-confirm')));
+    await tester.pumpAndSettle();
+    expect(actions, isEmpty);
+  });
+  testWidgets('confirmed repair rereads list but never binds or enrolls', (
+    tester,
+  ) async {
+    await access.connect();
+    availability = 'notIndexed';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CloudWorkspaceCard(access: access),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('workspace-repair')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('workspace-repair-ids')),
+      'org',
+    );
+    await tester.tap(find.byKey(const Key('workspace-repair-confirm')));
+    await tester.pumpAndSettle();
+    expect(actions, [
+      'workspace.organizations',
+      'workspace.reconcile',
+      'workspace.organizations',
+    ]);
+    expect(prepares, 0);
+    expect(access.plans, null);
+  });
   test(
     'no startup IO; explicit selection creates only binding and plan journey',
     () async {

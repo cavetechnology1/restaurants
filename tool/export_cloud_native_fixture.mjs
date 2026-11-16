@@ -27,6 +27,8 @@ const app=createNativeRuntime({enabled:true,config,database:f.database,clock:()=
 const binding={organization:'org',product,instance:'register',subscription:'sub'};
 const call=(body,path='/v1/entitlement')=>app.handle({method:'POST',path:`/native/${product}${path}`,headers:{host:config.host,'content-type':'application/json',authorization:`Bearer ${token}`},body:JSON.stringify(body)});
 const notIndexed=await call({action:'workspace.organizations',product,revision:null,offset:0},'/v1/commands');assert.equal(notIndexed.body.availability,'not_indexed');
+const reconciled=await call({action:'workspace.reconcile',product,organizations:['org'],expectedRevision:null},'/v1/commands');assert.equal(reconciled.status,200);assert.equal(reconciled.body.changed,true);
+const reconciledAgain=await call({action:'workspace.reconcile',product,organizations:['org'],expectedRevision:1},'/v1/commands');assert.equal(reconciledAgain.status,200);assert.equal(reconciledAgain.body.changed,false);
 f.rows.set(`${f.root}/subjectOrganizations/${createHash('sha256').update('customer').digest('hex')}`,{schema:1,subject:'customer',revision:1,organizations:['org']});
 const organizations=await call({action:'workspace.organizations',product,revision:null,offset:0},'/v1/commands');assert.equal(organizations.status,200);
 const bound=await call({action:'installation.bind',organization:'org',product,instance:'register',key:'bind-one',acknowledged:true},'/v1/commands');assert.equal(bound.status,200);
@@ -45,6 +47,6 @@ allowed=false;const before=transportCalls,beforeTokens=tokenCalls;const admissio
 revoked=true;
 const revokedSession=await call(binding);assert.equal(revokedSession.status,401);
 const sourceCommit=execFileSync('git',['-C',resolve(repo),'rev-parse','HEAD'],{encoding:'utf8'}).trim();
-writeFileSync(new URL('./cloud_native_status_fixture.json',import.meta.url),JSON.stringify({sourceCommit,identityBoundary:"createNativeRuntime + actual Accounts transport/verifier (fake HTTP/OIDC; no live authentication)",disabled,wrongIdentity,admissionDenied,binding,created,notIndexed,organizations,bound,plans,accepted,pending,cancelPending,canceled,activeFake,wrongShop,revokedSession},null,2)+'\n');
+writeFileSync(new URL('./cloud_native_status_fixture.json',import.meta.url),JSON.stringify({sourceCommit,identityBoundary:"createNativeRuntime + actual Accounts transport/verifier (fake HTTP/OIDC; no live authentication)",reconciled,reconciledAgain,disabled,wrongIdentity,admissionDenied,binding,created,notIndexed,organizations,bound,plans,accepted,pending,cancelPending,canceled,activeFake,wrongShop,revokedSession},null,2)+'\n');
 await f.workspace.dispose();
 console.log(`Exported ${product} native pending/canceled fixture; fake active denied. No live calls.`);

@@ -250,6 +250,45 @@ class HttpCloudPlanGateway
     return r;
   }
 
+  static bool validKnownOrganizations(List<String> ids) =>
+      ids.isNotEmpty &&
+      ids.length <= 100 &&
+      ids.toSet().length == ids.length &&
+      ids.every(_identifier);
+
+  Future<void> reconcileOrganizations({
+    required String product,
+    required List<String> organizations,
+    required int? expectedRevision,
+    required bool acknowledged,
+    required bool Function() isCurrent,
+  }) async {
+    if (!acknowledged ||
+        !validKnownOrganizations(organizations) ||
+        (expectedRevision != null &&
+            (expectedRevision < 0 || expectedRevision > 9007199254740991))) {
+      throw const CloudStatusUnavailable();
+    }
+    final r = await _send(product, isCurrent, {
+      'action': 'workspace.reconcile',
+      'product': product,
+      'organizations': List<String>.of(organizations),
+      'expectedRevision': expectedRevision,
+    });
+    final keys = r.keys.toList()..sort();
+    final revision = r['revision'], changed = r['changed'];
+    if (keys.join(',') != 'changed,coverage,revision' ||
+        r['coverage'] != 'known_memberships_only' ||
+        changed is! bool ||
+        revision is! int ||
+        revision < 0 ||
+        revision > 9007199254740991 ||
+        revision !=
+            (changed ? (expectedRevision ?? 0) + 1 : expectedRevision)) {
+      throw const CloudStatusUnavailable();
+    }
+  }
+
   /// Explicit user-confirmed binding only. The caller retains key across uncertain
   /// outcomes; neither this method nor discovery creates a subscription.
   Future<Map<String, Object?>> bindInstallation({
