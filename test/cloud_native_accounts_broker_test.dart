@@ -9,6 +9,10 @@ import 'package:cave_restaurants/core/services/cloud_native_accounts_broker.dart
 import 'package:cave_restaurants/core/services/cloud_status_http_transport.dart';
 
 void main() {
+  final fixture =
+      jsonDecode(File('tool/accounts_native_fixture.json').readAsStringSync())
+          as Map<String, dynamic>;
+  final fixtureLease = Map<String, dynamic>.from(fixture['redeem']['body']);
   late NativeCloudAccountsBroker broker;
   late http.Client client;
   final product = 'restaurants';
@@ -67,15 +71,7 @@ void main() {
           launch['challenge'],
         );
         expect(body['redirectUri'], launch['redirectUri']);
-        return json({
-          'token': 'T' * 43,
-          'issuer': 'https://accounts.cave.technology',
-          'audience': 'https://cloud.cave.technology',
-          'clientId': 'cave-$product-native',
-          'product': badLease ? 'wrong' : product,
-          'issuedAt': 1000,
-          'expiresAt': 5000,
-        });
+        return json({...fixtureLease, if (badLease) 'product': 'wrong'});
       }
       expect(r.url.path, '/api/native/cloud/session-revoke-v1');
       expect(body.keys.toSet(), {'clientId', 'token'});
@@ -112,7 +108,7 @@ void main() {
     'real loopback callback with fake launch/redeem/revoke transport',
     () async {
       final grant = await broker.connect();
-      expect(grant.token, 'T' * 43);
+      expect(grant.token, fixtureLease['token']);
       expect(opens, 1);
       await broker.revoke(grant);
       expect(calls, [

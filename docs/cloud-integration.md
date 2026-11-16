@@ -113,3 +113,17 @@ The confirmed unpublished catalog result `{product, revision:null, plans:[], ava
 `CloudProductAccess.native` composes broker → in-memory session → native HTTP gateway → plan journey. Services screens accept this opt-in composition and provide explicit connect/cancel/disconnect controls; default remains unconfigured and offline. Signout clears local access immediately and reports unconfirmed remote revocation honestly. HTTP timeout may leave server issuance outcome unknown; no automatic retries occur. Real native client registration, callback consent, resource mounting and admission are not enabled by this source code.
 
 First-paid-setup is not complete: safe organization discovery/selection and explicit installation binding remain server-contract work. Current composition requires a trusted scoped binding; never derive an organization from UID or invent tenant records. Settlement, signed paid entitlements and final installer/end-to-end acceptance also remain separate. Development tests use fake external HTTP plus actual local loopback sockets, not real Accounts sign-in or customer subscriptions.
+
+### Actual Accounts native lease fixture qualification
+
+`tool/export_accounts_native_fixture.mjs` executes the committed Accounts native
+core and HTTP adapter with an isolated in-memory store and synthetic central
+identity. `tool/accounts_native_fixture.json` records source commit
+`7d82bd8e69360ff9725998f7cd82d6b77708d995` and launch/redeem/revoke outputs.
+The native Flutter broker tests consume the actual redeemed lease shape instead
+of hand-maintained token metadata. Regeneration requires a clean Accounts checkout
+with its existing esbuild dependency; no listener or network is used by export.
+All fixture tokens are ephemeral synthetic values, already revoked in that memory
+store. They are not production credentials. Focused broker/callback checks pass
+16/16 for each product. External HTTP remains mocked; real local loopback is
+exercised. This is not native production registration or installer acceptance.

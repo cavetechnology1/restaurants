@@ -1,0 +1,48 @@
+{
+  "sourceCommit": "7d82bd8e69360ff9725998f7cd82d6b77708d995",
+  "evidence": "Actual Accounts core and HTTP adapter; synthetic in-memory identity only",
+  "product": "restaurants",
+  "launch": {
+    "status": 200,
+    "headers": {
+      "Cache-Control": "no-store",
+      "Content-Type": "application/json",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    },
+    "body": {
+      "launchId": "BLKGJDcDNVhB8WHsUh6DBDiUO_YS80pyCen2TfSzKbs",
+      "authorizeUrl": "https://accounts.cave.technology/authorize/native-cloud?launch=BLKGJDcDNVhB8WHsUh6DBDiUO_YS80pyCen2TfSzKbs"
+    }
+  },
+  "redeem": {
+    "status": 200,
+    "headers": {
+      "Cache-Control": "no-store",
+      "Content-Type": "application/json",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    },
+    "body": {
+      "token": "sJ9Zvc5V8fkAw7AzSyg_IgZKQx8fcS25P0rZzEUQPXY",
+      "issuer": "https://accounts.cave.technology",
+      "audience": "https://cloud.cave.technology",
+      "clientId": "cave-restaurants-native",
+      "product": "restaurants",
+      "issuedAt": 1000,
+      "expiresAt": 5000
+    }
+  },
+  "revoke": {
+    "status": 200,
+    "headers": {
+      "Cache-Control": "no-store",
+      "Content-Type": "application/json",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    },
+    "body": {
+      "revoked": true
+    }
+  }
+}
