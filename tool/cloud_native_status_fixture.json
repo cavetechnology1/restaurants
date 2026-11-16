@@ -1,6 +1,6 @@
 {
-  "sourceCommit": "1060fd1715832209f672787eea46943dd874b785",
-  "identityBoundary": "DirectAccountsBoundary (fake introspection; no live authentication)",
+  "sourceCommit": "ac200a04dc20ff68b146e9c97bb56e6145b9c57e",
+  "identityBoundary": "NativeAccountsBoundary (fake introspection; no live authentication)",
   "binding": {
     "organization": "org",
     "product": "restaurants",

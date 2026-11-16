@@ -86,9 +86,9 @@ void main() {
     () async {
       final client = MockClient((req) async {
         expect(req.method, 'POST');
-        expect(req.url.toString(), 'https://cloud.example.test/v1/entitlement');
+        expect(req.url.toString(), 'https://cloud.example.test/native/restaurants/v1/entitlement');
         expect(req.headers['authorization'], 'Bearer synthetic-cloud-only');
-        expect(req.headers['origin'], 'https://cloud.example.test');
+        expect(req.headers.containsKey('origin'), false);
         expect(req.headers.containsKey('cookie'), false);
         expect(req.followRedirects, false);
         expect(req.maxRedirects, 0);

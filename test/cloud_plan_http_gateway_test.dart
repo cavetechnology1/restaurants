@@ -83,7 +83,7 @@ void main() {
       final bodies = <Map>[];
       final j = journey(
         MockClient((r) async {
-          expect(r.url.toString(), 'https://cloud.example.test/v1/commands');
+          expect(r.url.toString(), 'https://cloud.example.test/native/restaurants/v1/commands');
           expect(r.method, 'POST');
           expect(r.followRedirects, false);
           expect(r.maxRedirects, 0);

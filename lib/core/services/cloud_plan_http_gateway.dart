@@ -107,6 +107,9 @@ class HttpCloudPlanGateway implements CloudPlanGateway {
       }
     }
     // An expired operation must not start a request after slow auth resolves.
+    if (!{'pos', 'restaurants'}.contains(binding.product)) {
+      throw const CloudStatusUnavailable();
+    }
     var live = true;
     final abort = Completer<void>();
     final key = sessions.currentSessionKey;
@@ -134,7 +137,7 @@ class HttpCloudPlanGateway implements CloudPlanGateway {
       final request =
           http.AbortableRequest(
               'POST',
-              origin.resolve('/v1/commands'),
+              origin.resolve('/native/${binding.product}/v1/commands'),
               abortTrigger: abort.future,
             )
             ..followRedirects = false
@@ -142,7 +145,6 @@ class HttpCloudPlanGateway implements CloudPlanGateway {
             ..headers.addAll({
               'authorization': 'Bearer ${lease.token}',
               'content-type': 'application/json',
-              'origin': origin.origin,
               'accept': 'application/json',
             })
             ..body = jsonEncode(body);

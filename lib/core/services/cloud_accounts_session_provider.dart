@@ -9,6 +9,10 @@ abstract interface class CloudAccountsBroker {
   Future<void> revoke(CloudAccountsGrant grant);
 }
 
+abstract interface class CloudAccountsCancelableBroker {
+  void cancelConnect();
+}
+
 class CloudAccountsGrant {
   const CloudAccountsGrant({
     required this.token,
@@ -53,6 +57,8 @@ class AccountsCloudSessionProvider implements CloudSessionProvider {
   bool _disposed = false, _connecting = false;
   bool get connecting => _connecting;
   void invalidate() {
+    final source = broker;
+    if (source is CloudAccountsCancelableBroker) { (source as CloudAccountsCancelableBroker).cancelConnect(); }
     _generation++;
     _grant = null;
     _key = null;

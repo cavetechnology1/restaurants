@@ -31,7 +31,7 @@ void main() {
   test('only literal IPv4 loopback ephemeral and secure S256 state', () {
     expect(callback.redirectUri.host, '127.0.0.1');
     expect(callback.redirectUri.port, greaterThan(0));
-    expect(callback.redirectUri.path, '/oauth/callback');
+    expect(callback.redirectUri.path, '/auth/cave/callback');
     expect(callback.state, matches(RegExp(r'^[A-Za-z0-9_-]{43}$')));
     expect(callback.verifier, matches(RegExp(r'^[A-Za-z0-9_-]{43}$')));
     expect(callback.state, isNot(callback.verifier));

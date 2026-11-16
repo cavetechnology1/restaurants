@@ -4,6 +4,8 @@ import 'settings_shared.dart';
 import 'restaurants_plan_status_card.dart';
 import 'cloud_commercial_status_card.dart';
 import 'cloud_plan_journey_card.dart';
+import 'cloud_accounts_connection_card.dart';
+import '../../../core/services/cloud_product_access.dart';
 import '../../../core/services/cloud_plan_journey.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/auth/permissions.dart';
@@ -14,7 +16,13 @@ import '../../restaurant/restaurant_service_map.dart';
 /// Honest availability page; no dead login or purchase buttons. The legacy
 /// Shops account/subscription screens must not be used for independent POS.
 class PosServicesPage extends ConsumerWidget {
-  const PosServicesPage({super.key, this.cloudJourney, this.cloudSessionGeneration});
+  const PosServicesPage({
+    super.key,
+    this.cloudAccess,
+    this.cloudJourney,
+    this.cloudSessionGeneration,
+  });
+  final CloudProductAccess? cloudAccess;
   final CloudPlanJourney? cloudJourney;
   final Object? cloudSessionGeneration;
 
@@ -53,7 +61,12 @@ class PosServicesPage extends ConsumerWidget {
           const SizedBox(height: 16),
           const CloudCommercialStatusCard(),
           const SizedBox(height: 16),
-          CloudPlanJourneyCard(journey: cloudJourney, sessionGeneration: cloudSessionGeneration),
+          if (cloudJourney == null)
+            CloudAccountsConnectionCard(access: cloudAccess)
+          else CloudPlanJourneyCard(
+            journey: cloudJourney,
+            sessionGeneration: cloudSessionGeneration,
+          ),
         ],
       ),
     );
