@@ -86,7 +86,10 @@ void main() {
     () async {
       final client = MockClient((req) async {
         expect(req.method, 'POST');
-        expect(req.url.toString(), 'https://cloud.example.test/native/restaurants/v1/entitlement');
+        expect(
+          req.url.toString(),
+          'https://cloud.example.test/native/restaurants/v1/entitlement',
+        );
         expect(req.headers['authorization'], 'Bearer synthetic-cloud-only');
         expect(req.headers.containsKey('origin'), false);
         expect(req.headers.containsKey('cookie'), false);
@@ -254,17 +257,69 @@ void main() {
       expect(calls, 1);
     });
   }
-  test('session switches during request discard result', () async {
-    await expectLater(
-      transport(
-        MockClient((_) async {
-          sessions.currentSessionKey = 'session-B';
+  test(
+    'Restaurants network failure is bounded and a later explicit read succeeds',
+    () async {
+      expect(binding.product, 'restaurants');
+      var calls = 0;
+      final client = MockClient((req) async {
+        calls++;
+        expect(req.url.path, '/native/restaurants/v1/entitlement');
+        expect(jsonDecode(req.body), binding.toQuery());
+        if (calls == 1) throw const SocketException('synthetic unavailable');
+        return response();
+      });
+      final reader = transport(client);
+      await expectLater(
+        reader.read(binding),
+        throwsA(predicate((e) => e.toString() == 'Cloud status unavailable')),
+      );
+      expect(calls, 1, reason: 'The failed action must not retry itself.');
+      expect(sessions.currentSessionKey, 'session-A');
+      expect(await reader.read(binding), fixture);
+      expect(calls, 2);
+      final status = CloudCommercialStatus.parse(fixture, binding, now);
+      expect(status.offlineCoreAvailable, true);
+      expect(
+        status.features,
+        isEmpty,
+        reason: 'A pending response cannot grant paid rights.',
+      );
+    },
+  );
+  test(
+    'a dispatched Restaurants response is discarded after session generation replacement',
+    () async {
+      final entered = Completer<void>(), release = Completer<void>();
+      var calls = 0;
+      final reader = transport(
+        MockClient((req) async {
+          calls++;
+          expect(req.url.path, '/native/restaurants/v1/entitlement');
+          expect(req.headers['authorization'], 'Bearer synthetic-cloud-only');
+          entered.complete();
+          await release.future;
           return response();
         }),
-      ).read(binding),
-      throwsA(isA<CloudStatusUnavailable>()),
-    );
-  });
+      );
+      final result = reader.read(binding);
+      final rejected = expectLater(
+        result,
+        throwsA(isA<CloudStatusUnavailable>()),
+      );
+      await entered.future.timeout(const Duration(seconds: 2));
+      expect(
+        calls,
+        1,
+        reason: 'This must test a dispatched request, not an early denial.',
+      );
+      sessions.currentSessionKey = 'session-B';
+      release.complete();
+      await rejected;
+      expect(calls, 1);
+      expect(sessions.currentSessionKey, 'session-B');
+    },
+  );
   test('timeout during auth prevents late HTTP', () async {
     final lease = Completer<CloudSessionLease>();
     sessions.pending = lease.future;

@@ -1,12 +1,12 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-// With no internet at all, a signed-in, shop-linked computer keeps
-// selling, and every online-only action fails with the one "no internet"
-// result the app shows in the owner's language - never a crash or a raw
-// socket error.
+// Offline local selling is independent of Accounts and Cloud. Retained Shops
+// credentials must not revive the retired network integration.
 import 'dart:io';
 import 'dart:ui' show Locale;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
@@ -28,22 +28,45 @@ class _FakePathProvider extends PathProviderPlatform
   Future<String?> getApplicationSupportPath() async => basePath;
 }
 
-/// Every connection fails, like a computer with the cable out.
+/// Any unexpected network attempt is counted even when legacy code catches it.
 class _Offline extends HttpOverrides {
+  int calls = 0;
   @override
-  HttpClient createHttpClient(SecurityContext? context) =>
-      super.createHttpClient(context)
-        ..connectionFactory =
-            (uri, _, _) => Future.error(const SocketException('offline'));
+  HttpClient createHttpClient(SecurityContext? context) {
+    calls++;
+    throw const SocketException('synthetic offline');
+  }
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temp;
   late CloudSyncService cloud;
+  late _Offline offline;
+  late HttpOverrides? oldNetwork;
+  late PathProviderPlatform oldPaths;
 
   setUp(() async {
-    HttpOverrides.global = _Offline();
+    oldNetwork = HttpOverrides.current;
+    oldPaths = PathProviderPlatform.instance;
+    offline = _Offline();
+    HttpOverrides.global = offline;
+    expect(
+      () => HttpClient(),
+      throwsA(
+        isA<SocketException>().having(
+          (e) => e.message,
+          'canary',
+          'synthetic offline',
+        ),
+      ),
+    );
+    expect(
+      offline.calls,
+      1,
+      reason: 'Prove the test zone intercepts HTTP client creation',
+    );
+    offline.calls = 0;
     temp = await Directory.systemTemp.createTemp('cave_offline_');
     PathProviderPlatform.instance = _FakePathProvider(temp.path);
     await AppDatabase.instance.init();
@@ -52,6 +75,8 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({
       'cloud_sync_id_token': 'x.eyJ1c2VyX2lkIjoidTEifQ.x',
       'cloud_sync_refresh_token': 'r',
+      'restaurants_cloud_sync_id_token': 'x.eyJ1c2VyX2lkIjoidTEifQ.x',
+      'restaurants_cloud_sync_refresh_token': 'r',
     });
     // Signed in and linked earlier, while online.
     await prefs.setString('cloud_sync_email', 'rita@example.com');
@@ -66,43 +91,90 @@ void main() {
   });
 
   tearDown(() async {
-    HttpOverrides.global = null;
+    expect(offline.calls, 0);
+    HttpOverrides.global = oldNetwork;
+    PathProviderPlatform.instance = oldPaths;
     await AppDatabase.instance.close();
     await temp.delete(recursive: true);
   });
 
-  test('online-only actions fail with NETWORK_UNAVAILABLE', () async {
-    expect((await cloud.fetchShopDocument()).error, CloudUnreachable.code);
-    expect(
-      (await cloud.saveShopDocument({'phoneNumber': '1'})).error,
-      CloudUnreachable.code,
-    );
-    expect((await cloud.fetchAccountDetails()).error, CloudUnreachable.code);
-    expect(
-      (await cloud.saveAccountDetails(displayName: 'Rita')).error,
-      CloudUnreachable.code,
-    );
-    expect(
-      (await cloud.signIn('rita@example.com', 'secret-pass')).error,
-      CloudUnreachable.code,
-    );
-    await expectLater(
-      cloud.fetchShopPlans('shop1'),
-      throwsA(isA<CloudUnreachable>()),
-    );
-    await expectLater(
-      cloud.fetchShopPayments('shop1'),
-      throwsA(isA<CloudUnreachable>()),
-    );
-    await expectLater(
-      cloud.cancelPendingPayment('p1'),
-      throwsA(isA<CloudUnreachable>()),
-    );
-    expect(
-      (await cloud.fetchGlobalDiscountCode('WELCOME')).error,
-      CloudUnreachable.code,
-    );
-  });
+  test(
+    'retained Shops state cannot dispatch, refresh or mutate local data',
+    () async {
+      final db = AppDatabase.instance.db;
+      Future<Map<String, Object?>> snapshot() async => {
+        for (final table in [
+          'app_settings',
+          'shop_profile',
+          'users',
+          'products',
+          'customers',
+          'orders',
+          'order_tenders',
+        ])
+          table: await db.query(table),
+        'vault': await const FlutterSecureStorage().readAll(),
+      };
+      final before = await snapshot();
+      var requests = 0;
+      await http.runWithClient(
+        () async {
+          expect(await cloud.fetchShopDocument(), (
+            shop: null,
+            error: 'Please sign in first.',
+          ));
+          expect(await cloud.saveShopDocument({'phoneNumber': '1'}), (
+            success: false,
+            error: 'Please sign in first.',
+          ));
+          expect(await cloud.fetchAccountDetails(), (
+            user: null,
+            error: 'Please sign in first.',
+          ));
+          expect(await cloud.saveAccountDetails(displayName: 'Rita'), (
+            success: false,
+            error: 'Please sign in first.',
+          ));
+          final login = await cloud.signIn('rita@example.com', 'synthetic');
+          expect(login.success, false);
+          expect(login.error, contains('LEGACY_SHOPS_INTEGRATION_DISABLED'));
+          await expectLater(
+            cloud.fetchShopPlans('shop1'),
+            throwsA(
+              isA<StateError>().having(
+                (e) => e.message,
+                'boundary',
+                'LEGACY_SHOPS_INTEGRATION_DISABLED',
+              ),
+            ),
+          );
+          for (final operation in [
+            () => cloud.fetchShopPayments('shop1'),
+            () => cloud.cancelPendingPayment('p1'),
+          ]) {
+            await expectLater(
+              operation(),
+              throwsA(
+                predicate(
+                  (e) => e.toString() == 'Exception: Please sign in first.',
+                ),
+              ),
+            );
+          }
+          final discount = await cloud.fetchGlobalDiscountCode('WELCOME');
+          expect(discount.found, false);
+          expect(discount.code, isNull);
+          expect(discount.error, 'Not signed in.');
+        },
+        () => MockClient((_) async {
+          requests++;
+          throw const SocketException('retired requests must not dispatch');
+        }),
+      );
+      expect(requests, 0);
+      expect(await snapshot(), before);
+    },
+  );
 
   test('the owner reads "no internet" in their language', () async {
     final en = AppLocalizations(const Locale('en'));

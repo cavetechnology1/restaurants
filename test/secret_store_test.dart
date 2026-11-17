@@ -87,7 +87,9 @@ void main() {
   late PreferencesService prefs;
 
   setUp(() async {
-    tempDir = await Directory.systemTemp.createTemp('cave_restaurants_secrets_');
+    tempDir = await Directory.systemTemp.createTemp(
+      'cave_restaurants_secrets_',
+    );
     PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
     await AppDatabase.instance.init();
     prefs = PreferencesService();
@@ -335,60 +337,122 @@ void main() {
       expect(await prefs.getString(SecretStore.knownVaultKeysKey), isNull);
     },
   );
-  test('late refresh A cannot overwrite a newer successful B sign-in', () async {
-    final backend = _MemoryBackend();
-    final store = SecretStore(backend: backend, prefs: prefs);
-    await store.storeSession(
-      idToken: 'A',
-      refreshToken: 'A-refresh',
-      metadata: {
-        'cloud_sync_email': 'A@example.test',
-        'cloud_sync_token_expiry': DateTime(2000).toIso8601String(),
-      },
-    );
-    await prefs.setString('cloud_sync_shop_id', 'shop');
-    final cloud = _AuthCloud(store);
-    final started = Completer<void>(), release = Completer<void>();
-    final payload = base64Url
-        .encode(utf8.encode('{"user_id":"B"}'))
-        .replaceAll('=', '');
-    final bToken = 'header.$payload.signature';
-    Future<http.Response> handler(http.Request request) async {
-      if (request.url.path.endsWith('/token')) {
-        started.complete();
-        await release.future;
-        return http.Response(
-          '{"id_token":"late-A","refresh_token":"late-A-refresh","expires_in":"3600"}',
-          200,
+  test(
+    'late refresh A cannot overwrite a newer successful B vault commit',
+    () async {
+      final backend = _MemoryBackend();
+      final store = SecretStore(backend: backend, prefs: prefs);
+      await store.storeSession(
+        idToken: 'A',
+        refreshToken: 'A-refresh',
+        metadata: {'cloud_sync_email': 'a@example.test'},
+      );
+      final revisionA = await prefs.getString(
+        SecretStore.credentialRevisionKey,
+      );
+      expect(revisionA, isNotNull);
+      final staged = Completer<void>(), release = Completer<void>();
+      backend.beforeRead = (key) async {
+        if (!staged.isCompleted &&
+            backend.values[key]?.contains('stale-id-A') == true) {
+          staged.complete();
+          await release.future;
+        }
+      };
+      final attempt = store.storeSession(
+        idToken: 'stale-id-A',
+        refreshToken: 'stale-refresh-A',
+        expectedRevision: revisionA,
+        requireUnchangedRevision: true,
+        metadata: {'cloud_sync_email': 'stale@example.test'},
+      );
+      final denied = expectLater(
+        attempt,
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'reason',
+            'session_changed',
+          ),
+        ),
+      );
+      String? pointerB, revisionB;
+      try {
+        await staged.future.timeout(const Duration(seconds: 5));
+        await store.storeSession(
+          idToken: 'B',
+          refreshToken: 'B-refresh',
+          metadata: {'cloud_sync_email': 'b@example.test'},
         );
+        pointerB = await prefs.getString(SecretStore.activeSessionKey);
+        revisionB = await prefs.getString(SecretStore.credentialRevisionKey);
+        expect(pointerB, isNotNull);
+        expect(revisionB, isNot(revisionA));
+      } finally {
+        release.complete();
+        await denied;
       }
-      if (request.url.path.endsWith('accounts:signInWithPassword')) {
-        return http.Response(
-          jsonEncode({
-            'idToken': bToken,
-            'refreshToken': 'B-refresh',
-            'localId': 'B',
-            'expiresIn': '3600',
-          }),
-          200,
-        );
-      }
-      return http.Response('{"fields":{}}', 200);
-    }
-
-    await http.runWithClient(() async {
-      final refresh = cloud.fetchShopDocument();
-      await started.future;
-      expect((await cloud.signIn('B@example.test', 'synthetic')).success, true);
-      final pointer = await prefs.getString(SecretStore.activeSessionKey);
-      release.complete();
-      await refresh;
-      expect(await prefs.getString(SecretStore.activeSessionKey), pointer);
-      expect(await prefs.getString('cloud_sync_email'), 'B@example.test');
-      expect(await store.get(_idToken), bToken);
+      expect(await prefs.getString(SecretStore.activeSessionKey), pointerB);
+      expect(
+        await prefs.getString(SecretStore.credentialRevisionKey),
+        revisionB,
+      );
+      expect(await prefs.getString('cloud_sync_email'), 'b@example.test');
+      expect(await store.get(_idToken), 'B');
       expect(await store.get(_refreshToken), 'B-refresh');
-    }, () => MockClient(handler));
-  });
+      expect(backend.values.keys, [pointerB]);
+      expect(
+        jsonDecode((await prefs.getString(SecretStore.knownVaultKeysKey))!),
+        [pointerB],
+      );
+      expect(await prefs.getString(_idToken), isNull);
+      expect(await prefs.getString(_refreshToken), isNull);
+    },
+  );
+
+  test(
+    'retired Shops lookup and password sign-in cannot refresh or replace a preserved vault session',
+    () async {
+      final backend = _MemoryBackend();
+      final store = SecretStore(backend: backend, prefs: prefs);
+      await store.storeSession(
+        idToken: 'A',
+        refreshToken: 'A-refresh',
+        metadata: {
+          'cloud_sync_email': 'a@example.test',
+          'cloud_sync_token_expiry': DateTime.utc(2000).toIso8601String(),
+        },
+      );
+      await prefs.setString('cloud_sync_shop_id', 'saved-legacy-shop');
+      final before = await AppDatabase.instance.db.query(
+        'app_settings',
+        orderBy: 'key',
+      );
+      final secrets = Map.of(backend.values), writes = backend.writes;
+      final clientCalls = <Uri>[];
+      final cloud = _AuthCloud(store);
+      await http.runWithClient(
+        () async {
+          expect((await cloud.fetchShopDocument()).error, isNotNull);
+          expect(
+            (await cloud.signIn('b@example.test', 'synthetic')).success,
+            isFalse,
+          );
+        },
+        () => MockClient((req) async {
+          clientCalls.add(req.url);
+          return http.Response('{}', 503);
+        }),
+      );
+      expect(clientCalls, isEmpty);
+      expect(backend.writes, writes);
+      expect(backend.values, secrets);
+      expect(
+        await AppDatabase.instance.db.query('app_settings', orderBy: 'key'),
+        before,
+      );
+    },
+  );
   test(
     'vault-required mode never validates preserved plaintext as current proof',
     () async {
