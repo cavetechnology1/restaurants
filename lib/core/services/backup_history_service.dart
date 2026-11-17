@@ -1,4 +1,4 @@
-import 'dart:convert';
+import 'backup_product_identity.dart';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -50,15 +50,11 @@ class BackupHistorySession {
           (await db.rawQuery(
             "SELECT name FROM sqlite_master WHERE type='table'",
           )).map((row) => row['name'] as String).toSet();
-      Map<String, dynamic> metadata = {};
-      if (tables.contains('backup_metadata')) {
-        final rows = await db.query('backup_metadata', limit: 1);
-        if (rows.isNotEmpty) {
-          metadata =
-              jsonDecode(rows.first['metadata_json'] as String)
-                  as Map<String, dynamic>;
-        }
-      }
+      // Unmarked old records may be browsed without adoption or migration.
+      // They never pass verify/restore. Known foreign/conflicting marks fail.
+      final metadata =
+          await BackupProductIdentity.readEmbedded(db, allowMissing: true) ??
+          <String, dynamic>{};
       // Enforced by SQLite as well as by the viewer's public API.
       await db.execute('PRAGMA query_only = ON');
       return BackupHistorySession._(root, db, tables, metadata);

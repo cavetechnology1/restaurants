@@ -1,6 +1,8 @@
 import 'backup_history_service.dart';
+import 'backup_product_identity.dart';
 import 'app_info_service.dart';
 import 'dart:io';
+import 'package:uuid/uuid.dart';
 import 'sync_scheduler.dart';
 import 'product_service.dart';
 import 'dart:convert';
@@ -47,7 +49,9 @@ class BackupDbPreview {
 }
 
 class BackupService {
-  static int _snapshotSequence = 0;
+  BackupService({DateTime Function()? now}) : _now = now ?? DateTime.now;
+  final DateTime Function() _now;
+  static const _namespace = 'cave-restaurants-backups-v1';
   static bool _busy = false;
   static bool get isBusy => _busy;
   static Map<String, String?> _verifiedCache = const {};
@@ -113,21 +117,58 @@ class BackupService {
     return _defaultBackupDirectory();
   }
 
-  Future<Directory> resolveBackupDirectory({String? destinationPath}) async {
-    return _resolvedBackupDirectory(destinationPath);
+  Future<Directory> _childDirectory(
+    Directory parent,
+    String name, {
+    bool create = true,
+  }) async {
+    final dir = Directory(p.join(parent.path, name));
+    var type = await FileSystemEntity.type(dir.path, followLinks: false);
+    if (type == FileSystemEntityType.notFound && create) {
+      await dir.create();
+      type = await FileSystemEntity.type(dir.path, followLinks: false);
+    }
+    if (type != FileSystemEntityType.directory &&
+        !(type == FileSystemEntityType.notFound && !create)) {
+      throw FileSystemException('Unsafe backup directory', dir.path);
+    }
+    return dir;
   }
+
+  Future<Directory> _managed(
+    Directory base,
+    String kind, {
+    bool create = true,
+  }) async {
+    final root = Directory(await base.resolveSymbolicLinks());
+    final liveRoot =
+        await Directory(
+          p.dirname(await AppDatabase.instance.databasePath),
+        ).resolveSymbolicLinks();
+    for (final folder in ['product_images', 'logos', 'archives']) {
+      final restored = p.join(liveRoot, folder);
+      if (p.equals(restored, root.path) || p.isWithin(restored, root.path)) {
+        throw FileSystemException(
+          'Choose a backup destination outside the restorable data folders',
+          root.path,
+        );
+      }
+    }
+    final space = await _childDirectory(root, _namespace, create: create);
+    return _childDirectory(space, kind, create: create);
+  }
+
+  Future<Directory> resolveBackupDirectory({String? destinationPath}) async =>
+      _managed(await _resolvedBackupDirectory(destinationPath), 'manual');
 
   Future<Directory> resolveAutoBackupDirectory({
     String? destinationPath,
     bool ensureExists = true,
-  }) async {
-    final root = await _resolvedBackupDirectory(destinationPath);
-    final autoDir = Directory(p.join(root.path, 'auto'));
-    if (ensureExists && !await autoDir.exists()) {
-      await autoDir.create(recursive: true);
-    }
-    return autoDir;
-  }
+  }) async => _managed(
+    await _resolvedBackupDirectory(destinationPath),
+    'auto',
+    create: ensureExists,
+  );
 
   ({int hour, int minute}) _parseAutoTime(String raw) {
     final parts = raw.split(':');
@@ -205,6 +246,7 @@ class BackupService {
 
   Future<String> _createBackup({
     String? destinationPath,
+    String? protectedRestoreSource,
     BackupProgressCallback? onProgress,
     BackupCancellation? cancellation,
   }) async {
@@ -213,17 +255,21 @@ class BackupService {
     final supportDir = Directory(
       p.dirname(await AppDatabase.instance.databasePath),
     );
-    final backupDir = await _resolvedBackupDirectory(destinationPath);
-    final stamp = DateTime.now().toIso8601String().replaceAll(':', '-');
-    final zipPath = p.join(backupDir.path, 'backup_$stamp.zip');
-    final temporaryZip = File('$zipPath.tmp');
+    final backupDir = await resolveBackupDirectory(
+      destinationPath: destinationPath,
+    );
+    final now = _now();
+    final day = _dateKey(now);
+    final name = 'restaurants_${day}_${const Uuid().v4()}_manual.zip';
+    final work = await backupDir.createTemp('.publishing-');
+    final temporaryZip = File(p.join(work.path, 'verified.zip'));
     final snapshotDir = await Directory.systemTemp.createTemp(
       'cave_restaurants_snapshot_',
     );
     try {
       final snapshot = p.join(snapshotDir.path, 'cave_restaurants.db');
       await _snapshotDatabase(snapshot);
-      await validateDatabaseFile(snapshot, stampMetadata: true);
+      await _validateDatabaseFile(snapshot, ownSnapshot: true);
       cancellation?.check();
       final schema =
           (await AppDatabase.instance.db.rawQuery(
@@ -263,7 +309,13 @@ class BackupService {
         cancellation: cancellation,
       );
       cancellation?.check();
-      await temporaryZip.rename(zipPath);
+      final zipPath = await _publish(
+        temporaryZip,
+        backupDir,
+        name,
+        day: day,
+        slot: 'manual',
+      );
       _cacheVerifiedBackup(zipPath);
       final prefs = PreferencesService();
       await prefs.setString(lastVerifiedBackupPathKey, zipPath);
@@ -271,18 +323,27 @@ class BackupService {
         lastVerifiedBackupAtKey,
         DateTime.now().toUtc().toIso8601String(),
       );
-      await _pruneBackups(backupDir);
+      await _retain(
+        backupDir,
+        manual: true,
+        keepPath: zipPath,
+        protectedRestoreSource: protectedRestoreSource,
+        publishedDay: day,
+      );
       onProgress?.call(const BackupProgress('done'));
       return zipPath;
     } finally {
-      if (await temporaryZip.exists()) await temporaryZip.delete();
+      await work.delete(recursive: true);
       await snapshotDir.delete(recursive: true);
     }
   }
 
-  Future<void> validateDatabaseFile(
+  Future<void> validateDatabaseFile(String path) => _validateDatabaseFile(path);
+
+  // Only copies made internally by _snapshotDatabase may acquire metadata.
+  Future<void> _validateDatabaseFile(
     String path, {
-    bool stampMetadata = false,
+    bool ownSnapshot = false,
   }) async {
     final headerFile = await File(path).open();
     try {
@@ -298,7 +359,11 @@ class BackupService {
       options: OpenDatabaseOptions(singleInstance: false),
     );
     try {
-      if (stampMetadata) {
+      await BackupProductIdentity.readEmbedded(
+        database,
+        allowMissing: ownSnapshot,
+      );
+      if (ownSnapshot) {
         final schema =
             (await database.rawQuery('PRAGMA user_version')).first.values.first;
         final shopRows = await database.query('shop_profile', limit: 1);
@@ -314,7 +379,9 @@ class BackupService {
             shopRows.isEmpty ? const <String, Object?>{} : shopRows.first;
         final metadata = {
           ...AppInfoService.backupIdentity,
-          'format': 'cave-restaurants-backup-metadata',
+          'appId': BackupProductIdentity.appId,
+          'appName': BackupProductIdentity.appName,
+          'format': BackupProductIdentity.format,
           'version': 1,
           'schemaVersion': schema,
           'createdAt': DateTime.now().toUtc().toIso8601String(),
@@ -444,7 +511,7 @@ class BackupService {
       final settings = await loadSettings(preferences);
       if (!settings.autoBackupEnabled) return;
 
-      final now = DateTime.now();
+      final now = _now();
       final today = _dateKey(now);
       final todayDate = DateTime(now.year, now.month, now.day);
       final schedule = _parseAutoTime(settings.autoBackupTime);
@@ -471,7 +538,7 @@ class BackupService {
 
       final stamp =
           '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
-      await _writeAutoSnapshot(settings, 'pos_${today}_$stamp.db');
+      await _writeAutoSnapshot(settings, today, stamp);
       await preferences.setString(lastAutoBackupDateKey, today);
     } catch (e, st) {
       _log('Auto backup skipped due to error: $e');
@@ -482,8 +549,8 @@ class BackupService {
   /// Database-only snapshot taken every time the app window is closed, so
   /// a till that's opened and closed daily always has a same-day backup -
   /// the launch-time scheduled check alone never fires again for a till
-  /// left running for days. One file per day (`pos_<date>_close.db`),
-  /// overwritten by each later close that day, so closing ten times can't
+  /// left running for days. A fresh file is published on every close. Only an unchanged previous
+  /// publication for that day is then retired, so closing ten times can't
   /// push older days out of retention. Honors the same auto-backup on/off
   /// switch and destination as the scheduled backup. Returns the file
   /// written, or null when disabled. The close guard requests errors explicitly
@@ -523,7 +590,7 @@ class BackupService {
       final settings = await loadSettings(preferences);
       if (!settings.autoBackupEnabled) return null;
 
-      final today = _dateKey(DateTime.now());
+      final today = _dateKey(_now());
       cancellation?.check();
 
       final effective =
@@ -537,7 +604,8 @@ class BackupService {
               );
       final path = await _writeAutoSnapshot(
         effective,
-        'pos_${today}_close.db',
+        today,
+        'close',
         onProgress: onProgress,
         cancellation: cancellation,
       );
@@ -565,27 +633,25 @@ class BackupService {
   }
 
   /// Takes a consistent SQLite snapshot into the auto-backup folder under
-  /// [fileName], including committed WAL records, then prunes.
-  /// Copies to a temp name first and renames, so a process killed mid-copy
-  /// leaves at worst a stray .tmp - never a truncated .db sitting where
-  /// the day's good backup used to be.
+  /// its own immutable name, including committed WAL records, then prunes.
+  /// Stages and verifies before reserving a new immutable name and renaming.
+  /// A crash can leave an empty unregistered reservation, hidden from discovery;
+  /// it never replaces the previous good backup or grants retention ownership.
   Future<String> _writeAutoSnapshot(
     BackupSettings settings,
-    String fileName, {
+    String day,
+    String slot, {
+    String? protectedRestoreSource,
     BackupProgressCallback? onProgress,
     BackupCancellation? cancellation,
   }) async {
-    final rootBackupDir = await _resolvedBackupDirectory(
-      settings.backupDestinationPath,
+    final autoDir = await resolveAutoBackupDirectory(
+      destinationPath: settings.backupDestinationPath,
     );
-    final autoDir = Directory(p.join(rootBackupDir.path, 'auto'));
-    if (!await autoDir.exists()) {
-      await autoDir.create(recursive: true);
-    }
-
-    final backupPath = p.join(autoDir.path, fileName);
-    final tempPath =
-        '$backupPath.${DateTime.now().microsecondsSinceEpoch}.${++_snapshotSequence}.tmp';
+    final name = 'restaurants_${day}_${const Uuid().v4()}_$slot.db';
+    final work = await autoDir.createTemp('.publishing-');
+    final tempPath = p.join(work.path, 'verified.db');
+    late String backupPath;
     try {
       cancellation?.check();
       onProgress?.call(
@@ -596,19 +662,29 @@ class BackupService {
       onProgress?.call(
         const BackupProgress('verifying', completedSteps: 2, totalSteps: 4),
       );
-      await validateDatabaseFile(tempPath, stampMetadata: true);
+      await _validateDatabaseFile(tempPath, ownSnapshot: true);
       cancellation?.check();
       onProgress?.call(
         const BackupProgress('finishing', completedSteps: 3, totalSteps: 4),
       );
-      await File(tempPath).rename(backupPath);
+      backupPath = await _publish(
+        File(tempPath),
+        autoDir,
+        name,
+        day: day,
+        slot: slot,
+      );
       _cacheVerifiedBackup(backupPath);
     } finally {
-      if (await File(tempPath).exists()) await File(tempPath).delete();
+      await work.delete(recursive: true);
     }
 
-    await _pruneAutoDbBackups(
+    await _retain(
       autoDir,
+      manual: false,
+      keepPath: backupPath,
+      protectedRestoreSource: protectedRestoreSource,
+      publishedDay: day,
       keepDays: settings.autoBackupRetentionDays,
     );
     return backupPath;
@@ -620,27 +696,27 @@ class BackupService {
       throw FileSystemException('Database path is empty', dbPath);
     }
 
-    final localPreviewDbPath = await _preparePreviewDatabase(normalized);
-    _log('Previewing database from local copy: $localPreviewDbPath');
-
-    sqfliteFfiInit();
-    // NOT opened readOnly: a standalone copy of a WAL-mode database file
-    // (no accompanying -wal/-shm sidecar files, which is exactly what
-    // _preparePreviewDatabase above always produces - a plain file copy
-    // or a zip extraction) cannot be opened read-only by SQLite at all -
-    // it needs write access to set up the shared-memory bookkeeping WAL
-    // mode requires, even just to read. Opened readOnly, this call always
-    // threw for a real backup, since every backup this app produces is a
-    // WAL-mode database. Safe to open writable here since this is always
-    // a disposable, already-copied preview file - never the live database.
-    final db = await databaseFactoryFfi
-        .openDatabase(localPreviewDbPath)
-        .catchError((e) {
-          _log('Failed to open preview DB "$localPreviewDbPath": $e');
-          throw e;
-        });
-
+    final work = await Directory.systemTemp.createTemp('cave_preview_');
+    Database? db;
     try {
+      final local = p.join(work.path, 'cave_restaurants.db');
+      if (normalized.toLowerCase().endsWith('.zip')) {
+        await runBackupArchiveWorker({
+          'action': 'extract',
+          'source': normalized,
+          'destination': work.path,
+        });
+      } else {
+        await File(normalized).copy(local);
+      }
+      sqfliteFfiInit();
+      await validateDatabaseFile(local);
+      // Open the disposable copy writable for SQLite WAL bookkeeping.
+      db = await databaseFactoryFfi.openDatabase(
+        local,
+        options: OpenDatabaseOptions(singleInstance: false),
+      );
+      await db.execute('PRAGMA query_only = ON');
       final tablesRaw = await db.rawQuery(
         "SELECT name FROM sqlite_master WHERE type='table'",
       );
@@ -687,61 +763,14 @@ class BackupService {
         missingTables: missing,
       );
     } finally {
-      await db.close();
+      await db?.close();
+      await work.delete(recursive: true);
     }
-  }
-
-  Future<String> _preparePreviewDatabase(String sourcePath) async {
-    final supportDir = Directory(
-      p.dirname(await AppDatabase.instance.databasePath),
-    );
-    final previewDir = Directory(p.join(supportDir.path, 'backups', 'preview'));
-    if (!await previewDir.exists()) {
-      await previewDir.create(recursive: true);
-    }
-
-    final tempDbPath = p.join(previewDir.path, 'preview_cave_restaurants.db');
-    final sourceLower = sourcePath.toLowerCase();
-
-    if (sourceLower.endsWith('.zip')) {
-      final zipFile = File(sourcePath);
-      if (!await zipFile.exists()) {
-        throw FileSystemException('Backup zip file not found', sourcePath);
-      }
-      final work = await Directory.systemTemp.createTemp('cave_preview_');
-      try {
-        await runBackupArchiveWorker({
-          'action': 'extract',
-          'source': sourcePath,
-          'destination': work.path,
-        });
-        await validateDatabaseFile(p.join(work.path, 'cave_restaurants.db'));
-        await File(p.join(work.path, 'cave_restaurants.db')).copy(tempDbPath);
-      } finally {
-        await work.delete(recursive: true);
-      }
-      return tempDbPath;
-    }
-
-    final dbFile = File(sourcePath);
-    if (!await dbFile.exists()) {
-      throw FileSystemException('DB file not found', sourcePath);
-    }
-    try {
-      final handle = dbFile.openSync(mode: FileMode.read);
-      handle.closeSync();
-    } catch (e) {
-      _log('Database file is not readable: $sourcePath. Error: $e');
-      throw FileSystemException('DB file is not readable', sourcePath);
-    }
-
-    await dbFile.copy(tempDbPath);
-    return tempDbPath;
   }
 
   /// Restores from a manual `.zip` backup or an auto/close-time `.db`
   /// snapshot. The file is validated before anything is touched, and the
-  /// current database is saved first as today's `pos_<date>_prerestore.db`
+  /// current database is saved first as a dated Restaurants prerestore
   /// auto backup, so restoring the wrong file can itself be undone from
   /// the same list.
   Future<void> restoreBackup(
@@ -757,7 +786,28 @@ class BackupService {
     String backupPath, {
     BackupProgressCallback? onProgress,
   }) async {
+    final source = File(backupPath);
+    final protectedRestoreSource = await source.resolveSymbolicLinks();
+    final selectedEntry = p.join(
+      await source.parent.resolveSymbolicLinks(),
+      p.basename(source.path),
+    );
+    // Keep stored asset/report paths in the platform's original spelling.
     final root = p.dirname(await AppDatabase.instance.databasePath);
+    final canonicalRoot = await Directory(root).resolveSymbolicLinks();
+    final active = File(p.join(canonicalRoot, 'cave_restaurants.db'));
+    // An open WAL database file is not a standalone snapshot. Refuse it
+    // (including aliases) before copying, opening or publishing undo files.
+    if (p.equals(active.path, selectedEntry) ||
+        (await active.exists() &&
+            await FileSystemEntity.identical(
+              await active.resolveSymbolicLinks(),
+              protectedRestoreSource,
+            ))) {
+      throw const FormatException(
+        'The active database is not a backup. Choose an exported backup file.',
+      );
+    }
     final work = await Directory(root).createTemp('.restore_');
     final candidate = Directory(p.join(work.path, 'candidate')),
         previous = Directory(p.join(work.path, 'previous'));
@@ -765,6 +815,7 @@ class BackupService {
     await previous.create();
     final marker = File(p.join(root, '.restore-state.json'));
     var journalWritten = false;
+    var closedHere = false;
     try {
       onProgress?.call(const BackupProgress('verifying'));
       final zip = backupPath.toLowerCase().endsWith('.zip');
@@ -776,32 +827,49 @@ class BackupService {
           'destination': candidate.path,
         }, onProgress: onProgress);
       } else {
-        await File(backupPath).copy(p.join(candidate.path, 'cave_restaurants.db'));
+        await File(
+          backupPath,
+        ).copy(p.join(candidate.path, 'cave_restaurants.db'));
       }
       await validateDatabaseFile(p.join(candidate.path, 'cave_restaurants.db'));
+      final manifest = details['manifest'] as Map?;
+      final replacing = <String>[
+        'cave_restaurants.db',
+        if (zip)
+          ...const ['product_images', 'logos', 'archives'].where(
+            (name) =>
+                manifest != null ||
+                Directory(p.join(candidate.path, name)).existsSync(),
+          ),
+      ];
+      // Even a valid backup cannot safely be restored from a location that
+      // this very restore will replace. Preserve both a selected link and its
+      // real target; never relocate or delete the owner's chosen source.
+      for (final name in replacing) {
+        final live = p.join(canonicalRoot, name);
+        if ([
+          protectedRestoreSource,
+          selectedEntry,
+        ].any((path) => p.equals(live, path) || p.isWithin(live, path))) {
+          throw const FormatException(
+            'Copy this backup outside the live data folders before restoring it.',
+          );
+        }
+      }
       final prefs = PreferencesService();
       final settings = await loadSettings(prefs);
       // Keep a complete verified undo backup as well as the traditional DB snapshot.
       await _createBackup(
         destinationPath: settings.backupDestinationPath,
         onProgress: onProgress,
+        protectedRestoreSource: protectedRestoreSource,
       );
       await _writeAutoSnapshot(
         settings,
-        'pos_${_dateKey(DateTime.now())}_prerestore.db',
+        _dateKey(_now()),
+        'prerestore',
+        protectedRestoreSource: protectedRestoreSource,
       );
-      final manifest = details['manifest'] as Map?;
-      final replacing = <String>[
-        'cave_restaurants.db',
-        if (zip)
-          ...RestoreRecovery.names
-              .skip(1)
-              .where(
-                (name) =>
-                    manifest != null ||
-                    Directory(p.join(candidate.path, name)).existsSync(),
-              ),
-      ];
       final entries = <Map<String, dynamic>>[];
       for (final name in replacing) {
         final type = await FileSystemEntity.type(
@@ -817,9 +885,14 @@ class BackupService {
         });
       }
       ProductService.invalidateGlobalCache();
-      await AppDatabase.instance.close();
+      if (AppDatabase.instance.isOpen) {
+        await AppDatabase.instance.close();
+        closedHere = true;
+      }
       for (final suffix in ['-wal', '-shm']) {
-        await RestoreRecovery.remove(p.join(root, 'cave_restaurants.db$suffix'));
+        await RestoreRecovery.remove(
+          p.join(root, 'cave_restaurants.db$suffix'),
+        );
       }
       final temporaryMarker = File('${marker.path}.tmp');
       await temporaryMarker.writeAsString(
@@ -860,7 +933,7 @@ class BackupService {
         if (AppDatabase.instance.isOpen) await AppDatabase.instance.close();
         await RestoreRecovery.recover(root);
         await AppDatabase.instance.init();
-      } else if (!AppDatabase.instance.isOpen) {
+      } else if (closedHere && !AppDatabase.instance.isOpen) {
         await AppDatabase.instance.init();
       }
       rethrow;
@@ -929,92 +1002,222 @@ class BackupService {
   /// safety net was never restorable from the app.
   Future<List<FileSystemEntity>> listBackups({String? destinationPath}) async {
     try {
-      final backupDir = await _resolvedBackupDirectory(destinationPath);
-      if (!await backupDir.exists()) return [];
-      final files = <File>[
-        ...await backupDir
-            .list()
-            .where((e) => e is File && e.path.endsWith('.zip'))
-            .cast<File>()
-            .toList(),
-      ];
-      final autoDir = Directory(p.join(backupDir.path, 'auto'));
-      if (await autoDir.exists()) {
-        files.addAll(
-          await autoDir
-              .list()
-              .where((e) => e is File && e.path.endsWith('.db'))
-              .cast<File>()
-              .toList(),
-        );
+      final selected = await _resolvedBackupDirectory(destinationPath);
+      final base = Directory(await selected.resolveSymbolicLinks());
+      final files = <File>[];
+      Future<void> candidates(Directory dir, String suffix) async {
+        try {
+          if (await FileSystemEntity.type(dir.path, followLinks: false) !=
+              FileSystemEntityType.directory) {
+            return;
+          }
+          files.addAll(
+            await dir
+                .list(followLinks: false)
+                .where((e) => e is File && e.path.endsWith(suffix))
+                .cast<File>()
+                .toList(),
+          );
+        } catch (e) {
+          _log('Skipping unreadable backup folder: $e');
+        }
       }
-      final modified = {for (final f in files) f.path: await f.lastModified()};
-      files.sort((a, b) => modified[b.path]!.compareTo(modified[a.path]!));
-      return files;
+
+      // One unsafe managed subtree must not hide valid legacy siblings.
+      // Discovery does not confer publication ownership or deletion rights.
+      await candidates(base, '.zip');
+      await candidates(Directory(p.join(base.path, 'auto')), '.db');
+      for (final entry in const {'manual': '.zip', 'auto': '.db'}.entries) {
+        try {
+          await candidates(
+            await _managed(base, entry.key, create: false),
+            entry.value,
+          );
+        } catch (e) {
+          _log('Skipping unavailable managed backup folder: $e');
+        }
+      }
+      final visible = <File>[];
+      final modified = <String, DateTime>{};
+      for (final file in files) {
+        try {
+          if (await FileSystemEntity.type(file.path, followLinks: false) !=
+              FileSystemEntityType.file) {
+            continue;
+          }
+          final stat = await file.stat();
+          // A crash before atomic rename can leave an empty reservation. It is
+          // not a backup and is preserved, but never offered as one in the UI.
+          if (stat.size == 0) {
+            continue;
+          }
+          modified[file.path] = stat.modified;
+          visible.add(file);
+        } catch (e) {
+          _log('Skipping disappeared or unreadable backup: $e');
+        }
+      }
+      visible.sort((a, b) => modified[b.path]!.compareTo(modified[a.path]!));
+      return visible;
     } catch (e) {
       _log('Failed to list backups: $e');
       return [];
     }
   }
 
-  Future<void> _pruneBackups(Directory dir) async {
+  // This local publication ledger is deliberately outside the live business
+  // database and its backups. Importing a backup cannot confer deletion rights.
+  Future<Database> _publicationLedger() async {
+    final root = p.dirname(await AppDatabase.instance.databasePath);
+    final path = p.join(root, 'restaurants-backup-publications-v1.sqlite');
+    final type = await FileSystemEntity.type(path, followLinks: false);
+    if (type != FileSystemEntityType.notFound &&
+        type != FileSystemEntityType.file) {
+      throw FileSystemException('Unsafe backup publication ledger', path);
+    }
+    return databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        singleInstance: false,
+        version: 1,
+        onCreate: (db, _) async {
+          await db.execute(
+            'CREATE TABLE published (id INTEGER PRIMARY KEY, dir TEXT NOT NULL, name TEXT NOT NULL, day TEXT NOT NULL, slot TEXT NOT NULL, sha TEXT NOT NULL, bytes INTEGER NOT NULL, UNIQUE(dir,name))',
+          );
+        },
+      ),
+    );
+  }
+
+  Future<String> _publish(
+    File staged,
+    Directory dir,
+    String name, {
+    required String day,
+    required String slot,
+  }) async {
+    final hash = await backupFileChecksum(staged.path);
+    final bytes = await staged.length();
+    final target = File(p.join(dir.path, name));
+    final ledger = await _publicationLedger();
     try {
-      // Cleanup archives pin their complete backup, including after return to history.
+      // Exclusive reservation: even a colliding UUID must never replace an
+      // existing file. A crash can leave an unregistered file, never consumed
+      // as evidence of ownership on a subsequent run.
+      if (await dir.resolveSymbolicLinks() != dir.path) {
+        throw FileSystemException('Unsafe backup publication path', dir.path);
+      }
+      await target.create(exclusive: true);
+      await staged.rename(target.path);
+      await ledger.insert('published', {
+        'dir': dir.path,
+        'name': name,
+        'day': day,
+        'slot': slot,
+        'sha': hash,
+        'bytes': bytes,
+      });
+      return target.path;
+    } finally {
+      await ledger.close();
+    }
+  }
+
+  Future<void> _retain(
+    Directory dir, {
+    required bool manual,
+    required String keepPath,
+    String? protectedRestoreSource,
+    required String publishedDay,
+    int keepDays = 7,
+  }) async {
+    // Never enumerate the chosen root to find deletion candidates.
+    Database? ledger;
+    try {
       final pinned =
           (await AppDatabase.instance.db.query(
             'local_order_archives',
             columns: ['backup_path'],
-          )).map((row) => p.normalize(row['backup_path'] as String)).toSet();
-      final files =
-          await dir
-              .list()
-              .where(
-                (e) =>
-                    e is File &&
-                    e.path.endsWith('.zip') &&
-                    !pinned.contains(p.normalize(e.path)),
-              )
-              .toList();
-      files.sort((a, b) => b.path.compareTo(a.path));
-      if (files.length > 10) {
-        for (final old in files.sublist(10)) {
-          await old.delete();
+          )).map((r) => p.normalize(r['backup_path'] as String)).toSet();
+      ledger = await _publicationLedger();
+      final rows = await ledger.query(
+        'published',
+        where: 'dir=?',
+        whereArgs: [dir.path],
+        orderBy: manual ? 'id DESC' : 'day DESC, id DESC',
+      );
+      // Retention is optional: hold all dates when the local clock moves back.
+      // Ordinary first publications need no scans of other large files.
+      if (!manual &&
+          rows.any((r) => (r['day'] as String).compareTo(publishedDay) > 0)) {
+        return;
+      }
+      if (manual && rows.length <= 10) return;
+      if (!manual &&
+          rows.map((r) => r['day']).toSet().length <= keepDays &&
+          rows.map((r) => "${r['day']}:${r['slot']}").toSet().length ==
+              rows.length) {
+        return;
+      }
+      final shape = RegExp(
+        r'^restaurants_(\d{4}-\d{2}-\d{2})_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}_(close|prerestore|[0-2]\d[0-5]\d|manual)\.(db|zip)$',
+      );
+      final days = <String>{}, slots = <String>{};
+      var kept = 0;
+      for (final row in rows) {
+        final name = row['name'] as String,
+            day = row['day'] as String,
+            slot = row['slot'] as String;
+        final match = shape.firstMatch(name);
+        if (match == null ||
+            match.group(1) != day ||
+            match.group(2) != slot ||
+            match.group(3) != (manual ? 'zip' : 'db') ||
+            (slot == 'manual') != manual) {
+          continue;
         }
+        if (await dir.resolveSymbolicLinks() != dir.path) return;
+        final f = File(p.join(dir.path, name));
+        if (pinned.contains(f.path) ||
+            (protectedRestoreSource != null &&
+                p.equals(f.path, protectedRestoreSource))) {
+          continue;
+        }
+        final type = await FileSystemEntity.type(f.path, followLinks: false);
+        if (type == FileSystemEntityType.notFound) {
+          await ledger.delete(
+            'published',
+            where: 'id=?',
+            whereArgs: [row['id']],
+          );
+          continue;
+        }
+        // A foreign/replaced same-size file neither counts towards our
+        // retention budget nor becomes eligible for removal.
+        if (type != FileSystemEntityType.file ||
+            await f.length() != row['bytes'] ||
+            await backupFileChecksum(f.path) != row['sha']) {
+          continue;
+        }
+        if (manual) {
+          if (kept++ < 10) continue;
+        } else {
+          days.add(day);
+          if (days.length <= keepDays && slots.add('$day:$slot')) continue;
+        }
+        if (f.path == keepPath ||
+            await FileSystemEntity.type(f.path, followLinks: false) !=
+                FileSystemEntityType.file ||
+            await dir.resolveSymbolicLinks() != dir.path) {
+          continue;
+        }
+        await f.delete();
+        await ledger.delete('published', where: 'id=?', whereArgs: [row['id']]);
       }
     } catch (e) {
-      _log('Failed to prune zip backups: $e');
-    }
-  }
-
-  /// Keeps every auto-backup file from the newest [keepDays] distinct days.
-  /// Counted by day, not by file: a day can now hold both a scheduled
-  /// snapshot and a close-time one, and counting files would let a busy
-  /// day push older days out of retention.
-  Future<void> _pruneAutoDbBackups(
-    Directory dir, {
-    required int keepDays,
-  }) async {
-    try {
-      final datePattern = RegExp(r'^pos_(\d{4}-\d{2}-\d{2})');
-      final files =
-          await dir
-              .list()
-              .where((e) => e is File && e.path.endsWith('.db'))
-              .toList();
-      final byDay = <String, List<FileSystemEntity>>{};
-      for (final f in files) {
-        final match = datePattern.firstMatch(p.basename(f.path));
-        if (match == null) continue;
-        byDay.putIfAbsent(match.group(1)!, () => []).add(f);
-      }
-      final days = byDay.keys.toList()..sort((a, b) => b.compareTo(a));
-      for (final day in days.skip(keepDays)) {
-        for (final old in byDay[day]!) {
-          await old.delete();
-        }
-      }
-    } catch (e) {
-      _log('Failed to prune auto DB backups: $e');
+      _log('Retention skipped: $e');
+    } finally {
+      await ledger?.close();
     }
   }
 }

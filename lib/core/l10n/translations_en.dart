@@ -101,6 +101,8 @@ const translationsEn = <String, String>{
   "settingHelp_security_body": "Open shop requires no credential. PIN and password identify the selected local employee. Local access works offline and is separate from your Cave account. Keep the recovery key somewhere safe outside this computer.",
   "settingHelp_sync_body": "Sync copies supported data between this computer and its linked online shop when internet and plan access are available. Local selling continues offline; pending changes upload when sync resumes. Local unlimited capacity does not remove cloud plan quotas.",
   "backupHistoryTitle": "Browse backup history",
+  "backupUnmarkedRecovery": "This backup does not identify its source app. You can browse its history read-only, but cannot restore it. Keep the original file.",
+  "backupWrongProduct": "This file is not a valid Cave Restaurants backup. Restore it only in its original app.",
   "backupHistoryBody": "Read-only history from a verified copy. Your current shop data stays in place.",
   "backupHistoryItems": "Sold items",
   "backupHistorySchema": "Data version",

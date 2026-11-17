@@ -151,30 +151,11 @@ LicenseStatus evaluateLicense(
   );
 }
 
-/// Verifies, caches, and locally enforces a signed desktop POS license -
-/// the whole point being that once a token is cached, entitlement checks
-/// need zero connectivity: the signature is verified against a public key
-/// embedded in the app, not by calling the backend. See
-/// CloudSyncService.fetchPosLicenseToken for how a fresh token is fetched
-/// (needs connectivity, but only occasionally - not for every check).
-///
-/// Offline catalog limits are distinct from cloud plan limits. A shop's
-/// one subscription enables its paid features on web, mobile and desktop.
+/// Verifies explicitly scoped Restaurants proofs without network access.
+/// This unconfigured build has no default signing authority. It must not trust
+/// the inherited POS signing key or accept legacy unscoped POS proofs. Optional
+/// native Cloud entitlements use their separate typed authority.
 class LicenseService {
-  // Public half of the RSA-2048 key pair generated for POS license
-  // signing (private key lives only in Firebase Secret Manager as
-  // POS_LICENSE_PRIVATE_KEY - see posLicenseFunctions.js). Safe to embed:
-  // this can only ever verify signatures, never create them.
-  static const _publicKeyPem = '''-----BEGIN PUBLIC KEY-----
-MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmsOvsd7xJc7gJ0hqQB3z
-zDA6VNkPTXDQsF8fQYRSZYD3bWdgVqufcw105fFDGzswgshUvBzzT9IVpdn6A/h+
-KP9v5wcKupbXc9PFcDZTaiCtmAnfXeTEfZF/YwcvKwSiHQ669hHpNz78nU9WEVeQ
-bUOcResVPayg0+qv8A0LazxyNLEdeJJkqlqTrEaPZ/jylhOBD4g+Wi6w0jvgEtVB
-jNjmOnukG4o5uypuC1d/d5vEOxIaOt3icQIqSZCyEaaqpyQT7HIaUG1LebA569GE
-TTPRBEzT+ZK4qrEXv4u8ULGmF+VovREtmDV3eZRTrLGeYo3KUopLpKdqNfNlsiCr
-bQIDAQAB
------END PUBLIC KEY-----''';
-
   /// The local catalog works without an account, shop link or activation.
   /// Existing employee allowances are retained until partner policy is settled.
   static const Map<String, int?> freeTierLimits = {
@@ -204,9 +185,9 @@ bQIDAQAB
     CloudTypedEntitlement? cloudEntitlement,
   }) : _cloudEntitlement = cloudEntitlement,
        _clock = clock ?? TrustedClock.instance,
-       _verificationKey = verificationKey ?? _publicKeyPem;
+       _verificationKey = verificationKey;
 
-  final String _verificationKey;
+  final String? _verificationKey;
   final CloudTypedEntitlement? _cloudEntitlement;
 
   final TrustedClock _clock;
@@ -218,12 +199,14 @@ bQIDAQAB
   /// than crashing.
   LicensePayload? verifyAndParse(String token) {
     try {
+      final key = _verificationKey;
+      if (key == null || key.isEmpty) return null;
       final parts = token.split('.');
       if (parts.length != 2) return null;
       final payloadB64 = parts[0];
       final signatureB64 = parts[1];
 
-      final publicKey = CryptoUtils.rsaPublicKeyFromPem(_verificationKey);
+      final publicKey = CryptoUtils.rsaPublicKeyFromPem(key);
       final signedData = Uint8List.fromList(utf8.encode(payloadB64));
       final signature = base64Url.decode(base64Url.normalize(signatureB64));
       final valid = CryptoUtils.rsaVerify(
@@ -238,11 +221,10 @@ bQIDAQAB
         base64Url.decode(base64Url.normalize(payloadB64)),
       );
       final payload = jsonDecode(payloadJson) as Map<String, dynamic>;
-      if (payload.containsKey('purpose') &&
-          (payload['purpose'] != 'subscription' ||
-              payload['issuer'] != 'restaurants-unconfigured' ||
-              payload['audience'] != 'cave-restaurants' ||
-              payload['schemaVersion'] != 1)) {
+      if (payload['purpose'] != 'subscription' ||
+          payload['issuer'] != 'restaurants-unconfigured' ||
+          payload['audience'] != 'cave-restaurants' ||
+          payload['schemaVersion'] != 1) {
         return null;
       }
       final rawLimits = payload['limits'] as Map<String, dynamic>? ?? {};
@@ -303,10 +285,12 @@ bQIDAQAB
 
   Map<String, dynamic>? verifyRegistration(String token, String installation) {
     try {
+      final key = _verificationKey;
+      if (key == null || key.isEmpty) return null;
       final parts = token.split('.');
       if (parts.length != 2) return null;
       if (!CryptoUtils.rsaVerify(
-        CryptoUtils.rsaPublicKeyFromPem(_verificationKey),
+        CryptoUtils.rsaPublicKeyFromPem(key),
         Uint8List.fromList(utf8.encode(parts[0])),
         base64Url.decode(base64Url.normalize(parts[1])),
         algorithm: 'SHA-256/RSA',
@@ -336,15 +320,25 @@ bQIDAQAB
   }
 
   Future<bool> cacheRegistration(String token) async {
-    if (verifyRegistration(token, await installationId()) == null) return false;
+    // Issuance prepares an installation ID explicitly. Untrusted proof must not
+    // create one (or change any stored state) while being rejected.
+    final installation = await _prefs.getString(_kInstallationId);
+    if (installation == null ||
+        installation.isEmpty ||
+        verifyRegistration(token, installation) == null) {
+      return false;
+    }
     await _prefs.setString(_kRegistrationToken, token);
     return true;
   }
 
   Future<bool> isRegistered() async {
     final token = await _prefs.getString(_kRegistrationToken);
+    final installation = await _prefs.getString(_kInstallationId);
     return token != null &&
-        verifyRegistration(token, await installationId()) != null;
+        installation != null &&
+        installation.isNotEmpty &&
+        verifyRegistration(token, installation) != null;
   }
 
   /// Expired paid features fall back to Free; selling is never limited.

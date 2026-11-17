@@ -20,6 +20,27 @@ script. Do not run old POS commands, reuse POS installers, or infer Hosting targ
 from historical documentation. Verify the actual beta destination and preserve
 existing landing assets and downloads before any separately authorized upload.
 
+## Backup destination isolation
+
+Restaurants publishes new ZIPs and SQLite snapshots under
+`cave-restaurants-backups-v1/manual` and `cave-restaurants-backups-v1/auto`
+inside the selected destination. Each completed output has its own filename.
+Retention consults a local publication ledger outside restored business data:
+only unchanged files this installation published in that namespace can be
+retired. Archives pinned by order history are exempt. A clock rollback suspends
+date-based pruning. Keep the original file for recovery if ownership is unknown.
+
+Both pre-restore undo snapshots exempt the selected source file from retention,
+including when opened through a link. Copy an input outside the active data
+folders first if restoring it would replace its own location. An interrupted,
+unregistered empty publication reservation is preserved but not shown as a backup.
+
+Older flat ZIPs and `auto/*.db` are still listed. Their names never authorize
+overwriting, pruning, or restoring them: restore requires an embedded Restaurants
+identity, while old unmarked files can be browsed read-only. A shared folder
+is not a cross-product migration. The product marker and local checksum guard
+against accidental mix-ups, not a malicious filesystem administrator.
+
 ## Source qualification
 
 Use the pinned dependency lock and a supported Flutter toolchain. With dependencies

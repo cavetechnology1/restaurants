@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_restaurants/core/providers/providers.dart';
 import 'package:cave_restaurants/core/l10n/app_localizations.dart';
 import 'package:cave_restaurants/core/services/backup_service.dart';
+import 'package:cave_restaurants/core/services/backup_product_identity.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 import 'settings_shared.dart';
@@ -323,7 +324,14 @@ class _BackupTabState extends ConsumerState<BackupTab> {
       }
       message = t.tr('backupRestored');
     } catch (e) {
-      message = t.tr('restoreFailed').replaceAll('{error}', '$e');
+      final error = e.toString();
+      final detail =
+          error.contains(BackupProductIdentity.unknown)
+              ? t.tr('backupUnmarkedRecovery')
+              : error.contains(BackupProductIdentity.mismatch)
+              ? t.tr('backupWrongProduct')
+              : error;
+      message = t.tr('restoreFailed').replaceAll('{error}', detail);
     }
     if (!mounted) return;
     setState(() {

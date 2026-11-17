@@ -68,6 +68,7 @@ class _TenderAdapter extends LocalIngredientCheckoutAdapter {
   IngredientPaymentJournalEntry? journal;
   IngredientCheckoutPayload? unpaid;
   Completer<OrderEntity>? resumeGate;
+  Completer<void>? recipeGate;
   bool committed = false;
   bool failPrepare = false;
   IngredientCheckoutPayload? frozen;
@@ -175,14 +176,18 @@ class _TenderAdapter extends LocalIngredientCheckoutAdapter {
       ),
   };
   @override
-  Future<List<IngredientRecipeChoice>> recipes(Set<int> ids) async => [
-    const IngredientRecipeChoice(
-      productId: 99,
-      recipeId: 'recipe-v1',
-      version: 1,
-      summary: 'Flour 50 g per unit',
-    ),
-  ];
+  Future<List<IngredientRecipeChoice>> recipes(Set<int> ids) async {
+    await recipeGate?.future;
+    return [
+      const IngredientRecipeChoice(
+        productId: 99,
+        recipeId: 'recipe-v1',
+        version: 1,
+        summary: 'Flour 50 g per unit',
+      ),
+    ];
+  }
+
   @override
   Future<IngredientCheckoutAttempt> prepare(
     IngredientCheckoutPayload draft,
@@ -321,26 +326,78 @@ void main() {
     expect(tester.takeException(), isNull, reason: "mount");
   }
 
-  Future<void> chooseRecipe(WidgetTester tester) async {
-    await tester.ensureVisible(
-      find.widgetWithIcon(FilledButton, Icons.payment),
-    );
-    await tester.pump();
-    await tester.tap(find.widgetWithIcon(FilledButton, Icons.payment));
-    await drain(tester);
-    expect(find.byType(IngredientRecipeSelectionDialog), findsOneWidget);
-    await tester.tap(find.textContaining('Flour'));
-    await tester.pump();
-    await tester.tap(find.text('Use selected versions'));
-    await drain(tester);
-    // Real native SQLite pre-tender persistence is asynchronous. Wait for its
-    // actual outcome, not just a fixed number of host-test animation frames.
-    for (var i = 0; i < 80 && find.text('Confirm').evaluate().isEmpty; i++) {
+  Future<void> waitForControl(
+    WidgetTester tester,
+    Finder control,
+    String stage,
+  ) async {
+    for (var i = 0; i < 80 && control.evaluate().isEmpty; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 100)),
       );
       await tester.pump(const Duration(milliseconds: 100));
     }
+    expect(control, findsOneWidget, reason: stage);
+  }
+
+  Future<void> chooseRecipe(WidgetTester tester) async {
+    final pay = find.widgetWithIcon(FilledButton, Icons.payment);
+    await waitForControl(
+      tester,
+      pay,
+      'The loaded checkout must render its payment action.',
+    );
+    await tester.ensureVisible(pay);
+    await tester.pump();
+    await waitForControl(
+      tester,
+      pay.hitTestable(),
+      'The table loading overlay must finish before payment.',
+    );
+    expect(tester.widget<FilledButton>(pay).onPressed, isNotNull);
+    await tester.tap(pay.hitTestable());
+
+    final dialog = find.byType(IngredientRecipeSelectionDialog);
+    await waitForControl(
+      tester,
+      dialog,
+      'Checkout must open the recipe selector.',
+    );
+    // The shell is mounted before _load finishes and builds the recipe rows.
+    final flour = find.descendant(
+      of: dialog,
+      matching: find.textContaining('Flour'),
+    );
+    final gate = adapter.recipeGate;
+    if (gate != null && !gate.isCompleted) {
+      // Exercise the loading boundary deterministically rather than depending
+      // on how quickly the native runner happens to resolve the choices.
+      expect(flour, findsNothing);
+      gate.complete();
+    }
+    await waitForControl(
+      tester,
+      flour.hitTestable(),
+      'The loaded selector must offer Flour.',
+    );
+    await tester.tap(flour.hitTestable());
+    await tester.pump();
+    final use = find.descendant(
+      of: dialog,
+      matching: find.text('Use selected versions'),
+    );
+    await waitForControl(
+      tester,
+      use.hitTestable(),
+      'The selected recipe must be usable.',
+    );
+    await tester.tap(use.hitTestable());
+    // Tender appears only after native SQLite completes pre-tender persistence.
+    await waitForControl(
+      tester,
+      find.text('Confirm').hitTestable(),
+      'The confirmed recipe must advance to a payable tender.',
+    );
     expect(
       await tester.runAsync(() => temp.exists()),
       true,
@@ -678,7 +735,17 @@ void main() {
       await mount(tester);
       await splitOne(tester);
       await chooseRecipe(tester);
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(
+        find
+            .descendant(
+              of: find.ancestor(
+                of: find.text('Confirm'),
+                matching: find.byType(AlertDialog),
+              ),
+              matching: find.text('Cancel'),
+            )
+            .hitTestable(),
+      );
       await drain(tester);
       late String originalKey;
       await tester.runAsync(() async {
@@ -766,6 +833,7 @@ void main() {
       tester,
     ) async {
       adapter.resumeGate = Completer<OrderEntity>();
+      adapter.recipeGate = Completer<void>();
       await mount(tester);
       await chooseRecipe(tester);
       await tester.tap(find.text('Confirm'));
@@ -830,7 +898,17 @@ void main() {
     await mount(tester);
     await splitOne(tester);
     await chooseRecipe(tester);
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(
+      find
+          .descendant(
+            of: find.ancestor(
+              of: find.text('Confirm'),
+              matching: find.byType(AlertDialog),
+            ),
+            matching: find.text('Cancel'),
+          )
+          .hitTestable(),
+    );
     await drain(tester);
     expect(adapter.prepares, 0);
     expect(adapter.resumes, 0);

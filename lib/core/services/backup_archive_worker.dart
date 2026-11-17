@@ -1,3 +1,4 @@
+import 'backup_product_identity.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -150,6 +151,10 @@ Future<Map<String, dynamic>> _extractVerified(
         !files.containsKey('restaurants_legacy_disabled.db')) {
       throw const FormatException('Missing database');
     }
+    if (files.containsKey('cave_restaurants.db') &&
+        files.containsKey('restaurants_legacy_disabled.db')) {
+      throw const FormatException(BackupProductIdentity.mismatch);
+    }
     Map<String, dynamic>? manifest;
     final manifestFile = files.remove('backup-manifest.json');
     if (manifestFile != null) {
@@ -159,6 +164,9 @@ Future<Map<String, dynamic>> _extractVerified(
       if (manifest['format'] != 'cave-restaurants-backup' ||
           ![2, 3].contains(manifest['version'])) {
         throw const FormatException('Unsupported backup manifest');
+      }
+      if (manifest.containsKey('metadata') || manifest['version'] == 3) {
+        BackupProductIdentity.requireMatching(manifest['metadata']);
       }
       final expected =
           (manifest['files'] as List)
@@ -174,7 +182,9 @@ Future<Map<String, dynamic>> _extractVerified(
     for (final entry in files.entries) {
       // Backups made by beta builds name the database restaurants_legacy_disabled.db.
       final outputName =
-          entry.key == 'restaurants_legacy_disabled.db' ? 'cave_restaurants.db' : entry.key;
+          entry.key == 'restaurants_legacy_disabled.db'
+              ? 'cave_restaurants.db'
+              : entry.key;
       final outputPath = p.joinAll([destination, ...outputName.split('/')]);
       await File(outputPath).parent.create(recursive: true);
       final output = OutputFileStream(outputPath);
@@ -203,7 +213,9 @@ Future<Map<String, dynamic>> _extractVerified(
       'manifest': manifest,
       'files': [
         for (final name in files.keys)
-          name == 'restaurants_legacy_disabled.db' ? 'cave_restaurants.db' : name,
+          name == 'restaurants_legacy_disabled.db'
+              ? 'cave_restaurants.db'
+              : name,
       ],
       'totalBytes': total,
     };

@@ -391,7 +391,9 @@ void main() {
       final archive = ZipDecoder().decodeBytes(
         await File(zipPath).readAsBytes(),
       );
-      final dbEntry = archive.files.firstWhere((f) => f.name == 'cave_restaurants.db');
+      final dbEntry = archive.files.firstWhere(
+        (f) => f.name == 'cave_restaurants.db',
+      );
       final extractedPath = p.join(tempDir.path, 'extracted.db');
       await File(extractedPath).writeAsBytes(dbEntry.content as List<int>);
 
@@ -566,7 +568,9 @@ void main() {
       final archive = ZipDecoder().decodeBytes(
         await File(zipPath).readAsBytes(),
       );
-      final dbEntry = archive.files.firstWhere((f) => f.name == 'cave_restaurants.db');
+      final dbEntry = archive.files.firstWhere(
+        (f) => f.name == 'cave_restaurants.db',
+      );
       final extractedPath = p.join(tempDir.path, 'extracted_gbp.db');
       await File(extractedPath).writeAsBytes(dbEntry.content as List<int>);
 
@@ -722,26 +726,28 @@ void main() {
       'retention counts days, not files - a busy day never pushes out older days',
       () async {
         await prefs.setInt(BackupService.autoBackupRetentionDaysKey, 3);
-        final dir = await backups.resolveAutoBackupDirectory();
-        for (final name in [
-          'pos_2020-01-01_0200.db',
-          'pos_2020-01-02_0200.db',
-          'pos_2020-01-02_close.db',
-          'pos_2020-01-03_0200.db',
-          'pos_2020-01-03_close.db',
-        ]) {
-          await File(p.join(dir.path, name)).writeAsString('x');
+        await prefs.setString(BackupService.autoBackupTimeKey, '00:00');
+        var now = DateTime(2030, 1, 1, 2);
+        final clocked = BackupService(now: () => now);
+        for (var day = 1; day <= 4; day++) {
+          now = DateTime(2030, 1, day, 2);
+          await clocked.ensureScheduledAutoBackup(prefs);
+          await clocked.backupOnClose(prefs, throwOnFailure: true);
         }
-
-        await backups.backupOnClose(prefs);
-
         final files = await autoFiles();
-        final days = files.map((f) => f.substring(4, 14)).toSet();
-        expect(days, hasLength(3), reason: '$files');
-        expect(days, isNot(contains('2020-01-01')));
-        expect(days, contains('2020-01-02'));
-        expect(files, contains('pos_2020-01-02_0200.db'));
-        expect(files, contains('pos_2020-01-02_close.db'));
+        expect(files, hasLength(6));
+        expect(files.where((name) => name.contains('2030-01-01')), isEmpty);
+        for (final day in ['02', '03', '04']) {
+          final dayFiles = files.where((name) => name.contains('2030-01-$day'));
+          expect(
+            dayFiles.where((name) => name.endsWith('_0200.db')),
+            hasLength(1),
+          );
+          expect(
+            dayFiles.where((name) => name.endsWith('_close.db')),
+            hasLength(1),
+          );
+        }
       },
     );
 
@@ -902,7 +908,9 @@ void main() {
     final changed = Archive();
     for (final file in archive) {
       final bytes =
-          file.name == 'cave_restaurants.db' ? [1, 2, 3] : file.content as List<int>;
+          file.name == 'cave_restaurants.db'
+              ? [1, 2, 3]
+              : file.content as List<int>;
       changed.addFile(ArchiveFile(file.name, bytes.length, bytes));
     }
     await File(zip).writeAsBytes(ZipEncoder().encode(changed));

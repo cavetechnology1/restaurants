@@ -233,7 +233,13 @@ class _BackupHistoryViewerState extends State<BackupHistoryViewer> {
                   ),
                 ],
               ),
-              Text(t.tr('backupHistoryBody')),
+              Text(
+                t.tr(
+                  session != null && metadata.isEmpty
+                      ? 'backupUnmarkedRecovery'
+                      : 'backupHistoryBody',
+                ),
+              ),
               Text(p.basename(widget.source), textDirection: TextDirection.ltr),
               const SizedBox(height: 12),
               if (session != null)

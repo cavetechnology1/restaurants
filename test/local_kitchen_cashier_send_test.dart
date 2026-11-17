@@ -1,5 +1,7 @@
 import 'package:cave_restaurants/core/services/ingredient_payment_journal.dart';
 import 'dart:io';
+import 'package:cave_restaurants/features/restaurant/table_session.dart'
+    show tableCheckoutBusyProvider;
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -161,8 +163,9 @@ void main() {
         ),
       ),
     );
-    await until(t, find.byKey(const Key('local-kitchen-send')));
-    await settle(t);
+    // The table bar can exist underneath the loading overlay. Directly
+    // calling its callback there would exercise an early return, not a Send.
+    await until(t, find.byKey(const Key('local-kitchen-send')).hitTestable());
   }
 
   Future<void> finish(WidgetTester t) async {
@@ -190,6 +193,21 @@ void main() {
       (await t.runAsync(
         () => LocalKitchenTicketStore(db).list(actorId: actor),
       ))!;
+  Future<void> awaitSendCompletion(WidgetTester t) async {
+    // The production lease covers the entire asynchronous DB dispatch and is
+    // released in finally. Verify the real terminal state before querying.
+    for (var i = 0; i < 400 && scope.read(tableCheckoutBusyProvider); i++) {
+      await drain(t);
+    }
+    expect(
+      scope.read(tableCheckoutBusyProvider),
+      false,
+      reason: 'The local Send did not finish.',
+    );
+    await t.pump();
+    expect(t.takeException(), isNull);
+  }
+
   testWidgets(
     'actual Send double activation and screen reopen create one logical ticket with no sale',
     (t) async {
@@ -197,21 +215,26 @@ void main() {
       final button = find.byKey(const Key('local-kitchen-send'));
       final send = t.widget<FilledButton>(button).onPressed!;
       send();
+      expect(
+        scope.read(tableCheckoutBusyProvider),
+        true,
+        reason: 'Send must start on a ready table.',
+      );
       send();
-      await settle(t);
+      await awaitSendCompletion(t);
       var list = await tickets(t);
       expect(list, hasLength(1));
       expect(list.single.lines.single.quantityMicros, 2000000);
       expect(list.single.status, 'queued');
       final key = list.single.ticketId;
-      await t.tap(button);
-      await settle(t);
+      await t.tap(button.hitTestable());
+      await awaitSendCompletion(t);
       expect((await tickets(t)).single.ticketId, key);
       await t.pumpWidget(const SizedBox());
       await settle(t);
       await mount(t);
-      await t.tap(button);
-      await settle(t);
+      await t.tap(button.hitTestable());
+      await awaitSendCompletion(t);
       list = await tickets(t);
       expect(list, hasLength(1));
       expect(list.single.ticketId, key);

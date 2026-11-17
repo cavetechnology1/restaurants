@@ -76,6 +76,8 @@ void main() {
             tester.element(find.byType(BackupHistoryViewer)),
           );
           expect(find.text(t.tr('backupHistoryTitle')), findsOneWidget);
+          expect(find.text(t.tr('backupUnmarkedRecovery')), findsOneWidget);
+          expect(find.text(t.tr('backupHistoryBody')), findsNothing);
           expect(
             find.textContaining(t.tr('backupLegacyVersion')),
             findsWidgets,
