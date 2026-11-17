@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
+import 'cloud_enrollment_attempt_store.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
@@ -64,6 +67,15 @@ class CloudNativeRuntime {
             openBrowser ??
             (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
       ),
+      prepareEnrollmentAttempt: (binding, plan, revision, load) async {
+        final id =
+            sha256
+                .convert(utf8.encode(jsonEncode(binding.toQuery())))
+                .toString();
+        return FileCloudEnrollmentAttemptStore(
+          await intentFile('enrollment-$id'),
+        ).prepare(binding, plan, revision, load);
+      },
       prepareIntent:
           (organization) async => FileCloudInstallationIntentStore(
             await intentFile('installation'),

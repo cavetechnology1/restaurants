@@ -144,7 +144,11 @@ void main() {
         final body = jsonDecode(request.body) as Map;
         actions.add(body['action'] as String);
         final route =
-            wire[body['action'] == 'catalog.plans' ? 'plans' : 'accepted']
+            wire[body['action'] == 'catalog.plans'
+                    ? 'plans'
+                    : body['action'] == 'catalog.enrollmentContext'
+                    ? 'enrollmentContext'
+                    : 'accepted']
                 as Map;
         return http.Response(
           jsonEncode(route['body']),
@@ -153,6 +157,7 @@ void main() {
         );
       });
       final gateway = HttpCloudPlanGateway(
+        prepareEnrollmentAttempt: (b, p, r, load) => load(),
         origin: Uri.parse('https://cloud.example.test'),
         accountsAudience: 'https://cloud.example.test',
         accountsClientId: 'fake-native-client',
@@ -169,12 +174,16 @@ void main() {
       expect(journey.catalog?.plans.single.id, 'standard');
       await journey.requestPending('standard');
       expect(journey.pending, true);
-      expect(actions, ['catalog.plans', 'catalog.accept']);
+      expect(actions, [
+        'catalog.plans',
+        'catalog.enrollmentContext',
+        'catalog.accept',
+      ]);
       expect(await provider.signOut(), true);
       expect(journey.connected, false);
       expect(journey.catalog, null);
       await journey.load();
-      expect(actions, hasLength(2));
+      expect(actions, hasLength(3));
       expect(journey.offlineAvailable, true);
       journey.dispose();
       client.close();

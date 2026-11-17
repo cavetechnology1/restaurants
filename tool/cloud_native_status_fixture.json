@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "5bcafafc7d94b4c09e580b0b005d219017000850",
+  "sourceCommit": "0076ad0fd34319cd72e7025db09c043be4df8767",
   "identityBoundary": "createNativeRuntime + actual Accounts transport/verifier (fake HTTP/OIDC; no live authentication)",
   "reconciled": {
     "status": 200,
@@ -167,6 +167,21 @@
           }
         }
       ]
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    }
+  },
+  "enrollmentContext": {
+    "status": 200,
+    "body": {
+      "organization": "org",
+      "product": "restaurants",
+      "instance": "register",
+      "generation": 0
     },
     "headers": {
       "Content-Type": "application/json",

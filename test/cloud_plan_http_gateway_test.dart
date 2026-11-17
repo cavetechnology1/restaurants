@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+// ignore: avoid_relative_lib_imports
+import '../lib/core/services/cloud_enrollment_attempt_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -65,9 +67,12 @@ void main() {
   CloudPlanJourney journey(
     http.Client client, {
     Duration timeout = const Duration(seconds: 1),
+    CloudEnrollmentAttempt? prepare,
   }) => CloudPlanJourney(
     binding: binding,
     gateway: HttpCloudPlanGateway(
+      prepareEnrollmentAttempt:
+          prepare ?? (binding, plan, revision, load) async => 0,
       origin: Uri.parse('https://cloud.example.test'),
       accountsAudience: 'https://cloud.example.test',
       accountsClientId: 'fake-client',
@@ -78,12 +83,91 @@ void main() {
     ),
   );
   test(
+    'gateway pins actual context before accept and never refreshes uncertain retry',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('gateway-attempt-');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/attempt.json');
+      var contexts = 0, accepts = 0;
+      Future<int> prepare(
+        CloudProductBinding b,
+        String p,
+        int r,
+        Future<int> Function() load,
+      ) => FileCloudEnrollmentAttemptStore(file).prepare(b, p, r, load);
+      final client = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map;
+        if (body['action'] == 'catalog.plans') return replay('plans');
+        if (body['action'] == 'catalog.enrollmentContext') {
+          contexts++;
+          return http.Response(
+            jsonEncode({
+              'organization': binding.organization,
+              'product': binding.product,
+              'instance': binding.instance,
+              'generation': 7,
+            }),
+            200,
+            headers: {
+              'content-type': 'application/json',
+              'cache-control': 'no-store',
+            },
+          );
+        }
+        expect(body['action'], 'catalog.accept');
+        expect(body['expectedGeneration'], 7);
+        expect(await file.exists(), true);
+        accepts++;
+        return http.Response('{}', 503);
+      });
+      final first = journey(client, prepare: prepare);
+      await first.load();
+      await first.requestPending('standard');
+      expect(first.pending, false);
+      final reopened = journey(client, prepare: prepare);
+      await reopened.load();
+      await reopened.requestPending('standard');
+      expect(contexts, 1);
+      expect(accepts, 2);
+    },
+  );
+  test('wrong context never persists an attempt or sends accept', () async {
+    var accepts = 0;
+    final j = journey(
+      MockClient((request) async {
+        final body = jsonDecode(request.body) as Map;
+        if (body['action'] == 'catalog.plans') return replay('plans');
+        if (body['action'] == 'catalog.accept') accepts++;
+        return http.Response(
+          jsonEncode({
+            'organization': 'foreign',
+            'product': binding.product,
+            'instance': binding.instance,
+            'generation': 0,
+          }),
+          200,
+          headers: {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+          },
+        );
+      }),
+      prepare: (b, p, r, load) => load(),
+    );
+    await j.load();
+    await j.requestPending('standard');
+    expect(accepts, 0);
+  });
+  test(
     'actual catalog and pending acceptance exact command shape, one explicit write',
     () async {
       final bodies = <Map>[];
       final j = journey(
         MockClient((r) async {
-          expect(r.url.toString(), 'https://cloud.example.test/native/restaurants/v1/commands');
+          expect(
+            r.url.toString(),
+            'https://cloud.example.test/native/restaurants/v1/commands',
+          );
           expect(r.method, 'POST');
           expect(r.followRedirects, false);
           expect(r.maxRedirects, 0);
@@ -107,6 +191,7 @@ void main() {
       expect(j.pending, true);
       expect(bodies.last, {
         'action': 'catalog.accept',
+        'expectedGeneration': 0,
         ...binding.toQuery(),
         'plan': 'standard',
         'revision': 1,

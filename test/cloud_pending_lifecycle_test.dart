@@ -57,6 +57,7 @@ void main() {
     wait = null;
     status = 'pending';
     final gateway = HttpCloudPlanGateway(
+      prepareEnrollmentAttempt: (binding, plan, revision, load) async => 0,
       origin: Uri.parse('https://cloud.cave.technology'),
       accountsAudience: 'https://cloud.cave.technology',
       accountsClientId: 'fake',

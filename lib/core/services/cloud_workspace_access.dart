@@ -15,6 +15,7 @@ class CloudWorkspaceAccess {
     required this.prepareIntent,
     this.prepareOrganizationIntent,
     this.rotateCanceledIntent,
+    CloudEnrollmentAttempt? prepareEnrollmentAttempt,
     DateTime Function()? now,
   }) {
     if (!{'pos', 'restaurants'}.contains(product)) {
@@ -33,6 +34,7 @@ class CloudWorkspaceAccess {
       accountsClientId: 'cave-$product-native',
       sessions: sessions,
       httpClient: httpClient,
+      prepareEnrollmentAttempt: prepareEnrollmentAttempt,
       now: now,
     );
   }

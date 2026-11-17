@@ -94,3 +94,15 @@ Verified paid settlement, signed offline entitlements, paid-feature enforcement,
 real payment races, release installers and power-cut acceptance remain separate
 implementation/qualification gates. Pending/canceled unsigned status does not
 provide a paid license. Free offline operation must remain independent.
+
+
+### Pending generation fencing
+Native pending accepts require a server-observed installation generation. Before
+sending, the client durably pins the exact plan, revision, subscription and
+generation in a non-secret app-private attempt file. Restart/uncertain retry
+reuses that descriptor, never rebasing to a newer generation. Malformed records
+and surviving temporary files fail closed. A stale generation after cancellation
+is rejected server-side; cancellation does not reset it. These files are
+single-isolate storage with no claimed power-cut or multi-isolate guarantee.
+Free offline usage and default-off native setup are unchanged. No payment or
+paid entitlement is initiated. Live desktop/transport qualification is separate.

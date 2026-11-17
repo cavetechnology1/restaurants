@@ -5,6 +5,14 @@ import 'cloud_commercial_status.dart';
 import 'cloud_plan_journey.dart';
 import 'cloud_status_http_transport.dart';
 
+typedef CloudEnrollmentAttempt =
+    Future<int> Function(
+      CloudProductBinding binding,
+      String plan,
+      int revision,
+      Future<int> Function() loadGeneration,
+    );
+
 /// Unwired command gateway. A trusted, separately qualified Cave Accounts broker
 /// must supply leases. Enrollment writes only pending records, never payment or
 /// entitlement. Timeout can leave a pending write uncertain; never auto-retry.
@@ -16,6 +24,7 @@ class HttpCloudPlanGateway
     required this.accountsClientId,
     required this.sessions,
     required this.httpClient,
+    this.prepareEnrollmentAttempt,
     DateTime Function()? now,
     this.timeout = const Duration(seconds: 8),
   }) : origin = origin,
@@ -42,6 +51,7 @@ class HttpCloudPlanGateway
   final String accountsAudience, accountsClientId;
   final CloudSessionProvider sessions;
   final http.Client httpClient;
+  final CloudEnrollmentAttempt? prepareEnrollmentAttempt;
   final DateTime Function() now;
   final Duration timeout;
   static const maxResponseBytes = 300000;
@@ -87,8 +97,37 @@ class HttpCloudPlanGateway
       throw const CloudStatusUnavailable();
     }
     _validateBinding(binding);
+    final prepare = prepareEnrollmentAttempt;
+    if (prepare == null || !operation.current) {
+      throw const CloudStatusUnavailable();
+    }
+    final generation = await prepare(binding, plan, revision, () async {
+      final context = await _send(binding.product, () => operation.current, {
+        'action': 'catalog.enrollmentContext',
+        'organization': binding.organization,
+        'product': binding.product,
+        'instance': binding.instance,
+      });
+      if ((context.keys.toList()..sort()).join(',') !=
+              'generation,instance,organization,product' ||
+          context['organization'] != binding.organization ||
+          context['product'] != binding.product ||
+          context['instance'] != binding.instance ||
+          context['generation'] is! int ||
+          (context['generation'] as int) < 0 ||
+          (context['generation'] as int) >= 9007199254740991) {
+        throw const CloudStatusUnavailable();
+      }
+      return context['generation'] as int;
+    });
+    if (!operation.current ||
+        generation < 0 ||
+        generation >= 9007199254740991) {
+      throw const CloudStatusUnavailable();
+    }
     final result = await _send(binding.product, () => operation.current, {
       'action': 'catalog.accept',
+      'expectedGeneration': generation,
       ...binding.toQuery(),
       'plan': plan,
       'revision': revision,
