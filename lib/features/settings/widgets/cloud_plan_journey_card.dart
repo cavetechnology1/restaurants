@@ -86,8 +86,10 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
         builder:
             (context) => AlertDialog(
               title: Text(t('Request this plan?', 'طلب هذه الخطة؟')),
-              content: Text(
-                '${plan.name}\n${price(plan)}\n\n${t('This sends a pending enrollment request only. No payment is collected and no paid features are activated.', 'يُرسل طلب اشتراك قيد الانتظار فقط. لن يُحصّل أي مبلغ ولن تُفعّل ميزات مدفوعة.')}',
+              content: SingleChildScrollView(
+                child: Text(
+                  '${plan.name}\n${price(plan)}\n${t('Organization', 'المؤسسة')}: ${j.binding.organization}\n${t('Product', 'المنتج')}: ${j.binding.product}\n${t('Installation', 'التثبيت')}: ${j.binding.instance}\n${t('Catalog version', 'إصدار الخطط')}: ${catalog!.revision}\n${t('Plan reference', 'مرجع الخطة')}: ${plan.id}\n${plan.limits.entries.map((e) => '${e.key}: ${e.value} ${plan.limitUnits[e.key]}').join('\n')}\n\n${t('This sends a pending enrollment request only. No payment is collected and no paid features are activated.', 'يُرسل طلب اشتراك قيد الانتظار فقط. لن يُحصّل أي مبلغ ولن تُفعّل ميزات مدفوعة.')}',
+                ),
               ),
               actions: [
                 TextButton(
@@ -313,6 +315,13 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
                     'لم تُنشر خطط عبر الإنترنت بعد. يبقى العمل المجاني دون اتصال متاحاً.',
                   ),
                 ),
+              if (j.catalog?.published == true && j.catalog!.plans.isEmpty)
+                Text(
+                  t(
+                    'No plans are available for this organization in this catalog version. Refresh later or contact your administrator. Free offline remains available.',
+                    'لا توجد خطط متاحة لهذه المؤسسة في هذا الإصدار. حدّث لاحقاً أو تواصل مع المسؤول. يبقى العمل المجاني دون اتصال متاحاً.',
+                  ),
+                ),
               if (j.busy) const LinearProgressIndicator(),
               if (j.canceled && widget.onNewRequest != null)
                 TextButton(
@@ -363,7 +372,9 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
                       Text(price(p)),
                       if (p.features.isNotEmpty) Text(p.features.join(' · ')),
                       for (final limit in p.limits.entries)
-                        Text('${limit.key}: ${limit.value}'),
+                        Text(
+                          '${limit.key}: ${limit.value} ${p.limitUnits[limit.key]}',
+                        ),
                       OutlinedButton(
                         key: Key('cloud-request-${p.id}'),
                         onPressed:

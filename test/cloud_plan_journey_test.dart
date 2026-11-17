@@ -109,6 +109,8 @@ void main() {
     expect(c.plans.single.amount, 100);
     expect(() => c.plans.clear(), throwsUnsupportedError);
     expect(() => c.plans.single.limits.clear(), throwsUnsupportedError);
+    expect(c.plans.single.limitUnits, {'registers': 'register'});
+    expect(() => c.plans.single.limitUnits.clear(), throwsUnsupportedError);
     for (final mutation in [
       catalog()..['product'] = 'other',
       catalog()..['revision'] = 0,

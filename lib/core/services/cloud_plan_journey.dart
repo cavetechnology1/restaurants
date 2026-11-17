@@ -41,12 +41,15 @@ class CloudCatalogPlan {
     this.billing,
     List<String> features,
     Map<String, int> limits,
+    Map<String, String> limitUnits,
   ) : features = List.unmodifiable(features),
-      limits = Map.unmodifiable(limits);
+      limits = Map.unmodifiable(limits),
+      limitUnits = Map.unmodifiable(limitUnits);
   final String id, name, currency, billing;
   final int amount, exponent;
   final List<String> features;
   final Map<String, int> limits;
+  final Map<String, String> limitUnits;
   // Display only. No feature-unlock or payment API.
 }
 
@@ -87,7 +90,7 @@ class CloudPlanCatalog {
         plans.length > 50) {
       _bad();
     }
-    final kinds = <String, String>{};
+    final kinds = <String, String>{}, units = <String, String>{};
     for (final v in caps) {
       final c = _map(v, 'id,kind,unit'), id = _id((v as Map)['id']);
       if (kinds.containsKey(id) ||
@@ -100,6 +103,7 @@ class CloudPlanCatalog {
         _bad();
       }
       kinds[id] = c['kind'] as String;
+      if (c['kind'] == 'quantity') units[id] = c['unit'] as String;
     }
     final seen = <String>{}, parsed = <CloudCatalogPlan>[];
     for (final v in plans) {
@@ -151,6 +155,7 @@ class CloudPlanCatalog {
           p['billing'],
           features,
           limits,
+          {for (final key in limits.keys) key: units[key]!},
         ),
       );
     }

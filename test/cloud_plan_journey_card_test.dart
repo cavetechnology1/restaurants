@@ -14,7 +14,7 @@ class Fake implements CloudPlanGateway {
   @override
   String? sessionGeneration = 'A';
   int requests = 0, lists = 0;
-  bool unpublished = false;
+  bool unpublished = false, empty = false;
   @override
   Future<Object?> plans(CloudProductBinding b, CloudPlanOperation op) async {
     lists++;
@@ -26,7 +26,10 @@ class Fake implements CloudPlanGateway {
         'availability': 'not_published',
       };
     }
-    return wire['plans']['body'];
+    return {
+      ...Map<String, dynamic>.from(wire['plans']['body']),
+      if (empty) 'plans': <Object?>[],
+    };
   }
 
   @override
@@ -94,9 +97,16 @@ void main() {
   ) async {
     await load(t);
     expect(find.text('1.00 USD · monthly'), findsOneWidget);
+    expect(find.text('registers: 2 register'), findsOneWidget);
     await t.tap(find.byKey(const Key('cloud-request-standard')));
     await t.pumpAndSettle();
     expect(gateway.requests, 0);
+    expect(
+      find.textContaining('Organization: ${journey.binding.organization}'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Catalog version: 1'), findsOneWidget);
+    expect(find.textContaining('Plan reference: standard'), findsOneWidget);
     await t.tap(find.widgetWithText(FilledButton, 'Request plan'));
     await t.pumpAndSettle();
     expect(gateway.requests, 1);
@@ -162,6 +172,19 @@ void main() {
     await t.pumpAndSettle();
     expect(gateway.requests, 1);
   });
+  testWidgets(
+    'published empty catalog gives honest next step without enrollment',
+    (t) async {
+      gateway.empty = true;
+      await load(t);
+      expect(
+        find.textContaining('No plans are available for this organization'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('cloud-request-standard')), findsNothing);
+      expect(gateway.requests, 0);
+    },
+  );
   testWidgets('unpublished catalog stays offline with no request button', (
     t,
   ) async {
