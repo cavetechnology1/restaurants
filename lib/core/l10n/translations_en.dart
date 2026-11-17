@@ -1258,6 +1258,11 @@ const translationsEn = <String, String>{
   'noOrdersData': 'No orders data for this period.',
 
   // ── Company Info / Footer ─────────────────
+  'companyLinkNotConfigured': 'Not configured for this product',
+  'companyContactOpenFailed':
+      'Could not open this contact. You can copy the contact details instead.',
+  'companyContactCopyFailed':
+      'Could not copy the contact details. Try again.',
   'companyInfo': 'Company Information',
   'website': 'Website',
   'whatsapp': 'WhatsApp',
@@ -1272,6 +1277,8 @@ const translationsEn = <String, String>{
   'howToUse': 'How to use',
   'appUpdates': 'App Updates',
   'appUpdatesDesc': 'Check for a newer version from the official update feed.',
+  'appUpdatesUnavailable': 'Update checks unavailable',
+  'appUpdatesUnavailableDesc': 'No update feed is configured for this build. Its update status has not been checked.',
   'checkForUpdates': 'Check for Updates',
   'checkingForUpdates': 'Checking for updates...',
   'appUpToDate': 'You are up to date',

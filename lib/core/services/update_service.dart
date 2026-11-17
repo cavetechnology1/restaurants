@@ -4,7 +4,13 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 
-enum UpdateCheckStatus { upToDate, updateAvailable, updateRequired, error }
+enum UpdateCheckStatus {
+  upToDate,
+  updateAvailable,
+  updateRequired,
+  error,
+  unavailable,
+}
 
 class UpdateCheckResult {
   const UpdateCheckResult({
@@ -37,14 +43,31 @@ class UpdateService {
     return (payload['download_url'] ?? '').toString().trim();
   }
 
-  static const String defaultManifestUrl =
-      'https://disabled.invalid';
+  static const String defaultManifestUrl = 'https://disabled.invalid';
+
+  /// Whether this build has a configured default update feed. Explicit URLs
+  /// passed to [checkForUpdates] still use the existing manifest checker.
+  bool get isConfigured => !_isUnconfiguredManifest(defaultManifestUrl);
+
+  static bool _isUnconfiguredManifest(String manifestUrl) {
+    final value = manifestUrl.trim();
+    return value.isEmpty || Uri.tryParse(value)?.host == 'disabled.invalid';
+  }
 
   Future<UpdateCheckResult> checkForUpdates({
     String manifestUrl = defaultManifestUrl,
   }) async {
     final packageInfo = await PackageInfo.fromPlatform();
     final currentVersion = packageInfo.version.trim();
+
+    // The placeholder is not an update authority. Do not contact it or claim
+    // the installed version is current when no feed has been configured.
+    if (_isUnconfiguredManifest(manifestUrl)) {
+      return UpdateCheckResult(
+        status: UpdateCheckStatus.unavailable,
+        currentVersion: currentVersion,
+      );
+    }
 
     try {
       final uri = Uri.parse(manifestUrl);

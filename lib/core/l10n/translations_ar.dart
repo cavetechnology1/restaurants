@@ -1251,6 +1251,11 @@ const translationsAr = <String, String>{
   'noOrdersData': 'لا توجد بيانات طلبات لهذه الفترة.',
 
   // ── Company Info / Footer ─────────────────
+  'companyLinkNotConfigured': 'غير مهيأ لهذا المنتج',
+  'companyContactOpenFailed':
+      'تعذر فتح جهة الاتصال. يمكنك نسخ بيانات الاتصال بدلاً من ذلك.',
+  'companyContactCopyFailed':
+      'تعذر نسخ بيانات الاتصال. حاول مرة أخرى.',
   'companyInfo': 'معلومات الشركة',
   'website': 'الموقع الإلكتروني',
   'whatsapp': 'واتساب',
@@ -1265,6 +1270,8 @@ const translationsAr = <String, String>{
   'howToUse': 'طريقة الاستخدام',
   'appUpdates': 'تحديثات التطبيق',
   'appUpdatesDesc': 'تحقق من وجود إصدار أحدث من مصدر التحديث الرسمي.',
+  'appUpdatesUnavailable': 'التحقق من التحديثات غير متاح',
+  'appUpdatesUnavailableDesc': 'لم يتم إعداد مصدر تحديث لهذا الإصدار. لم يتم التحقق من حالة تحديثه.',
   'checkForUpdates': 'التحقق من التحديثات',
   'checkingForUpdates': 'جارٍ التحقق من التحديثات...',
   'appUpToDate': 'تطبيقك محدث',

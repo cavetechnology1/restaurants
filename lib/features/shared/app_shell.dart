@@ -54,135 +54,10 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     super.dispose();
   }
 
-  Future<void> _openUrl(String url) async {
-    final uri = Uri.parse(url);
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
-
-  Future<void> _showCompanyInfoDialog(
-    BuildContext context,
-    AppLocalizations t,
-  ) async {
-    await showDialog(
+  Future<void> _showCompanyInfoDialog(BuildContext context) async {
+    await showDialog<void>(
       context: context,
-      builder:
-          (ctx) => AlertDialog(
-            title: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Image.asset(
-                    'assets/images/cave_logo.png',
-                    width: 28,
-                    height: 28,
-                    errorBuilder: (_, __, ___) => const Icon(Icons.info),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(t.tr('companyInfo')),
-              ],
-            ),
-            content: SizedBox(
-              width: 420,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    t.tr('brandDisplay'),
-                    style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  _InfoRow(
-                    icon: Icons.language,
-                    label: t.tr('website'),
-                    value: 'https://disabled.invalid',
-                    onTap: () => _openUrl('https://disabled.invalid'),
-                  ),
-                  _InfoRow(
-                    icon: Icons.email,
-                    label: t.tr('email'),
-                    value: 'info@cave.technology',
-                    onTap: () => _openUrl('mailto:info@cave.technology'),
-                  ),
-                  _InfoRow(
-                    icon: Icons.phone,
-                    label: t.tr('phone'),
-                    value: '+96181804403',
-                    forceLtr: true,
-                    onTap: () => _openUrl('tel:+96181804403'),
-                  ),
-                  _InfoRow(
-                    icon: Icons.chat,
-                    label: t.tr('whatsapp'),
-                    value: '+96181804403',
-                    forceLtr: true,
-                    onTap: () => _openUrl('https://wa.me/96181804403'),
-                  ),
-                  _InfoRow(
-                    icon: Icons.alternate_email,
-                    label: t.tr('socialMediaHandles'),
-                    value: '@cavetechnology',
-                    forceLtr: true,
-                  ),
-                  _InfoRow(
-                    icon: Icons.business,
-                    label: t.tr('linkedin'),
-                    value: '@cavetechnology',
-                    forceLtr: true,
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed:
-                            () => _openUrl('https://disabled.invalid'),
-                        icon: const Icon(Icons.gavel, size: 16),
-                        label: Text(t.tr('terms')),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed:
-                            () =>
-                                _openUrl('https://disabled.invalid'),
-                        icon: const Icon(Icons.privacy_tip, size: 16),
-                        label: Text(t.tr('privacy')),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '${t.tr('appVersion')}: $_appVersion',
-                    style: Theme.of(ctx).textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton.icon(
-                onPressed: () async {
-                  await Clipboard.setData(
-                    const ClipboardData(
-                      text:
-                          'https://disabled.invalid',
-                    ),
-                  );
-                  if (ctx.mounted) {
-                    CaveToast.show(ctx, t.tr('copied'));
-                  }
-                },
-                icon: const Icon(Icons.copy, size: 16),
-                label: Text(t.tr('copy')),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(t.tr('close')),
-              ),
-            ],
-          ),
+      builder: (_) => _CompanyInfoDialog(appVersion: _appVersion),
     );
   }
 
@@ -366,7 +241,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                 Flexible(
                   child: InkWell(
                     borderRadius: BorderRadius.circular(8),
-                    onTap: () => _showCompanyInfoDialog(context, t),
+                    onTap: () => _showCompanyInfoDialog(context),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -422,7 +297,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
               message: isExtended ? '' : shopName,
               child: InkWell(
                 borderRadius: BorderRadius.circular(CaveTokens.radiusMd),
-                onTap: () => _showCompanyInfoDialog(context, t),
+                onTap: () => _showCompanyInfoDialog(context),
                 child: Container(
                   padding: EdgeInsets.all(isExtended ? 8 : 6),
                   decoration: BoxDecoration(
@@ -1143,6 +1018,202 @@ class _SidebarNavItem extends StatelessWidget {
   }
 }
 
+class _CompanyInfoDialog extends StatefulWidget {
+  const _CompanyInfoDialog({required this.appVersion});
+
+  final String appVersion;
+
+  @override
+  State<_CompanyInfoDialog> createState() => _CompanyInfoDialogState();
+}
+
+class _CompanyInfoDialogState extends State<_CompanyInfoDialog> {
+  static const _email = 'info@cave.technology';
+  static const _phone = '+96181804403';
+  static const _handle = '@cavetechnology';
+  String? _failedContactUrl;
+  int _contactAttempt = 0;
+  bool _copyFailed = false;
+  int _copyAttempt = 0;
+
+  Future<void> _openContact(String url) async {
+    final attempt = ++_contactAttempt;
+    var opened = false;
+    try {
+      opened = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      // A missing desktop handler or plugin failure is a recoverable UI state.
+    }
+    if (!mounted || attempt != _contactAttempt) return;
+    setState(() => _failedContactUrl = opened ? null : url);
+  }
+
+  Future<void> _copyContacts(AppLocalizations t) async {
+    final attempt = ++_copyAttempt;
+    try {
+      await Clipboard.setData(
+        ClipboardData(
+          text: [
+            t.tr('brandDisplay'),
+            '${t.tr('email')}: $_email',
+            '${t.tr('phone')}: $_phone',
+            '${t.tr('whatsapp')}: $_phone',
+            '${t.tr('socialMediaHandles')}: $_handle',
+            '${t.tr('linkedin')}: $_handle',
+            '${t.tr('appVersion')}: ${widget.appVersion}',
+          ].join('\n'),
+        ),
+      );
+    } catch (_) {
+      if (mounted && attempt == _copyAttempt) {
+        setState(() => _copyFailed = true);
+      }
+      return;
+    }
+    if (!mounted || attempt != _copyAttempt) return;
+    setState(() => _copyFailed = false);
+    CaveToast.show(context, t.tr('copied'));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final unavailable = t.tr('companyLinkNotConfigured');
+
+    Widget contact({
+      required IconData icon,
+      required String label,
+      required String value,
+      required String url,
+    }) => _InfoRow(
+      icon: icon,
+      label: t.tr(label),
+      value: value,
+      forceLtr: true,
+      onTap: () => _openContact(url),
+      errorText:
+          _failedContactUrl == url ? t.tr('companyContactOpenFailed') : null,
+    );
+
+    return AlertDialog(
+      // Title and content share a scroll view; actions remain reachable at
+      // narrow desktop sizes and with large English or Arabic text.
+      scrollable: true,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      title: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.asset(
+              'assets/images/cave_logo.png',
+              width: 28,
+              height: 28,
+              errorBuilder: (_, __, ___) => const Icon(Icons.info),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: Text(t.tr('companyInfo'))),
+        ],
+      ),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              t.tr('brandDisplay'),
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            // These product links are not configured in this independent
+            // snapshot. Do not launch placeholders or imply legal readiness.
+            _InfoRow(
+              icon: Icons.language,
+              label: t.tr('website'),
+              value: unavailable,
+            ),
+            contact(
+              icon: Icons.email,
+              label: 'email',
+              value: _email,
+              url: 'mailto:$_email',
+            ),
+            contact(
+              icon: Icons.phone,
+              label: 'phone',
+              value: _phone,
+              url: 'tel:$_phone',
+            ),
+            contact(
+              icon: Icons.chat,
+              label: 'whatsapp',
+              value: _phone,
+              url: 'https://wa.me/96181804403',
+            ),
+            _InfoRow(
+              icon: Icons.alternate_email,
+              label: t.tr('socialMediaHandles'),
+              value: _handle,
+              forceLtr: true,
+            ),
+            _InfoRow(
+              icon: Icons.business,
+              label: t.tr('linkedin'),
+              value: _handle,
+              forceLtr: true,
+            ),
+            const SizedBox(height: 8),
+            _InfoRow(
+              icon: Icons.gavel,
+              label: t.tr('terms'),
+              value: unavailable,
+            ),
+            _InfoRow(
+              icon: Icons.privacy_tip,
+              label: t.tr('privacy'),
+              value: unavailable,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${t.tr('appVersion')}: ${widget.appVersion}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        if (_copyFailed)
+          SizedBox(
+            width: double.infinity,
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                t.tr('companyContactCopyFailed'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          ),
+        TextButton.icon(
+          onPressed: () => _copyContacts(t),
+          icon: const Icon(Icons.copy, size: 16),
+          label: Text(t.tr('copy')),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(t.tr('close')),
+        ),
+      ],
+    );
+  }
+}
+
 class _InfoRow extends StatelessWidget {
   const _InfoRow({
     required this.icon,
@@ -1150,6 +1221,7 @@ class _InfoRow extends StatelessWidget {
     required this.value,
     this.forceLtr = false,
     this.onTap,
+    this.errorText,
   });
 
   final IconData icon;
@@ -1157,6 +1229,7 @@ class _InfoRow extends StatelessWidget {
   final String value;
   final bool forceLtr;
   final VoidCallback? onTap;
+  final String? errorText;
 
   @override
   Widget build(BuildContext context) {
@@ -1165,10 +1238,23 @@ class _InfoRow extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       leading: Icon(icon, size: 18),
       title: Text(label, style: Theme.of(context).textTheme.labelMedium),
-      subtitle: Directionality(
-        textDirection:
-            forceLtr ? TextDirection.ltr : Directionality.of(context),
-        child: Text(value),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Directionality(
+            textDirection:
+                forceLtr ? TextDirection.ltr : Directionality.of(context),
+            child: Text(value),
+          ),
+          if (errorText != null)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                errorText!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+        ],
       ),
       trailing:
           onTap == null

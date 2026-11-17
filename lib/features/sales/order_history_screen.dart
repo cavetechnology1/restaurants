@@ -78,9 +78,12 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
             .getById(order.customerId!);
         phone = customer?.phone;
       }
+      if (!mounted) return;
       final orders = ref.read(orderServiceProvider);
       final items = await orders.getItems(order.id);
+      if (!mounted) return;
       final tenders = await orders.getTenders(order.id);
+      if (!mounted) return;
       final card = await LoyaltyCache.forPhone(phone);
       if (!mounted) return;
       await sendReceiptOnWhatsApp(

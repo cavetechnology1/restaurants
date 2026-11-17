@@ -160,10 +160,7 @@ final silentUpdateCheckProvider = FutureProvider<UpdateCheckResult?>((
 ) async {
   try {
     final result = await ref.read(updateServiceProvider).checkForUpdates();
-    if (result.status == UpdateCheckStatus.error ||
-        result.status == UpdateCheckStatus.upToDate) {
-      return null;
-    }
+    if (!result.hasUpdate) return null;
     if (result.status == UpdateCheckStatus.updateAvailable) {
       final skipped = await ref
           .read(preferencesServiceProvider)

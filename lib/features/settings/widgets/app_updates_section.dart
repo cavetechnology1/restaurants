@@ -44,6 +44,7 @@ class AppUpdatesSection extends ConsumerWidget {
       UpdateCheckStatus.updateAvailable => t.tr('updateAvailable'),
       UpdateCheckStatus.updateRequired => t.tr('updateRequired'),
       UpdateCheckStatus.error => t.tr('updateCheckFailed'),
+      UpdateCheckStatus.unavailable => t.tr('appUpdatesUnavailable'),
     };
 
     final details = <String>[
@@ -87,6 +88,7 @@ class AppUpdatesSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
+    final isConfigured = ref.watch(updateServiceProvider).isConfigured;
     return SingleChildScrollView(
       padding: kSettingsPagePadding,
       child: Center(
@@ -94,13 +96,20 @@ class AppUpdatesSection extends ConsumerWidget {
           constraints: const BoxConstraints(maxWidth: 500),
           child: SettingsSectionCard(
             title: t.tr('appUpdates'),
-            subtitle: t.tr('appUpdatesDesc'),
+            subtitle: t.tr(
+              isConfigured ? 'appUpdatesDesc' : 'appUpdatesUnavailableDesc',
+            ),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: OutlinedButton.icon(
-                onPressed: () => _checkForUpdates(context, ref),
+                onPressed:
+                    isConfigured ? () => _checkForUpdates(context, ref) : null,
                 icon: const Icon(Icons.system_update_alt),
-                label: Text(t.tr('checkForUpdates')),
+                label: Text(
+                  t.tr(
+                    isConfigured ? 'checkForUpdates' : 'appUpdatesUnavailable',
+                  ),
+                ),
               ),
             ),
           ),
