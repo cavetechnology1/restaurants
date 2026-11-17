@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cave_restaurants/core/services/product_stock_config.dart';
 import 'package:cave_restaurants/core/services/order_stock_provenance.dart';
 import 'dart:convert';
@@ -66,6 +67,7 @@ class _TenderAdapter extends LocalIngredientCheckoutAdapter {
   bool failBegin = false;
   IngredientPaymentJournalEntry? journal;
   IngredientCheckoutPayload? unpaid;
+  Completer<OrderEntity>? resumeGate;
   bool committed = false;
   bool failPrepare = false;
   IngredientCheckoutPayload? frozen;
@@ -200,6 +202,7 @@ class _TenderAdapter extends LocalIngredientCheckoutAdapter {
   Future<OrderEntity> resume({required String expectedRequestKey}) async {
     expect(expectedRequestKey, 'fresh-key');
     resumes++;
+    if (resumeGate != null) return resumeGate!.future;
     committed = true;
     return _receipt;
   }
@@ -439,6 +442,17 @@ void main() {
       await chooseRecipe(tester);
       await tester.tap(find.text('Confirm'));
       await drain(tester);
+      // Wait for real SQLite completion, not a fixed host-speed assumption.
+      for (
+        var i = 0;
+        i < 80 && find.text('Review recorded receipt').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       expect(find.text('Review recorded receipt'), findsOneWidget);
       await tester.runAsync(() async {
         final db = AppDatabase.instance.db;
@@ -747,6 +761,32 @@ void main() {
       await unmount(tester);
     },
   );
+  for (final disposeScope in [false, true]) {
+    testWidgets('late checkout releases only a live scope: $disposeScope', (
+      tester,
+    ) async {
+      adapter.resumeGate = Completer<OrderEntity>();
+      await mount(tester);
+      await chooseRecipe(tester);
+      await tester.tap(find.text('Confirm'));
+      await drain(tester);
+      expect(adapter.resumes, 1);
+      final lease = container.read(tableCheckoutBusyProvider.notifier);
+      expect(lease.state, true);
+      await tester.pumpWidget(const SizedBox());
+      await drain(tester);
+      if (disposeScope) {
+        container.dispose();
+        disposed = true;
+      }
+      adapter.resumeGate!.complete(_receipt);
+      await drain(tester);
+      expect(tester.takeException(), isNull);
+      if (!disposeScope) expect(lease.state, false);
+      expect(adapter.resumes, 1);
+      if (!disposeScope) await unmount(tester);
+    });
+  }
   testWidgets('full table checkout freezes whole bill and empty remainder', (
     tester,
   ) async {

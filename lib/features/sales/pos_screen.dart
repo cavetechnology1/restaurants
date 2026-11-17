@@ -2206,7 +2206,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
     try {
       await _checkoutFlight.run(_completeCheckout);
     } finally {
-      lease.state = false;
+      if (lease.mounted) lease.state = false;
       if (mounted && _ingredientLocked) {
         await _checkIngredientRecovery();
       }
@@ -3001,7 +3001,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
         // generation before releasing its lock so old saves cannot reopen it.
         if (table != null) {
           _tabs.invalidatePendingWrites(table);
-          if (tableState.state == table) {
+          if (tableState.mounted &&
+              splitState.mounted &&
+              cartState.mounted &&
+              tableState.state == table) {
             splitState.state = null;
             cartState.replaceAll(remainingTable!);
           }
@@ -3014,7 +3017,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
               ? await commitSale()
               : await _tabs.exclusive(table, commitSale);
     } on TableSettlementConflict {
-      conflictState.state = true;
+      if (conflictState.mounted) conflictState.state = true;
       if (mounted) {
         setState(() {
           _tableReady = false;
@@ -3034,7 +3037,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       if (ingredientRecipes != null) {
         if (table != null) {
           _tabs.invalidatePendingWrites(table);
-          conflictState.state = true;
+          if (conflictState.mounted) conflictState.state = true;
         }
         if (mounted) {
           setState(() {
@@ -3048,7 +3051,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       if (table == null) rethrow;
       // Never re-save a possibly settled snapshot after an ambiguous storage
       // or post-commit UI failure. Reload the authoritative table first.
-      conflictState.state = true;
+      if (conflictState.mounted) conflictState.state = true;
       if (mounted) {
         setState(() {
           _tableReady = false;

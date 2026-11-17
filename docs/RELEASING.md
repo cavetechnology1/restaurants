@@ -1,118 +1,109 @@
-# Releasing Cave Restaurants
+# Cave Restaurants beta readiness
 
-Both platforms are released the same way: a script builds the installer, stages
-it in `website/files/`, and updates the download page and the update feed
-(`website/updates/latest.json`). Then you commit and deploy the website.
+This guide replaces inherited POS deployment instructions. A source commit, a
+Flutter build, or a focused synthetic pass is not a released Restaurants app.
+The owner may authorize a beta for testing; full production release is separate.
 
-- Version: `version:` in `pubspec.yaml` (for example `1.2.0+3`; the part before
-  the `+` is what the scripts and the update check use).
-- Host: Firebase Hosting, project `cave-restaurants` (`pos.cave.technology`). The
-  installers are served from `https://disabled.invalid`.
-- The installers themselves are git-ignored (`website/files/*.exe|dmg|zip`);
-  they only exist on the machine that built them until you deploy.
-- Identifiers: app ID `technology.cave.restaurants`, company `Cave`, product `Cave Restaurants`.
-  The database file is `cave_restaurants.db` (an older `pos_desktop.db` is renamed on
-  first launch, and older backups still restore).
+## Product and offline boundary
 
-## Before any release
+- Product: Cave Restaurants; macOS bundle ID `technology.cave.restaurants`.
+- Local database: `cave_restaurants.db`. Never adopt or overwrite a POS database.
+- Offline owner/staff setup and local restaurant operations do not require a Cave
+  account, Cave Cloud subscription or Cave Shop.
+- Cave Accounts is the only identity authority for optional online features.
+  Cloud owns commercial records; Restaurants owns its operational data.
+- Legacy Shops networking stays disabled. Never enable it to satisfy inherited
+  tests or obtain a release artifact.
 
-1. `git pull`, then `flutter pub get` and `flutter analyze`.
-2. `flutter test` (about 5 minutes).
-3. Bump `version:` in `pubspec.yaml` and commit.
+The repository has no reviewed Windows installer or general customer publishing
+script. Do not run old POS commands, reuse POS installers, or infer Hosting targets
+from historical documentation. Verify the actual beta destination and preserve
+existing landing assets and downloads before any separately authorized upload.
 
-## Windows (done on a Windows PC)
+## Source qualification
 
-Needs Flutter and Inno Setup 6
-(`winget install -e --id JRSoftware.InnoSetup --source winget`).
+Use the pinned dependency lock and a supported Flutter toolchain. With dependencies
+already cached:
 
-```powershell
-powershell -File tool\build-windows-release.ps1
+```sh
+flutter pub get --offline
+flutter analyze
+flutter test --no-pub
+node --test server/saas/test/*.test.cjs
+dart tool/cloud_commercial_contract_test.dart
 ```
 
-This builds `build\windows\x64\runner\Release`, compiles
-`windows\installer\cave_restaurants.iss` into `build\installer\`, stages
-`website\files\CavePOS-<version>-beta-windows-x64-setup.exe`, and updates the
-page and feed.
+Record exact source revision, commands, passes, skips and failures. Existing
+inherited legacy Shops tests currently include expectations incompatible with the
+permanent standalone boundary. Keep their failures visible until they have been
+properly reconciled; do not claim a clean full suite from selected test runs.
+Emulator-dependent skips are not emulator acceptance.
 
-- The installer installs per user (no admin rights) with AppId
-  `technology.cave.restaurants`. `windows\installer\cave_restaurants_setup.ico` is a classic BMP
-  icon built from the Cave Restaurants artwork. Do not point `SetupIconFile` at
-  `windows\runner\resources\app_icon.ico`: its PNG-compressed entries make
-  Inno Setup's installer fail to start.
-- The installer is **not code-signed**, so Windows SmartScreen shows "Windows
-  protected your PC" (More info, then Run anyway). The downloads page says so.
-  Signing needs a certificate (Azure Trusted Signing or an OV/EV certificate).
+`test/offline_first_sale_journey_test.dart` exercises no-account setup, an owned
+synthetic SQLite sale, stock movements and repeated database reopen while rejecting
+Dart HTTP. It is not a native process restart, hardware power cut or installer test.
 
-## macOS (done on a Mac)
+## Native beta qualification
 
-Needs a Mac with Xcode (and its command line tools), CocoaPods, Flutter, and
-Node.js for the Firebase CLI. Minimum supported macOS is 12.
+Compile a fresh candidate only from the reviewed revision:
 
-```bash
-git pull
-flutter pub get
-tool/build-macos-release.sh                 # unsigned beta DMG
+```sh
+flutter build macos --release --no-pub --target=lib/main.dart
 ```
 
-For a signed, notarized DMG (no Gatekeeper warning) you need an Apple Developer
-ID. One time:
+This builds locally. It does not stage, install, upload or deploy. Preserve the
+2 GiB free-space reserve used by existing native qualification workflows.
 
-```bash
-xcrun notarytool store-credentials cave-notary \
-  --apple-id <apple-id> --team-id <TEAMID> --password <app-specific-password>
-```
+Before offering the resulting artifact for testing, qualify the actual normal
+entrypoint and packaged artifact against isolated synthetic data:
 
-then:
+1. Check bundle identity/version, signature integrity, supported architectures,
+   entitlements and database/keychain isolation. Do not install over another
+   product or access customer records.
+2. First launch, local owner setup and cash sale without online authentication;
+   quit/relaunch and confirm exactly one sale and the expected stock effects.
+3. Table edit/save/cancel, waiter permissions, split remainders, preparation state,
+   ingredient units/rounding, payment failure/uncertainty and receipt recovery.
+4. Crash/relaunch and backup/restore, including historical bills and recovery
+   journals. Do not infer power-cut safety from an in-process database reopen.
+5. Same-PC kitchen window, explicit printer selection and no automatic retry of
+   an uncertain printer attempt. Real printer/driver/touchscreen acceptance remains
+   separate from fake or screen-only tests.
+6. English/Arabic, RTL, large text, supported display sizes, dialogs, interrupted
+   navigation and permission boundaries.
 
-```bash
-SIGN_IDENTITY="Developer ID Application: <Name> (<TEAMID>)" \
-NOTARY_PROFILE=cave-notary \
-tool/build-macos-release.sh
-```
+Keep automatic ingredient and provider gates at their reviewed defaults unless
+the exact candidate has separately qualified the enabled workflow. Do not silently
+enable paid rights or turn a manual payment record into provider-confirmed money.
 
-The script builds `build/macos/Build/Products/Release/Cave Restaurants.app` (a
-universal Apple Silicon and Intel build), signs it with the hardened runtime and
-`macos/Runner/Release.entitlements`, wraps it in
-`CavePOS-<version>-beta-macos.dmg`, notarizes and staples it, stages it in
-`website/files/`, and updates the page and feed.
+The existing `integration_test/` and `tool/qualify_*` harnesses are isolated QA
+surfaces. Their evidence has value but does not alone qualify a normal customer
+installer. Never distribute QA binaries as the product.
 
-Without `SIGN_IDENTITY`, the app is not signed with an Apple distribution
-identity or notarized. Gatekeeper may warn or block installation; do not promise
-that a particular opening method works. Test the intended macOS versions and
-make the limitation clear before offering the manual beta.
+## Optional Cave Cloud pilot
 
-The script also changes the shared update-feed version and can fetch other
-installers. Do not run it for a Mac-only manual beta that must preserve the
-Windows download and shared update feed. Build and review that candidate
-separately, then stage its distinct download with explicit beta warnings.
+See [native Cloud qualification](native-cloud-qualification.md). The current
+`CAVE_NATIVE_CLOUD_SETUP_ENABLED` path is default-off and deliberately unavailable
+in release binaries. Source transport tests do not qualify actual native client
+registration, server routing, Accounts consent or revocation.
 
-Already prepared for the Mac build (checked from Windows, not run on a Mac):
+Do not remove that guard simply to package a beta. First qualify the separately
+authorized native pilot with actual registered clients and test-only organizations.
+Pending or canceled plan requests do not create payments or paid access. Provider
+settlement, signed offline license issuance and paid-feature enforcement need their
+own complete acceptance before subscriptions can be advertised as working.
 
-- Bundle ID `technology.cave.restaurants` (matches `macos/Runner/GoogleService-Info.plist`).
-- App icon is the Cave Restaurants icon; name `Cave Restaurants`; copyright `Cave`.
-- `Release.entitlements`: sandbox, outgoing network, **incoming network** (the
-  customer display runs a small LAN server), file access and printing.
-- The update check hands macOS the `download_url_macos` link from the feed.
+## Artifact review and publication
 
-First things to check on the Mac: the build succeeds (`pod install` runs
-automatically), the app opens, a sale can be completed and printed, backup and
-restore work, the customer display connects from another device, and if you
-upgrade over a 1.0.0 beta, the existing shop data is still there.
+Record a checksum for the final immutable package and the exact tested source.
+Preserve prior artifacts; do not overwrite a published package with new bytes at
+the same URL. Verify the downloaded bytes after any authorized beta publication.
 
-## Publish
+No Apple distribution signing/notarization or Windows signing is established by
+this guide. Gatekeeper/SmartScreen may block an unsigned beta; disclose the actual
+status and test the supported installation path rather than promise a bypass.
+Resolve bundled font/third-party distribution rights before public distribution.
 
-Windows and macOS can be built on different machines. A hosting deploy replaces
-the whole site, so each script also downloads the other platform's installer from
-the live site if it is not on that machine (the feed says which). The scripts only touch
-their own platform's link, so build one, commit, then build the other on top.
-Commit the `website/` changes (not the installers), then:
-
-```bash
-firebase deploy --only hosting --project cave-restaurants
-```
-
-Verify afterwards:
-
-- `https://disabled.invalid` shows the new version and
-  the platform links.
-- Each installer downloads, and its SHA-256 matches the one on the downloads page.
+A download landing or uploaded binary is not proof of paid enrollment, payment,
+Cloud integration, printer compatibility or production readiness. State the
+verified beta scope and remaining limits alongside the artifact.
