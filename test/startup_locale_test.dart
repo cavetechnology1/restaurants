@@ -30,27 +30,101 @@ void main() {
     expect((await loadStartupLocale()).languageCode, 'en');
     expect(await root.list().toList(), isEmpty);
   });
+  Future<File> localeFixture(String filename, String language) async {
+    final file = File('${root.path}/$filename');
+    final db = await databaseFactoryFfi.openDatabase(file.path);
+    try {
+      await db.execute(
+        'CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT)',
+      );
+      await db.insert('app_settings', {'key': 'locale', 'value': language});
+    } finally {
+      await db.close();
+    }
+    return file;
+  }
+
   test(
-    'saved language is read repeatedly without migrating or changing it',
+    'only a Restaurants database supplies the saved splash language',
     () async {
-      for (final filename in ['restaurants_legacy_disabled.db', 'cave_restaurants.db']) {
-        final file = File('${root.path}/$filename');
-        final db = await databaseFactoryFfi.openDatabase(file.path);
-        await db.execute(
-          'CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT)',
-        );
-        await db.insert('app_settings', {'key': 'locale', 'value': 'ar'});
-        await db.close();
-        final bytes = await file.readAsBytes();
-        for (var i = 0; i < 2; i++) {
-          expect((await loadStartupLocale()).languageCode, 'ar');
+      final own = await localeFixture('cave_restaurants.db', 'ar');
+      final bytes = await own.readAsBytes();
+      for (var i = 0; i < 2; i++) {
+        expect((await loadStartupLocale()).languageCode, 'ar');
+      }
+      expect(await own.readAsBytes(), bytes);
+    },
+  );
+
+  test(
+    'first launch ignores retired and POS locales and preserves all neighbor bytes',
+    () async {
+      final retired = await localeFixture(
+        'restaurants_legacy_disabled.db',
+        'ar',
+      );
+      final pos = await localeFixture('cave_pos.db', 'ar');
+      final neighbors = {
+        for (final f in [retired, pos]) f.path: await f.readAsBytes(),
+      };
+      // Both databases are usable, so this is not merely error fallback after
+      // trying to read an invalid database or an invalid WAL.
+      expect((await loadStartupLocale()).languageCode, 'en');
+      for (final file in [retired, pos]) {
+        for (final suffix in ['-wal', '-shm']) {
+          final sidecar = File('${file.path}$suffix');
+          await sidecar.writeAsString('preserve $suffix for ${file.path}');
+          neighbors[sidecar.path] = await sidecar.readAsBytes();
         }
-        expect(await file.readAsBytes(), bytes);
-        expect(await file.exists(), isTrue);
-        await file.delete();
+      }
+      expect((await loadStartupLocale()).languageCode, 'en');
+      expect(
+        (await root.list().toList()).map((f) => f.path),
+        unorderedEquals(neighbors.keys),
+      );
+      for (final entry in neighbors.entries) {
+        expect(
+          await File(entry.key).readAsBytes(),
+          entry.value,
+          reason: entry.key,
+        );
       }
     },
   );
+
+  test(
+    'a link at the active name cannot supply a foreign splash language',
+    () async {
+      final foreign = await localeFixture('cave_pos.db', 'ar');
+      final bytes = await foreign.readAsBytes();
+      final alias = await Link(
+        '${root.path}/cave_restaurants.db',
+      ).create(foreign.path);
+      expect((await loadStartupLocale()).languageCode, 'en');
+      expect(await alias.target(), foreign.path);
+      expect(await foreign.readAsBytes(), bytes);
+    },
+  );
+
+  test(
+    'a linked journal or WAL companion blocks the read without following it',
+    () async {
+      final own = await localeFixture('cave_restaurants.db', 'ar');
+      final foreign = File('${root.path}/other-product-sidecar');
+      await foreign.writeAsString('foreign bytes');
+      final bytes = await own.readAsBytes();
+      for (final suffix in ['-wal', '-shm', '-journal']) {
+        final alias = await Link('${own.path}$suffix').create(foreign.path);
+        expect((await loadStartupLocale()).languageCode, 'en', reason: suffix);
+        expect(await alias.target(), foreign.path);
+        expect(await own.readAsBytes(), bytes);
+        expect(await foreign.readAsString(), 'foreign bytes');
+        await alias.delete();
+      }
+      expect((await loadStartupLocale()).languageCode, 'ar');
+    },
+  );
+
   test(
     'corrupt database keeps recovery reachable and bytes untouched',
     () async {

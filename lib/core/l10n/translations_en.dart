@@ -302,7 +302,7 @@ const translationsEn = <String, String>{
   'settingsGroupData': 'Data',
   'accountAndCloud': 'Account & Cloud',
   'accountCloudIntro':
-      'Cave Restaurants works fully offline. Sign in only to buy or renew your subscription, or to sync with your phone and the web.',
+      'Cave Restaurants works offline without an account. Cave Cloud services are optional.',
   'syncCardOfflineTitle': 'Working offline',
   'syncCardOfflineBody':
       'Everything is saved on this device. Sign in below to get your subscription or connect to the cloud.',
@@ -2065,7 +2065,7 @@ const translationsEn = <String, String>{
   'summaryLoadFailed': 'Couldn\'t load. Check your internet connection.',
   'helpCenterTitle': 'Help center',
   'helpCenterOnline': 'Open online',
-  'helpCenterDescription': 'Step-by-step guides for Cave Restaurants and Cave Shops - the same as on the web and the phone app. They work offline too.',
+  'helpCenterDescription': 'Offline guides for restaurant setup, sales, tables, the kitchen and backups. Cave Cloud is optional.',
   'helpCenterSearch': 'Search the help center',
   'helpCenterNothing': 'Nothing matches your search.',
   'helpCenterOpenOnline': 'Open online',

@@ -151,30 +151,24 @@ bool helpArticleMatches(HelpArticle a, String query) {
   return q.split(RegExp(r'\s+')).every(text.contains);
 }
 
-/// The help centre on this computer: the copy that ships with the app
-/// works offline from day one; when online, the live articles (with any
-/// edits made in Admin > Help Articles) replace it and are kept for next
-/// time.
+/// Product-local Restaurants guides, available without an account or network.
 class HelpService {
   HelpService({PreferencesService? prefs, http.Client? client})
     : _prefs = prefs ?? PreferencesService(),
-      _client = client ?? http.Client();
+      _injectedClient = client;
 
   final PreferencesService _prefs;
-  final http.Client _client;
+  final http.Client? _injectedClient;
+  late final http.Client _client = _injectedClient ?? http.Client();
 
   static const _cacheKey = 'help_articles_cache';
-  static const _asset = 'assets/help/help-articles.json';
-  static const _queryUrl =
-      'https://disabled.invalid)/documents:runQuery';
+  static const _asset = 'assets/help/restaurants-help-articles.json';
+  static const _queryUrl = 'https://disabled.invalid)/documents:runQuery';
 
-  /// The articles kept on this computer (last online copy, else the one
-  /// that ships with the app).
+  /// Reviewed Restaurants guides bundled for first-run and offline use.
   Future<List<HelpArticle>> local() async {
-    try {
-      final cached = await _prefs.getString(_cacheKey);
-      if (cached != null && cached.isNotEmpty) return _decode(cached);
-    } catch (_) {}
+    // Never adopt the retired Shops cache as Restaurants guidance. Preserve its
+    // bytes for recovery; the product's reviewed bundled guides are authoritative.
     try {
       return _decode(await rootBundle.loadString(_asset));
     } catch (_) {

@@ -1,16 +1,16 @@
 # Startup splash
 
 Cave Restaurants paints the approved English or Arabic splash while real initialization
-runs. It uses the existing POS logo, Forms' navy/teal background and the official
+runs. It uses the bundled Cave logo, Forms' navy/teal background and the official
 full-color Cave SVG. The attribution keeps the 12px Poppins/Almarai caption,
 semibold brand name, 16px symbol, 6px gaps, .25 tracking and 1.6 line height;
-the mark/name open `https://disabled.invalid`.
+the mark and name are noninteractive attribution, not a link to an unconfigured website.
 
 The saved SQLite language is read **read-only** before the first Flutter frame.
-This read never creates, migrates, seeds, renames or repairs a database. It also
-recognizes the legacy database filename; normal initialization still owns that
-existing migration. Missing, unsupported or unreadable language settings use the
-POS's existing English default. The regular app then reloads its preferences
+This lookup does not migrate or adopt a database. It reads only the existing
+Restaurants database, not a retired or POS neighbor, and refuses file links at
+the database or SQLite sidecar paths. Missing, unsupported or unreadable
+language settings use the English default. The regular app then reloads its preferences
 normally. Database failures show a localized explanation, diagnostic and Retry.
 A partial database handle closes before retry; attempts cannot overlap.
 
@@ -36,8 +36,8 @@ Verification:
 
 - `flutter test test/startup_test.dart test/startup_locale_test.dart test/startup_window_test.dart`
   checks locale, pending/completed work, repeated retries, native failure/hang,
-  disposal, footer navigation, reduced motion, small/enlarged Arabic layouts,
-  read-only cold/repeated/legacy reads and offset/small display bounds.
+  disposal, noninteractive Cave attribution, reduced motion, small/enlarged Arabic layouts,
+  read-only cold/repeated reads, foreign-locale isolation and offset/small display bounds.
 - `flutter test integration_test/startup_window_test.dart -d macos` checks actual
   native centering/content size, fixture database startup/reopen, both languages,
   recovery/retry and fullscreen on/off without using a real shop database.

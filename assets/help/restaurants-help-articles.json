@@ -1,0 +1,94 @@
+[
+  {
+    "slug": "local-setup",
+    "category": "getting-started",
+    "order": 1,
+    "title": "Set up this restaurant offline",
+    "titleAr": "إعداد المطعم دون اتصال",
+    "summary": "Start locally without a Cave account or subscription.",
+    "summaryAr": "ابدأ محلياً دون حساب Cave أو اشتراك.",
+    "steps": [
+      {
+        "text": "Use the local owner and staff setup on this computer. A Cave account and Cave Cloud subscription are not required for local restaurant operations.",
+        "textAr": "استخدم إعداد المالك والموظفين المحلي على هذا الكمبيوتر. لا تحتاج العمليات المحلية للمطعم إلى حساب Cave أو اشتراك Cave Cloud."
+      },
+      {
+        "text": "In Settings, open Shop information to edit the name, address, phone and tax ID shown on receipts. Save the profile after making changes.",
+        "textAr": "في الإعدادات، افتح معلومات المتجر لتعديل الاسم والعنوان والهاتف والرقم الضريبي الظاهر على الإيصالات، ثم احفظ الملف."
+      },
+      {
+        "text": "Add products with their prices and currency before selling. Free local product and customer catalogs do not require online activation.",
+        "textAr": "أضف المنتجات وأسعارها وعملتها قبل البيع. لا تتطلب قوائم المنتجات والعملاء المحلية المجانية تفعيلًا عبر الإنترنت."
+      }
+    ]
+  },
+  {
+    "slug": "local-sales",
+    "category": "orders-payments",
+    "order": 1,
+    "title": "Record and review a local sale",
+    "titleAr": "تسجيل عملية بيع محلية ومراجعتها",
+    "summary": "Confirm the amount received and check the recorded order.",
+    "summaryAr": "أكد المبلغ المستلم وراجع الطلب المسجل.",
+    "steps": [
+      {
+        "text": "Review the cart, quantities, prices and payment method before confirming payment. Record only payment that you have actually received.",
+        "textAr": "راجع السلة والكميات والأسعار وطريقة الدفع قبل التأكيد. سجّل فقط الدفعة التي استلمتها فعلياً."
+      },
+      {
+        "text": "After checkout, review the recorded receipt or find the sale in Orders. If checkout reports a recovery state, resolve that original attempt before starting another payment.",
+        "textAr": "بعد إتمام الدفع، راجع الإيصال المسجل أو ابحث عن البيع في الطلبات. إذا ظهرت حالة استرداد، عالج المحاولة الأصلية قبل بدء دفعة أخرى."
+      },
+      {
+        "text": "A receipt or a kitchen action is not proof of a remote payment. Local sales remain local when optional Cloud is not connected.",
+        "textAr": "الإيصال أو إجراء المطبخ ليس دليلاً على دفعة عن بُعد. تبقى المبيعات محلية عندما لا تكون خدمة Cloud الاختيارية متصلة."
+      }
+    ]
+  },
+  {
+    "slug": "local-kitchen",
+    "category": "orders-payments",
+    "order": 2,
+    "title": "Tables and the local kitchen board",
+    "titleAr": "الطاولات وشاشة المطبخ المحلية",
+    "summary": "Kitchen dispatch and customer payment are separate actions.",
+    "summaryAr": "الإرسال إلى المطبخ ودفع العميل إجراءان منفصلان.",
+    "steps": [
+      {
+        "text": "Open a table and review its items. Use the Kitchen action to queue the dishes on the local kitchen board. This does not record a sale or request printing.",
+        "textAr": "افتح الطاولة وراجع أصنافها. استخدم إجراء المطبخ لإضافة الأطباق إلى شاشة المطبخ المحلية. لا يسجل ذلك عملية بيع ولا يطلب الطباعة."
+      },
+      {
+        "text": "If Kitchen Send remains unresolved, retry that original Send rather than creating another ticket. Check the local board before assuming the dishes were sent.",
+        "textAr": "إذا بقي إرسال المطبخ غير محسوم، أعد محاولة الإرسال الأصلي بدلاً من إنشاء تذكرة أخرى. تحقق من الشاشة المحلية قبل افتراض إرسال الأطباق."
+      },
+      {
+        "text": "For split payment, review the selected items and the unpaid remainder. Pay or cancel the split before editing the bill again.",
+        "textAr": "عند تقسيم الدفع، راجع الأصناف المختارة والمتبقي غير المدفوع. ادفع الجزء المحدد أو ألغِ التقسيم قبل تعديل الفاتورة مجدداً."
+      }
+    ]
+  },
+  {
+    "slug": "local-backups",
+    "category": "desktop-pos",
+    "order": 1,
+    "title": "Back up and recover restaurant records",
+    "titleAr": "نسخ سجلات المطعم واستعادتها",
+    "summary": "Keep verified copies outside the active data folders.",
+    "summaryAr": "احتفظ بنسخ متحقق منها خارج مجلدات البيانات النشطة.",
+    "steps": [
+      {
+        "text": "In Settings, open Backup and create a backup in a location you can access. Keep a verified copy on separate storage. Do not treat a copy of the active database file as a complete backup.",
+        "textAr": "في الإعدادات، افتح النسخ الاحتياطي وأنشئ نسخة في موقع يمكنك الوصول إليه. احتفظ بنسخة متحقق منها على وحدة تخزين منفصلة. لا تعتبر نسخ ملف قاعدة البيانات النشطة نسخة احتياطية كاملة."
+      },
+      {
+        "text": "Browse backup history without replacing the current records. Restoring a backup replaces local data, so check the chosen source and the restore warning first.",
+        "textAr": "تصفح سجل النسخة دون استبدال السجلات الحالية. تؤدي الاستعادة إلى استبدال البيانات المحلية، لذا تحقق أولاً من النسخة المختارة وتحذير الاستعادة."
+      },
+      {
+        "text": "Restore only a backup identified as Cave Restaurants. Other-product files are not migrated automatically. Older unmarked files can be browsed read-only; keep the original file.",
+        "textAr": "استعد فقط نسخة معرّفة بأنها تخص Cave Restaurants. لا يتم ترحيل ملفات المنتجات الأخرى تلقائياً. يمكن تصفح الملفات القديمة غير المعرّفة للقراءة فقط؛ احتفظ بالملف الأصلي."
+      }
+    ]
+  }
+]

@@ -2,6 +2,7 @@ import 'package:cave_restaurants/core/services/pos_product_boundary.dart';
 import 'web_order_projection_client.dart';
 import 'web_order_projection_session.dart';
 import 'web_order_projection_store.dart';
+import 'economic_order_guard.dart';
 import 'package:cave_restaurants/core/utils/catalog_pricing.dart';
 import 'package:cave_restaurants/core/accounts/cave_accounts_client.dart';
 import 'package:cave_restaurants/core/accounts/canonical_account_profile.dart';

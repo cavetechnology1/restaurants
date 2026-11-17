@@ -26,7 +26,7 @@ class PosApp extends ConsumerWidget {
     final textScale = (1 + fontSizeOffset).clamp(0.85, 1.40);
 
     return MaterialApp(
-      title: locale.languageCode == 'ar' ? 'نقطة مبيع كهف' : 'Cave Restaurants',
+      onGenerateTitle: (context) => AppLocalizations.of(context).tr('appTitle'),
       debugShowCheckedModeBanner: false,
       theme: PosTheme.light(
         seedColor: seedColor,

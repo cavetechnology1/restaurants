@@ -4,16 +4,14 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:cave_restaurants/core/services/api_route.dart';
 import 'package:cave_restaurants/app/router.dart';
 import 'package:cave_restaurants/core/l10n/app_localizations.dart';
-import 'package:cave_restaurants/core/providers/providers.dart';
 import 'package:cave_restaurants/core/services/help_service.dart';
 import 'package:cave_restaurants/core/services/support_contact.dart';
 import 'package:cave_restaurants/features/shared/app_shell.dart';
 import 'package:cave_restaurants/features/shared/responsive_page_header.dart';
 import 'package:cave_restaurants/features/shared/cave_ui.dart';
 
-/// Help center: the same articles as the web and phone help centre, by
-/// category, with search. Works offline (the copy kept on this computer)
-/// and refreshes when online.
+/// Product-specific local guides. Neither legacy caches nor remote help
+/// refreshes are needed to navigate, search, or read them.
 class HelpCenterScreen extends ConsumerStatefulWidget {
   const HelpCenterScreen({super.key});
 
@@ -41,8 +39,6 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
   Future<void> _load() async {
     final local = await _service.local();
     if (mounted) setState(() => _articles = local);
-    final live = await _service.refresh();
-    if (live != null && mounted) setState(() => _articles = live);
   }
 
   void _open(HelpArticle a, String lang) {
@@ -57,9 +53,7 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
     final t = AppLocalizations.of(context);
     final lang = t.locale.languageCode;
     final theme = Theme.of(context);
-    final support =
-        ref.watch(supportContactProvider).valueOrNull ??
-        SupportContact.defaults;
+    const support = SupportContact.defaults;
     final articles = _articles;
     final groups =
         articles == null
@@ -75,17 +69,6 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
           ResponsivePageHeader(
             title: t.tr('helpCenterTitle'),
             actions: [
-              OutlinedButton.icon(
-                onPressed:
-                    () => launchUrl(
-                      Uri.https('disabled.invalid', '/help', {
-                        'lang': lang,
-                      }),
-                      mode: LaunchMode.externalApplication,
-                    ),
-                icon: const Icon(Icons.open_in_new, size: 16),
-                label: Text(t.tr('helpCenterOnline')),
-              ),
               // Cave's support (WhatsApp when set, else email).
               FilledButton.icon(
                 onPressed:
@@ -131,7 +114,10 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
                 groups == null
                     ? const Center(child: CircularProgressIndicator())
                     : groups.isEmpty
-                    ? CaveEmptyState(icon: Icons.inbox_outlined, title: t.tr('helpCenterNothing'))
+                    ? CaveEmptyState(
+                      icon: Icons.inbox_outlined,
+                      title: t.tr('helpCenterNothing'),
+                    )
                     : ListView(
                       padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
                       children: [
@@ -250,16 +236,6 @@ class _ArticleDialog extends StatelessWidget {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed:
-              () => launchUrl(
-                Uri.https('disabled.invalid', '/help/${article.slug}', {
-                  'lang': lang,
-                }),
-                mode: LaunchMode.externalApplication,
-              ),
-          child: Text(t.tr('helpCenterOpenOnline')),
-        ),
         FilledButton(
           onPressed: () => Navigator.pop(context),
           child: Text(t.tr('close')),

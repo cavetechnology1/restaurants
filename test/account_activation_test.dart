@@ -20,6 +20,9 @@ import 'package:cave_restaurants/core/services/license_service.dart';
 import 'package:cave_restaurants/core/services/preferences_service.dart';
 import 'package:cave_restaurants/core/services/trusted_clock.dart';
 import 'package:cave_restaurants/features/settings/widgets/account_tab.dart';
+import 'package:cave_restaurants/features/settings/settings_screen.dart';
+import 'package:cave_restaurants/features/settings/widgets/local_owner_tab.dart';
+import 'package:cave_restaurants/features/settings/widgets/cloud_native_services_page.dart';
 import 'package:cave_restaurants/features/shared/profile_ui.dart';
 
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
@@ -143,6 +146,8 @@ void main() {
     container = ProviderContainer(
       overrides: [
         cloudSyncServiceProvider.overrideWithValue(cloud),
+        localStorageHealthProvider.overrideWith((_) => Stream.value(null)),
+        silentUpdateCheckProvider.overrideWith((_) async => null),
         // The page shows the license, whose provider keeps a minute timer.
         licenseStatusProvider.overrideWith((_) => const Stream.empty()),
         // The connected-shop card reads the profile: no database timers here.
@@ -368,35 +373,77 @@ void main() {
     },
   );
 
-  testWidgets('account management always opens Accounts, never Shops', (
-    tester,
-  ) async {
-    String? url;
-    const channel = MethodChannel('plugins.flutter.io/url_launcher');
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
-      call,
-    ) async {
-      if (call.method == 'launch') {
-        url = (call.arguments as Map)['url'] as String;
-      }
-      return true;
-    });
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        channel,
-        null,
-      ),
-    );
-    await mount(tester);
-    await tester.tap(
-      find.widgetWithText(FilledButton, 'Manage Cave account in browser'),
-    );
-    await tester.pump();
-    expect(url, 'https://disabled.invalid');
-    expect(cloud.legacyProfileCalls, 0);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+  testWidgets(
+    'real Restaurants account state never exposes legacy browser management',
+    (tester) async {
+      const packageChannel = MethodChannel(
+        'dev.fluttercommunity.plus/package_info',
+      );
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        packageChannel,
+        (_) async => {
+          'appName': 'Cave Restaurants',
+          'packageName': 'technology.cave.restaurants',
+          'version': '1.0.0',
+          'buildNumber': '1',
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          packageChannel,
+          null,
+        ),
+      );
+      var launches = 0;
+      const channel = MethodChannel('plugins.flutter.io/url_launcher');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        if (call.method == 'launch') launches++;
+        return true;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      // Current navigation resolves the retired account deep-link to native
+      // local ownership, never the old account-management browser fallback.
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            localizationsDelegates: const [AppLocalizations.delegate],
+            supportedLocales: supportedLocales,
+            home: const SettingsScreen(initialPage: SettingsPages.account),
+          ),
+        ),
+      );
+      await _settleIo(tester);
+      expect(find.byType(LocalOwnerTab), findsOneWidget);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            localizationsDelegates: const [AppLocalizations.delegate],
+            supportedLocales: supportedLocales,
+            home: const SettingsScreen(initialPage: SettingsPages.posServices),
+          ),
+        ),
+      );
+      await _settleIo(tester);
+      expect(find.byType(CloudNativeServicesPage), findsOneWidget);
+      expect(find.byType(AccountTab), findsNothing);
+      expect(find.text('Manage Cave account in browser'), findsNothing);
+      expect(launches, 0);
+      expect(cloud.activations, 0);
+      expect(cloud.canonicalReads, 0);
+      expect(cloud.legacyProfileCalls, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('cancel and confirm sign-out cannot retain a personal profile', (
     tester,
@@ -576,10 +623,14 @@ void main() {
 
   for (final locale in ['en', 'ar']) {
     testWidgets(
-      'verified activation remains offline and sign-out is translated ($locale)',
+      'rejected legacy proof leaves offline catalog unlimited and sign-out translated ($locale)',
       (tester) async {
-        await tester.runAsync(
-          () => license.cacheRegistration(fixture['token']),
+        expect(
+          await tester.runAsync(
+            () => license.cacheRegistration(fixture['token']),
+          ),
+          isFalse,
+          reason: 'A signed POS proof must not activate Restaurants',
         );
         container.invalidate(localCapacityProvider);
         container.read(isOnlineProvider);

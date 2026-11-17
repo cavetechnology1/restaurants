@@ -44,8 +44,19 @@ void main() {
     }
   });
 
-  test('the local sign-in stays the POS, not the account', () {
-    expect(translationsEn['loginTitle'], 'Cave Restaurants');
-    expect(translationsEn['appTitle'], 'Cave Restaurants');
+  test('the local app and the browser return screen identify Restaurants', () {
+    for (final key in [
+      'appTitle',
+      'loginTitle',
+      'navAppName',
+      'centralAccountProductName',
+    ]) {
+      expect(translationsEn[key], 'Cave Restaurants', reason: 'en $key');
+      expect(translationsAr[key], 'مطاعم كهف', reason: 'ar $key');
+    }
+    expect(
+      translationsAr['centralAccountBrowserWaiting'],
+      contains('مطاعم كهف'),
+    );
   });
 }

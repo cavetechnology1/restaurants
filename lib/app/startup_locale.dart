@@ -11,14 +11,26 @@ Future<Locale> loadStartupLocale() async {
   Database? db;
   try {
     final root = await getApplicationSupportDirectory();
-    var file = File(p.join(root.path, 'cave_restaurants.db'));
-    if (!await file.exists()) {
-      file = File(p.join(root.path, 'restaurants_legacy_disabled.db'));
-      if (!await file.exists()) return const Locale('en');
+    final path = p.join(root.path, 'cave_restaurants.db');
+    // Never borrow another product's language on first run, including through
+    // a file link. Do not let SQLite follow a foreign journal or WAL sidecar.
+    if (await FileSystemEntity.type(path, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return const Locale('en');
+    }
+    for (final suffix in ['-wal', '-shm', '-journal']) {
+      final type = await FileSystemEntity.type(
+        '$path$suffix',
+        followLinks: false,
+      );
+      if (type != FileSystemEntityType.notFound &&
+          type != FileSystemEntityType.file) {
+        return const Locale('en');
+      }
     }
     sqfliteFfiInit();
     db = await databaseFactoryFfi.openDatabase(
-      file.path,
+      path,
       options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
     );
     await db.execute('PRAGMA busy_timeout = 100');
@@ -30,7 +42,7 @@ Future<Locale> loadStartupLocale() async {
     );
     return startupLocale(rows.isEmpty ? null : rows.first['value']);
   } catch (_) {
-    return const Locale('en'); // The POS's existing first-run default.
+    return const Locale('en'); // The existing first-run default.
   } finally {
     try {
       await db?.close();

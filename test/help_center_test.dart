@@ -1,10 +1,16 @@
-// The Help center: the same articles as the web (the copy that ships with
-// the app, docs/help-articles.json), in the web's category order, search
-// in both languages, and the live articles saved for offline use.
+// Bundled help remains readable offline. Retired Shops refresh must not
+// replace local content or require a sibling repository.
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_restaurants/app/router.dart';
+import 'package:cave_restaurants/app/desktop_workspace.dart';
+import 'package:cave_restaurants/core/l10n/app_localizations.dart';
+import 'package:cave_restaurants/features/help/help_center_screen.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -26,9 +32,11 @@ class _FakePathProvider extends PathProviderPlatform
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temp;
+  late PathProviderPlatform oldPaths;
 
   setUp(() async {
     temp = await Directory.systemTemp.createTemp('cave_help_');
+    oldPaths = PathProviderPlatform.instance;
     PathProviderPlatform.instance = _FakePathProvider(temp.path);
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
@@ -39,26 +47,38 @@ void main() {
   tearDown(() async {
     await AppDatabase.instance.close();
     await temp.delete(recursive: true);
+    PathProviderPlatform.instance = oldPaths;
   });
 
   test(
-    'offline: the articles that ship with the app, same as the web',
+    'the packaged articles load offline without a sibling repository',
     () async {
+      var calls = 0;
       final articles =
           await HelpService(
-            client: MockClient((_) async => http.Response('', 500)),
+            client: MockClient((_) async {
+              calls++;
+              throw const SocketException('offline');
+            }),
           ).local();
-      final web =
+      final packaged =
           jsonDecode(
                 File(
-                  '../shops.cave.technology/docs/help-articles.json',
+                  'assets/help/restaurants-help-articles.json',
                 ).readAsStringSync(),
               )
               as List;
-      expect(articles.length, web.length);
+      expect(articles.length, packaged.length);
+      expect(articles, isNotEmpty);
+      expect(calls, 0);
       expect(
         articles.map((a) => a.slug),
-        containsAll(['staff-roles', 'website-builder', 'daily-summary']),
+        containsAll([
+          'local-setup',
+          'local-sales',
+          'local-kitchen',
+          'local-backups',
+        ]),
       );
       final groups = groupHelpArticles(articles);
       expect(groups.first.key, 'getting-started');
@@ -72,10 +92,6 @@ void main() {
         [...first.map((a) => a.order)]..sort(),
       );
     },
-    skip:
-        File('../shops.cave.technology/docs/help-articles.json').existsSync()
-            ? false
-            : 'needs the sibling shops.cave.technology repo',
   );
 
   test('search in English and Arabic', () {
@@ -95,65 +111,181 @@ void main() {
   });
 
   test(
-    'online: the live articles replace the copy and stay for offline',
+    'retired refresh and valid foreign cache never replace product help or overwrite saved bytes',
     () async {
-      String? sentQuery;
-      final client = MockClient((req) async {
-        sentQuery = req.body;
-        return http.Response(
-          jsonEncode([
-            {
-              'document': {
-                'name':
-                    'projects/x/databases/(default)/documents/helpArticles/new-one',
-                'fields': {
-                  'slug': {'stringValue': 'new-one'},
-                  'category': {'stringValue': 'account'},
-                  'order': {'integerValue': '1'},
-                  'title': {'stringValue': 'Edited online'},
-                  'isPublished': {'booleanValue': true},
-                  'updatedAt': {'timestampValue': '2026-10-02T10:00:00Z'},
-                  'steps': {
-                    'arrayValue': {
-                      'values': [
-                        {
-                          'mapValue': {
-                            'fields': {
-                              'text': {'stringValue': 'Step one'},
-                              'imageUrl': {'stringValue': 'https://x/a.jpg'},
-                            },
-                          },
-                        },
-                      ],
-                    },
-                  },
-                },
-              },
-            },
-          ]),
-          200,
-        );
-      });
-      final live = await HelpService(client: client).refresh();
-      expect(live!.single.title, 'Edited online');
-      expect(live.single.steps.single.imageIn('ar'), 'https://x/a.jpg');
-      expect(sentQuery, contains('isPublished'));
-      // Next time (offline), the saved live copy is used.
-      final offline =
-          await HelpService(
-            client: MockClient(
-              (_) async => throw const SocketException('offline'),
-            ),
-          ).local();
-      expect(offline.single.slug, 'new-one');
-      expect(
-        await HelpService(
-          client: MockClient(
-            (_) async => throw const SocketException('offline'),
-          ),
-        ).refresh(),
-        isNull,
+      final prefs = PreferencesService();
+      final saved = jsonEncode([
+        const HelpArticle(
+          slug: 'owned-local',
+          category: 'general',
+          order: 1,
+          title: 'Local guide',
+          titleAr: 'دليل محلي',
+          steps: [HelpStep(text: 'Saved step', textAr: 'خطوة محفوظة')],
+        ).toMap(),
+      ]);
+      await prefs.setString('help_articles_cache', saved);
+      final before = await AppDatabase.instance.db.query('app_settings');
+      var requests = 0;
+      final service = HelpService(
+        client: MockClient((_) async {
+          requests++;
+          return http.Response('[]', 200);
+        }),
       );
+      expect(await service.refresh(), isNull);
+      expect(requests, 0);
+      expect(await AppDatabase.instance.db.query('app_settings'), before);
+      final guides = await service.local();
+      expect(guides.map((a) => a.slug), isNot(contains('owned-local')));
+      expect(guides.map((a) => a.slug), contains('local-setup'));
+      expect(
+        guides.every(
+          (a) =>
+              a.titleAr.isNotEmpty &&
+              a.steps.every((step) => step.textAr.isNotEmpty),
+        ),
+        true,
+      );
+      expect(await prefs.getString('help_articles_cache'), saved);
     },
   );
+  test(
+    'malformed retained cache falls back to packaged help without mutation or HTTP',
+    () async {
+      final prefs = PreferencesService();
+      await prefs.setString('help_articles_cache', 'not-json');
+      var calls = 0;
+      final articles =
+          await HelpService(
+            client: MockClient((_) async {
+              calls++;
+              throw const SocketException('offline');
+            }),
+          ).local();
+      expect(articles, isNotEmpty);
+      expect(articles.map((a) => a.slug), contains('local-backups'));
+      expect(await prefs.getString('help_articles_cache'), 'not-json');
+      expect(calls, 0);
+    },
+  );
+  for (final locale in ['en', 'ar']) {
+    testWidgets(
+      'reachable Help route searches and opens local guides offline ($locale)',
+      (tester) async {
+        final old = HttpOverrides.current;
+        final denied = _NoNetwork();
+        HttpOverrides.global = denied;
+        final legacy = jsonEncode([
+          {
+            'slug': 'create-your-shop',
+            'title': 'Foreign Shops guide',
+            'category': 'getting-started',
+            'steps': [
+              {
+                'text': 'Register at shops.cave.technology',
+                'imageUrl': 'https://example.test/tracker.png',
+              },
+            ],
+          },
+        ]);
+        await tester.runAsync(
+          () => PreferencesService().setString('help_articles_cache', legacy),
+        );
+        addTearDown(() async {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.binding.setSurfaceSize(null);
+          HttpOverrides.global = old;
+          expect(denied.calls, 0);
+        });
+        await tester.binding.setSurfaceSize(const Size(1000, 800));
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              locale: Locale(locale),
+              supportedLocales: supportedLocales,
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              home: Scaffold(
+                body: WorkspaceScope(
+                  navigate: (_) {},
+                  child: buildRoutePage(
+                    const RouteSettings(name: Routes.featuresGuide),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        for (
+          var i = 0;
+          i < 100 && find.byType(ListTile).evaluate().isEmpty;
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+        }
+        final t = AppLocalizations.of(
+          tester.element(find.byType(HelpCenterScreen)),
+        );
+        expect(find.text('Foreign Shops guide'), findsNothing);
+        expect(find.text(t.tr('helpCenterOnline')), findsNothing);
+        expect(find.byType(ListTile), findsNWidgets(4));
+        expect(
+          find.text(t.tr('helpCategory_getting-started').toUpperCase()),
+          findsOneWidget,
+        );
+        final title =
+            locale == 'en'
+                ? 'Back up and recover restaurant records'
+                : 'نسخ سجلات المطعم واستعادتها';
+        await tester.enterText(
+          find.byType(TextField),
+          locale == 'en' ? 'recover restaurant' : 'نسخ سجلات',
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(ListTile), findsOneWidget);
+        await tester.tap(find.text(title));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.text(t.tr('helpCenterOpenOnline')), findsNothing);
+        expect(find.byType(Image), findsNothing);
+        expect(
+          find.textContaining(
+            locale == 'en' ? 'Older unmarked files' : 'الملفات القديمة',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text(t.tr('close')));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        await tester.enterText(
+          find.byType(TextField),
+          'no matching synthetic phrase',
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(t.tr('helpCenterNothing')), findsOneWidget);
+        expect(
+          await tester.runAsync(
+            () => PreferencesService().getString('help_articles_cache'),
+          ),
+          legacy,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+}
+
+class _NoNetwork extends HttpOverrides {
+  int calls = 0;
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    calls++;
+    throw const SocketException('synthetic offline');
+  }
 }

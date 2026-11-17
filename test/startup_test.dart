@@ -37,7 +37,7 @@ void main() {
         ),
       );
       expect(
-        find.text(language == 'ar' ? 'نقطة مبيع كهف' : 'Cave Restaurants'),
+        find.text(language == 'ar' ? 'مطاعم كهف' : 'Cave Restaurants'),
         findsOneWidget,
       );
       final context = tester.element(find.byType(PosStartupSplash));
@@ -128,34 +128,41 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('official footer link launches the Cave website', (tester) async {
-    String? url;
-    const channel = MethodChannel('plugins.flutter.io/url_launcher');
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
-      call,
-    ) async {
-      if (call.method == 'launch') {
-        url = (call.arguments as Map)['url'] as String;
-      }
-      return true;
-    });
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        channel,
-        null,
-      ),
-    );
-    await tester.pumpWidget(
-      PosStartup(
-        locale: const Locale('en'),
-        initialize: () => Completer<Widget>().future,
-      ),
-    );
-    await tester.pump();
-    await tester.tap(find.text('Cave'));
-    await tester.pump();
-    expect(url, 'https://disabled.invalid');
-  });
+  testWidgets(
+    'startup shows Cave attribution without opening an unconfigured website',
+    (tester) async {
+      String? url;
+      const channel = MethodChannel('plugins.flutter.io/url_launcher');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        if (call.method == 'launch') {
+          url = (call.arguments as Map)['url'] as String;
+        }
+        return true;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      await tester.pumpWidget(
+        PosStartup(
+          locale: const Locale('en'),
+          initialize: () => Completer<Widget>().future,
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('Cave'));
+      await tester.pump();
+      expect(url, isNull);
+      expect(
+        find.ancestor(of: find.text('Cave'), matching: find.byType(InkWell)),
+        findsNothing,
+      );
+    },
+  );
 
   testWidgets('small Arabic screen, enlarged text and reduced motion', (
     tester,

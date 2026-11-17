@@ -108,7 +108,7 @@ void main() {
     final entryContext = tester.element(find.byType(CentralBrowserSignIn));
     await tester.runAsync(
       () => precacheImage(
-        const AssetImage('assets/images/cave_restaurants_logo.png'),
+        const AssetImage('assets/images/cave_logo.png'),
         entryContext,
       ),
     );
@@ -150,7 +150,7 @@ void main() {
               w is Image &&
               w.image is AssetImage &&
               (w.image as AssetImage).assetName ==
-                  'assets/images/cave_restaurants_logo.png',
+                  'assets/images/cave_logo.png',
         ),
         findsOneWidget,
       );
@@ -279,6 +279,7 @@ void main() {
         );
         expect(tester.takeException(), isNull);
         if (language == 'ar') {
+          expect(find.text('مطاعم كهف'), findsOneWidget);
           expect(
             Directionality.of(
               tester.element(find.byType(CentralBrowserSignIn)),
