@@ -65,8 +65,8 @@ void main() {
       expect(value?.isFresh, true);
       expect(value!.remainingLifetime.inSeconds, lessThanOrEqualTo(60));
       expect(calls.map((r) => r.url.toString()), [
-        'https://disabled.invalid',
-        'https://disabled.invalid',
+        'https://disabled.invalid/api/auth/cave/profile-self-native-v1',
+        'https://disabled.invalid/api/auth/cave/session-status',
       ]);
       for (final call in calls) {
         expect(call.method, 'POST');
