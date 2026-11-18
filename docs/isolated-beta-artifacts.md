@@ -70,8 +70,8 @@ than copying package configuration from another checkout. Missing cached package
 fail without an online pub fallback. This does not promise global offline
 building: Flutter cache/update checks and CocoaPods may still use network. No
 network setting is altered. After preparation, ignored files may appear
-only in .dart_tool, macos/Flutter/ephemeral, macos/Pods, build, or the exact
-.flutter-plugins-dependencies file. Unexpected ignored paths fail closed. This
+only in .dart_tool, macos/Flutter/ephemeral, macos/Pods, build, the exact
+.flutter-plugins-dependencies file, or the bounded platform outputs below. Unexpected ignored paths fail closed. This
 bounds source preparation; it is not hermetic dependency attestation or protection
 against a malicious actor modifying shared caches during the build.
 
@@ -177,3 +177,27 @@ are checked again afterward. Actual signed entitlements must still exactly match
 the tracked release input independently in both architectures. No debugger
 entitlement exception is accepted. This source/mock evidence is not a real beta
 build or confirmation that Xcode obeyed the setting in a distributable artifact.
+
+## Cross-platform outputs from offline pub preparation
+
+Pinned Flutter packages.dart:409 calls project.dart:388–400 regeneration for
+existing platforms. Android local properties and registrants, iOS configuration,
+registrants and three debugger/native integration helpers are generated even
+before the macOS config-only step. The saved first-run inventory strongly
+supports this explanation for its refusal; the exact exception was not retained.
+
+The nine exact paths in GENERATED_PLATFORM_FILES must be ordinary files with
+nonlinked ancestors. No whole Android/iOS platform or ephemeral prefix is allowed.
+Linux/Windows permit only immediate symlinks under flutter/ephemeral/.plugin_symlinks,
+with unique valid names and literal targets matching their platform entries in
+the generated dependency descriptor. Duplicate JSON keys/names, malformed paths,
+missing targets and neighboring files are refused. Each link must also match a
+unique package_config root and a package name in the unchanged reviewed lock.
+After pub, nonmac file hashes/modes and link targets/modes are frozen and rechecked
+after config-only and compilation; additions, deletions or changes stop the lane. SDK flutter_plugins.dart:
+1178–1207 and 1254–1282 define those plugin links.
+
+This is output-shape validation, not hermetic cache/dependency attestation. The
+descriptor and external plugin targets are generated/cache inputs, not trusted
+source provenance merely because they agree. Initial ignored-input refusal,
+tracked-source and locked-input checks remain unchanged.

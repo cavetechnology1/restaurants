@@ -13,6 +13,7 @@ import shutil
 import stat
 import subprocess
 import sys
+from urllib.parse import urljoin, urlparse, unquote
 
 PRODUCT = "restaurants"
 NAME = "Cave Restaurants Beta"
@@ -81,6 +82,76 @@ def guarded_environment(env, profile="strict"):
             "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8", "TMPDIR": "/private/tmp",
             "DEVELOPER_DIR": "/Applications/Xcode.app/Contents/Developer",
             "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}
+
+
+GENERATED_PLATFORM_FILES = frozenset({
+    "android/local.properties",
+    "android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java",
+    "ios/Flutter/Generated.xcconfig", "ios/Flutter/flutter_export_environment.sh",
+    "ios/Runner/GeneratedPluginRegistrant.h", "ios/Runner/GeneratedPluginRegistrant.m",
+    "ios/Flutter/ephemeral/flutter_lldbinit", "ios/Flutter/ephemeral/flutter_lldb_helper.py",
+    "ios/Flutter/ephemeral/flutter_native_integration.env",
+})
+
+
+def generated_platform_path(root, name):
+    if name in GENERATED_PLATFORM_FILES:
+        ordinary(root / name)
+        return True
+    match = re.fullmatch(r"(linux|windows)/flutter/ephemeral/\.plugin_symlinks/([a-z][a-z0-9_]*)", name)
+    if match is None:
+        return False
+    platform, plugin = match.groups()
+    descriptor = root / ".flutter-plugins-dependencies"
+    ordinary(descriptor)
+    def unique_pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            require(key not in result, "Duplicate plugin descriptor key")
+            result[key] = value
+        return result
+    try:
+        data = json.loads(descriptor.read_text(), object_pairs_hook=unique_pairs)
+    except (ValueError, UnicodeError):
+        raise Refused("Malformed generated plugin descriptor") from None
+    require(isinstance(data, dict) and isinstance(data.get("plugins"), dict), "Missing plugin descriptor platforms")
+    entries = data["plugins"].get(platform)
+    require(isinstance(entries, list), "Missing plugin descriptor platform")
+    targets = {}
+    for item in entries:
+        require(isinstance(item, dict), "Malformed plugin entry")
+        key, target = item.get("name"), item.get("path")
+        require(isinstance(key, str) and re.fullmatch(r"[a-z][a-z0-9_]*", key) is not None and key not in targets, "Ambiguous plugin name")
+        require(isinstance(target, str) and target.startswith("/") and "\0" not in target and ".." not in Path(target).parts, "Malformed plugin path")
+        require(os.path.normpath(target) == target.rstrip("/") and target.rstrip("/") != "", "Noncanonical plugin path")
+        require(os.path.normpath(target) not in {os.path.normpath(v) for v in targets.values()}, "Ambiguous plugin target")
+        targets[key] = target
+    require(plugin in targets, "Plugin link missing from descriptor")
+    config = root / ".dart_tool/package_config.json"
+    ordinary(config)
+    try:
+        packages = json.loads(config.read_text(), object_pairs_hook=unique_pairs)
+    except (ValueError, UnicodeError):
+        raise Refused("Malformed package configuration") from None
+    require(isinstance(packages, dict) and packages.get("configVersion") == 2 and isinstance(packages.get("packages"), list), "Unsupported package configuration")
+    package_roots = {}
+    for entry in packages["packages"]:
+        require(isinstance(entry, dict), "Malformed package entry")
+        key, uri = entry.get("name"), entry.get("rootUri")
+        require(isinstance(key, str) and key not in package_roots and isinstance(uri, str), "Ambiguous package entry")
+        resolved = urlparse(urljoin(config.as_uri(), uri))
+        require(resolved.scheme == "file" and not resolved.netloc and not resolved.query and not resolved.fragment, "Unsupported package root")
+        package_roots[key] = os.path.normpath(unquote(resolved.path))
+    ordinary(root / "pubspec.lock")
+    locked_names = re.findall(r"^  ([a-z][a-z0-9_]*):$", (root / "pubspec.lock").read_text(), re.M)
+    require(len(locked_names) == len(set(locked_names)), "Ambiguous lock package names")
+    require(plugin in locked_names and package_roots.get(plugin) == os.path.normpath(targets[plugin]), "Plugin target not bound to locked package configuration")
+    link = root / name
+    no_links(link.parent)
+    require(link.is_symlink(), "Expected generated plugin symlink")
+    require(os.readlink(link) == targets[plugin], "Plugin link differs from descriptor")
+    require(link.is_dir(), "Missing plugin directory target")
+    return True
 
 
 def trusted_tools():
@@ -242,11 +313,23 @@ def candidate(root, revision, runner=None, environment=None, environment_profile
     # Refuse preexisting ignored inputs, not just tracked dirt. Only outputs of
     # this invocation may populate the documented generated namespaces.
     require(not git("ls-files", "--others", "--ignored", "--exclude-standard", "-z"), "Preexisting ignored files refused; use a fresh detached worktree")
+    platform_snapshot = None
     def generated_inventory():
+        nonlocal platform_snapshot
         names = git("ls-files", "--others", "--ignored", "--exclude-standard", "-z").split("\0")
         allowed = (".dart_tool/", "macos/Flutter/ephemeral/", "macos/Pods/", "build/")
+        platform_outputs = {}
         for name in filter(None, names):
-            require(name == ".flutter-plugins-dependencies" or name.startswith(allowed), "Unexpected generated/ignored path: " + name)
+            if name == ".flutter-plugins-dependencies" or name.startswith(allowed):
+                continue
+            require(generated_platform_path(root, name), "Unexpected generated/ignored path: " + name)
+            path = root / name
+            platform_outputs[name] = {"mode": stat.S_IMODE(path.lstat().st_mode),
+                                      "link": os.readlink(path)} if path.is_symlink() else {"mode": stat.S_IMODE(path.stat().st_mode), "sha256": digest(path)}
+        if platform_snapshot is None:
+            platform_snapshot = platform_outputs
+        else:
+            require(platform_outputs == platform_snapshot, "Cross-platform outputs changed after pub preparation")
         return sorted(filter(None, names))
     required = ["pubspec.yaml", "pubspec.lock", "macos/Podfile.lock", "macos/Runner/Configs/Beta.xcconfig", "macos/Runner/Release.entitlements"]
     for name in required:
