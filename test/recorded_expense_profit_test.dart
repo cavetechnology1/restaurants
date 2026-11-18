@@ -1051,4 +1051,397 @@ void main() {
       },
     );
   }
+
+  // Frozen receipts retain the original sale evidence even when their later
+  // local financial status becomes closed or unsupported. No transport runs.
+  Future<void> statusFixture({
+    required String status,
+    required bool imported,
+    bool withCredit = true,
+    bool partialCredit = false,
+    bool positiveFees = false,
+    Object? importedName = 'Frozen',
+    String? fulfillment,
+  }) async {
+    final id = await sale(status: status, savedCost: 0);
+    final db = AppDatabase.instance.db;
+    final total = positiveFees ? 13.0 : 10.0;
+    if (positiveFees) {
+      await db.update(
+        'orders',
+        {
+          'total_amount': total,
+          'paid_amount': total,
+          'service_charge': 1,
+          'delivery_fee': 2,
+        },
+        where: 'id=?',
+        whereArgs: [id],
+      );
+    }
+    if (status == 'due') {
+      await db.update(
+        'orders',
+        {'paid_amount': 0, 'due_amount': total},
+        where: 'id=?',
+        whereArgs: [id],
+      );
+    }
+    if (fulfillment != null) {
+      await db.update(
+        'orders',
+        {'fulfillment_status': fulfillment},
+        where: 'id=?',
+        whereArgs: [id],
+      );
+    }
+    if (imported) {
+      await db.update(
+        'orders',
+        {'source': 'web'},
+        where: 'id=?',
+        whereArgs: [id],
+      );
+      final data = <String, dynamic>{
+        'shopId': 'recorded-shop',
+        'status': 'completed',
+        'currency': 'USD',
+        'currencyDecimalPlaces': 2,
+        'totalAmount': total,
+        'paidAmount': status == 'due' ? 0.0 : total,
+        'dueAmount': status == 'due' ? total : 0.0,
+        'discountAmount': 0.0,
+        'tax': 0.0,
+        'items': [
+          {
+            'productId': 'remote-sku',
+            'productName': importedName,
+            'quantity': 1,
+            'total': 10.0,
+            'cost': 0.0,
+          },
+        ],
+      };
+      await db.insert('cloud_order_state', {
+        'cloud_id': 'status-cloud-$id',
+        'order_id': id,
+        'snapshot_json': '{}',
+        'receipt_json': jsonEncode(encodeFirestoreFields(data)),
+      });
+      await db.delete('order_items', where: 'order_id=?', whereArgs: [id]);
+    }
+    if (withCredit) {
+      if (!imported) {
+        await credit(
+          id,
+          amount: partialCredit ? 5 : 10,
+          qty: partialCredit ? .5 : 1,
+          restock: 0,
+        );
+      } else {
+        // Imported credits reference frozen line indices, not mutable local
+        // order_items. Establish provenance before append-only credit writes.
+        final returnId = 'STATUS-R-$id', amount = partialCredit ? 5.0 : 10.0;
+        await db.insert('sale_returns', {
+          'id': returnId,
+          'fingerprint': returnId,
+          'order_id': id,
+          'actor_id': 1,
+          'actor_name': 'Synthetic',
+          'reason': 'Synthetic',
+          'method': 'cash',
+          'currency_code': 'USD',
+          'decimal_places': 2,
+          'amount': amount,
+          'tax_amount': 0,
+          'discount_amount': 0,
+          'service_charge': 0,
+          'delivery_fee': 0,
+          'subtotal': amount,
+          'created_at': '2026-02-01T12:00:00Z',
+        });
+        await db.insert('sale_return_items', {
+          'return_id': returnId,
+          'order_item_id': -1,
+          'product_name': 'Frozen',
+          'qty': partialCredit ? .5 : 1,
+          'restock': 0,
+          'amount': amount,
+          'tax_amount': 0,
+          'unit_cost': 0,
+          'net_sales': amount,
+          'line_total': amount,
+        });
+      }
+    }
+  }
+
+  for (final imported in [false, true]) {
+    final origin = imported ? 'imported' : 'local';
+    for (final status in [
+      'cancelled',
+      'canceled',
+      'voided',
+      'void',
+      'pending',
+      'unknown-financial-state',
+      '',
+      'Completed',
+      'paid ',
+    ]) {
+      test(
+        'financial status $origin ${jsonEncode(status)} stays visible unavailable across periods',
+        () async {
+          await statusFixture(status: status, imported: imported);
+          final before = await snapshot();
+          final all = await reports.recordedProfit();
+          final saleOnly = await reports.recordedProfit(
+            from: DateTime(2026, 1, 1),
+            to: DateTime(2026, 2, 1),
+          );
+          final returnOnly = await reports.recordedProfit(
+            from: DateTime(2026, 2, 1),
+            to: DateTime(2026, 3, 1),
+          );
+          expect(all.saleCount, 1);
+          expect(all.returnCount, 1);
+          expect(all.unavailableSourceCount, greaterThan(0));
+          expect(saleOnly.saleCount, 1);
+          expect(saleOnly.returnCount, 0);
+          expect(saleOnly.unavailableSourceCount, greaterThan(0));
+          expect(returnOnly.saleCount, 0);
+          expect(returnOnly.returnCount, 1);
+          expect(returnOnly.unavailableSourceCount, greaterThan(0));
+          for (final report in [all, saleOnly, returnOnly]) {
+            expect(report.complete, false);
+            final unit = report.currencies.single;
+            expect(unit.currencyCode, 'USD');
+            expect(unit.sourceCount, identical(report, all) ? 2 : 1);
+            expect(unit.sales, isNull);
+            expect(unit.profit, isNull);
+            expect(unit.estimatedCost, isNull);
+            expect(unit.estimatedCostCount, 0);
+            expect(unit.estimatedProfit, isNull);
+            expect(unit.netProfit, isNull);
+            expect(unit.estimatedNetProfit, isNull);
+            expect(unit.complete, false);
+            for (final row in [
+              ...unit.byProduct,
+              ...unit.byCategory,
+              ...unit.byDay,
+            ]) {
+              expect(row.sales, isNull);
+              expect(row.quantity, isNull);
+              expect(row.estimatedProfit, isNull);
+              expect(row.estimatedCostCount, 0);
+            }
+          }
+          expect(await snapshot(), before);
+        },
+      );
+    }
+    for (final status in ['completed', 'due', 'paid']) {
+      test(
+        'financial status $origin $status retains sale and signed return despite canceled fulfillment',
+        () async {
+          await statusFixture(
+            status: status,
+            imported: imported,
+            partialCredit: true,
+            fulfillment: 'cancelled',
+          );
+          final before = await snapshot();
+          final all = await reports.recordedProfit();
+          final saleOnly = await reports.recordedProfit(
+            from: DateTime(2026, 1, 1),
+            to: DateTime(2026, 2, 1),
+          );
+          final returnOnly = await reports.recordedProfit(
+            from: DateTime(2026, 2, 1),
+            to: DateTime(2026, 3, 1),
+          );
+          expect(all.saleCount, 1);
+          expect(all.returnCount, 1);
+          expect(all.currencies.single.sales, '5.00');
+          expect(saleOnly.saleCount, 1);
+          expect(saleOnly.returnCount, 0);
+          expect(saleOnly.currencies.single.sales, '10.00');
+          expect(returnOnly.saleCount, 0);
+          expect(returnOnly.returnCount, 1);
+          expect(returnOnly.currencies.single.sales, '-5.00');
+          for (final report in [all, saleOnly, returnOnly]) {
+            expect(report.unavailableSourceCount, 0);
+          }
+          expect(
+            saleOnly.currencies.single.estimatedNetProfit,
+            imported ? isNull : '8.00',
+          );
+          expect(returnOnly.currencies.single.estimatedNetProfit, '-5.00');
+          expect(await snapshot(), before);
+        },
+      );
+    }
+    for (final status in ['cancelled', 'completed']) {
+      test(
+        'financial status $origin $status qualifies fee quantities and estimates only with eligible source',
+        () async {
+          await statusFixture(
+            status: status,
+            imported: imported,
+            withCredit: false,
+            positiveFees: true,
+          );
+          final before = await snapshot();
+          final report = await reports.recordedProfit();
+          final unit = report.currencies.single;
+          final supported = status == 'completed';
+          expect(report.saleCount, 1);
+          expect(report.returnCount, 0);
+          expect(report.unavailableSourceCount, supported ? 0 : greaterThan(0));
+          expect(unit.sourceCount, 1);
+          expect(unit.sales, supported ? '13.00' : isNull);
+          expect(unit.estimatedCostCount, supported && !imported ? 1 : 0);
+          expect(
+            unit.estimatedNetProfit,
+            supported && !imported ? '11.00' : isNull,
+          );
+          final fees = unit.byProduct.where((r) => r.key.startsWith('fee:'));
+          expect(fees.length, 2);
+          for (final row in fees) {
+            expect(row.quantity, supported ? 0 : isNull);
+            expect(
+              row.sales,
+              supported
+                  ? (row.key == 'fee:service_charge' ? '1.00' : '2.00')
+                  : isNull,
+            );
+            expect(row.estimatedCostCount, 0);
+          }
+          if (!supported) {
+            for (final row in [
+              ...unit.byProduct,
+              ...unit.byCategory,
+              ...unit.byDay,
+            ]) {
+              expect(row.quantity, isNull);
+              expect(row.estimatedCostCount, 0);
+            }
+          }
+          expect(await snapshot(), before);
+        },
+      );
+    }
+    test(
+      'financial status $origin refunded keeps coherent whole-history proof across periods',
+      () async {
+        await statusFixture(
+          status: 'refunded',
+          imported: imported,
+          fulfillment: 'cancelled',
+        );
+        final before = await snapshot();
+        final all = await reports.recordedProfit();
+        final saleOnly = await reports.recordedProfit(
+          from: DateTime(2026, 1, 1),
+          to: DateTime(2026, 2, 1),
+        );
+        final returnOnly = await reports.recordedProfit(
+          from: DateTime(2026, 2, 1),
+          to: DateTime(2026, 3, 1),
+        );
+        expect(all.currencies.single.sales, '0.00');
+        expect(saleOnly.currencies.single.sales, '10.00');
+        expect(returnOnly.currencies.single.sales, '-10.00');
+        expect(all.saleCount, 1);
+        expect(all.returnCount, 1);
+        expect(saleOnly.saleCount, 1);
+        expect(saleOnly.returnCount, 0);
+        expect(returnOnly.saleCount, 0);
+        expect(returnOnly.returnCount, 1);
+        for (final report in [all, saleOnly, returnOnly]) {
+          expect(report.unavailableSourceCount, 0);
+        }
+        expect(await snapshot(), before);
+      },
+    );
+    for (final withCredit in [false, true]) {
+      test(
+        'financial status $origin refunded rejects ${withCredit ? 'partial' : 'missing'} durable proof',
+        () async {
+          await statusFixture(
+            status: 'refunded',
+            imported: imported,
+            withCredit: withCredit,
+            partialCredit: true,
+          );
+          final before = await snapshot();
+          final all = await reports.recordedProfit();
+          expect(all.saleCount, 1);
+          expect(all.returnCount, withCredit ? 1 : 0);
+          expect(all.currencies.single.sales, isNull);
+          expect(all.currencies.single.estimatedNetProfit, isNull);
+          expect(all.unavailableSourceCount, greaterThan(0));
+          if (withCredit) {
+            final returnOnly = await reports.recordedProfit(
+              from: DateTime(2026, 2, 1),
+              to: DateTime(2026, 3, 1),
+            );
+            expect(returnOnly.saleCount, 0);
+            expect(returnOnly.returnCount, 1);
+            expect(returnOnly.currencies.single.sales, isNull);
+            expect(returnOnly.currencies.single.estimatedNetProfit, isNull);
+            expect(returnOnly.unavailableSourceCount, greaterThan(0));
+          }
+          expect(await snapshot(), before);
+        },
+      );
+    }
+  }
+
+  for (final status in ['completed', 'cancelled']) {
+    for (final name in <Object?>[
+      7,
+      {'label': 'invalid-name'},
+      null,
+    ]) {
+      test(
+        'financial status $status imported malformed name ${jsonEncode(name)} remains visible unavailable',
+        () async {
+          await statusFixture(
+            status: status,
+            imported: true,
+            importedName: name,
+          );
+          final before = await snapshot();
+          final all = await reports.recordedProfit();
+          final saleOnly = await reports.recordedProfit(
+            from: DateTime(2026, 1, 1),
+            to: DateTime(2026, 2, 1),
+          );
+          final returnOnly = await reports.recordedProfit(
+            from: DateTime(2026, 2, 1),
+            to: DateTime(2026, 3, 1),
+          );
+          expect(all.saleCount, 1);
+          expect(all.returnCount, 1);
+          expect(saleOnly.saleCount, 1);
+          expect(saleOnly.returnCount, 0);
+          expect(returnOnly.saleCount, 0);
+          expect(returnOnly.returnCount, 1);
+          expect(saleOnly.currencies.single.byProduct.single.name, '');
+          for (final report in [all, saleOnly, returnOnly]) {
+            expect(report.complete, false);
+            expect(report.unavailableSourceCount, greaterThan(0));
+            final unit = report.currencies.single;
+            expect(unit.currencyCode, 'USD');
+            expect(unit.sourceCount, identical(report, all) ? 2 : 1);
+            expect(unit.sales, isNull);
+            expect(unit.estimatedNetProfit, isNull);
+            expect(unit.estimatedCostCount, 0);
+          }
+          expect(await snapshot(), before);
+        },
+      );
+    }
+  }
 }
