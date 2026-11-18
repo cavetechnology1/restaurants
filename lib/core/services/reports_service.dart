@@ -1,6 +1,8 @@
 import 'package:cave_restaurants/core/database/app_database.dart';
 import 'package:cave_restaurants/core/utils/profit_report.dart';
 import 'imported_sale_lines.dart';
+import '../utils/saved_calendar_date.dart';
+import 'recorded_financial_date_query.dart';
 import 'recorded_profit_reader.dart';
 import '../utils/recorded_profit.dart';
 export '../utils/recorded_profit.dart';
@@ -36,6 +38,20 @@ class ReportsService {
   }) => _db.db.transaction(
     (tx) => readRecordedProfit(tx, from: from, to: to, branchId: branchId),
   );
+
+  Future<RecordedProfitDates> recordedSavedDateProfit(SavedDateRange? range) =>
+      _db.db.transaction((tx) async {
+        final sources = await readRecordedDateSources(tx, range);
+        final report = await readRecordedProfit(tx, savedDates: sources);
+        return RecordedProfitDates(
+          report: report,
+          range: range,
+          unassignedSaleDates: sources.unassignedSaleDates,
+          unassignedReturnDates: sources.unassignedReturnDates,
+          unassignedExpenseDates: sources.unassignedExpenseDates,
+          noZoneSuffixEntryCount: sources.noZoneSuffixCount,
+        );
+      });
 
   /// Sales lines in [from, to) (local dates), refunded sales left out.
   Future<ProfitReport> profit({DateTime? from, DateTime? to}) async {
@@ -173,4 +189,24 @@ class ReportsService {
     );
     return (r.first['c'] as num?)?.toInt() ?? 0;
   }
+}
+
+class RecordedProfitDates {
+  const RecordedProfitDates({
+    required this.report,
+    required this.range,
+    required this.unassignedSaleDates,
+    required this.unassignedReturnDates,
+    required this.unassignedExpenseDates,
+    required this.noZoneSuffixEntryCount,
+  });
+  final RecordedProfitReport report;
+  final SavedDateRange? range;
+  final int unassignedSaleDates,
+      unassignedReturnDates,
+      unassignedExpenseDates,
+      noZoneSuffixEntryCount;
+  int get unassignedDateCount =>
+      unassignedSaleDates + unassignedReturnDates + unassignedExpenseDates;
+  bool get complete => unassignedDateCount == 0 && report.complete;
 }

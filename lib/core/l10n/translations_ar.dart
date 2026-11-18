@@ -37,6 +37,12 @@ const translationsAr = <String, String>{
   "recordedEstimatedCost": "التكلفة التقديرية",
   "recordedEstimatedProfit": "الربح التقديري قبل المصروفات",
   "recordedEstimatedNet": "الصافي التقديري بعد المصروفات المسجلة",
+  'recordedPartialDateTotals':
+      'إجماليات جزئية: بعض التواريخ المحفوظة غير قابلة للتخصيص.',
+  'recordedAllValidSavedDates':
+      'كل التواريخ المحفوظة الصالحة',
+  'recordedDateSubsetNotice':
+      'تُعرض القيود ذات التواريخ المحفوظة الصالحة فقط. تبقى القيود ذات التواريخ المفقودة أو غير الصالحة غير مخصصة؛ وليست هذه إجماليات كاملة للفترة.',
   'recordedSavedDatesNotice':
       'تواريخ السجلات كما حُفظت، دون تحويل المنطقة الزمنية. قد تظهر اللحظة نفسها في أيام مختلفة إذا حُفظت بتواريخ مختلفة.',
   'recordedNoZoneSuffix':

@@ -1,4 +1,6 @@
 import 'dart:math';
+import '../utils/saved_calendar_date.dart';
+import 'recorded_financial_date_query.dart';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import '../utils/saved_money.dart';
@@ -127,6 +129,26 @@ class ExpenseService {
     );
     return rows.map(LocalExpense.fromMap).toList();
   }
+
+  /// Additive strict as-written date reporting; does not alter legacy list().
+  Future<RecordedExpenseDates> listRecordedDates(SavedDateRange range) =>
+      _db.db.transaction((tx) async {
+        final diagnostic =
+            (await tx.rawQuery(
+              RecordedFinancialDateSql.expenseDiagnosticQuery,
+            )).single;
+        final rows = await tx.rawQuery(
+          RecordedFinancialDateSql.expenseQuery(range),
+          RecordedFinancialDateSql.args(range),
+        );
+        return RecordedExpenseDates(
+          expenses: rows.map(LocalExpense.fromMap).toList(),
+          range: range,
+          unassignedDateCount: diagnostic['n'] as int,
+          noZoneSuffixEntryCount:
+              rows.where((r) => r['date_offset'] == '').length,
+        );
+      });
 
   /// Adds an expense, or edits the one with [id]. Returns its id.
   Future<int> save({
@@ -307,54 +329,65 @@ class ExpenseService {
   /// [dueMonthlyCopy]). A copy's id is `<original id>_<YYYY-MM>`, the
   /// same as the server's, so a copy made here and one made online are
   /// the same expense. Returns how many were added.
-  Future<int> copyDueRecurring([DateTime? now]) =>
-      _db.db.transaction((tx) async {
-        final today = now ?? DateTime.now();
-        final rows = await tx.query(
-          'expenses',
-          where: "recurring = 1 AND sync_status != 'deleted'",
-        );
-        var made = 0;
-        for (final row in rows) {
-          final e = LocalExpense.fromMap(row);
-          final due = dueMonthlyCopy(
-            e.date,
-            today,
-            lastCopiedMonth: e.lastCopiedMonth,
-          );
-          if (due == null) continue;
-          final copyId = '${e.cloudId}_${due.month}';
-          final exists = await tx.query(
-            'expenses',
-            where: 'cloud_id = ?',
-            whereArgs: [copyId],
-            limit: 1,
-          );
-          if (exists.isEmpty) {
-            await tx.insert('expenses', {
-              'cloud_id': copyId,
-              'date': _iso(due.date),
-              'category': e.category,
-              'amount': e.amount,
-              'currency_code': row['currency_code'],
-              'currency_decimal_places': row['currency_decimal_places'],
-              'note': e.note,
-              'branch_id': e.branchId,
-              'recurring': 0,
-              'recurring_of': e.cloudId,
-              'sync_status': 'pending',
-            });
-            made++;
-          }
-          await tx.update(
-            'expenses',
-            {'last_copied_month': due.month, 'sync_status': 'pending'},
-            where: 'id = ?',
-            whereArgs: [e.id],
-          );
-        }
-        return made;
-      });
+  Future<int> copyDueRecurring([DateTime? now]) => _db.db.transaction((
+    tx,
+  ) async {
+    final today = now ?? DateTime.now();
+    final rows = await tx.query(
+      'expenses',
+      where: "recurring = 1 AND sync_status != 'deleted'",
+    );
+    var made = 0;
+    for (final row in rows) {
+      // Reject malformed history before DateTime.parse can throw or normalize
+      // it. Recurrence follows the written civil date, never its UTC instant.
+      final savedDate = SavedRecordDate.tryParse(row['date']);
+      if (savedDate == null) continue;
+      final e = LocalExpense.fromMap(row);
+      final due = dueMonthlyCopy(
+        // UTC is only a civil-field carrier here. A host timezone can
+        // skip a historical date; never normalize its written day locally.
+        DateTime.utc(
+          savedDate.date.year,
+          savedDate.date.month,
+          savedDate.date.day,
+        ),
+        today,
+        lastCopiedMonth: e.lastCopiedMonth,
+      );
+      if (due == null) continue;
+      final copyId = '${e.cloudId}_${due.month}';
+      final exists = await tx.query(
+        'expenses',
+        where: 'cloud_id = ?',
+        whereArgs: [copyId],
+        limit: 1,
+      );
+      if (exists.isEmpty) {
+        await tx.insert('expenses', {
+          'cloud_id': copyId,
+          'date': _iso(due.date),
+          'category': e.category,
+          'amount': e.amount,
+          'currency_code': row['currency_code'],
+          'currency_decimal_places': row['currency_decimal_places'],
+          'note': e.note,
+          'branch_id': e.branchId,
+          'recurring': 0,
+          'recurring_of': e.cloudId,
+          'sync_status': 'pending',
+        });
+        made++;
+      }
+      await tx.update(
+        'expenses',
+        {'last_copied_month': due.month, 'sync_status': 'pending'},
+        where: 'id = ?',
+        whereArgs: [e.id],
+      );
+    }
+    return made;
+  });
 }
 
 // JSON/UTF-8 must never merge distinct malformed UTF-16 strings by replacement.
@@ -371,4 +404,16 @@ bool _wellFormedExpenseText(String value) {
     }
   }
   return true;
+}
+
+class RecordedExpenseDates {
+  RecordedExpenseDates({
+    required List<LocalExpense> expenses,
+    required this.range,
+    required this.unassignedDateCount,
+    required this.noZoneSuffixEntryCount,
+  }) : expenses = List.unmodifiable(expenses);
+  final List<LocalExpense> expenses;
+  final SavedDateRange range;
+  final int unassignedDateCount, noZoneSuffixEntryCount;
 }

@@ -1,3 +1,4 @@
+import 'package:cave_restaurants/core/utils/saved_calendar_date.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,6 +45,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
   late final ProviderSubscription<UserSession?> _session;
   String _period = 'month';
   List<LocalExpense>? _expenses;
+  RecordedExpenseDates? _dates;
   ShopBranch? _thisBranch;
   bool _cloudLinked = false, _failed = false, _editing = false;
   String? _operationError;
@@ -77,6 +79,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
     setState(() {
       _failed = false;
       _expenses = null;
+      _dates = null;
     });
     try {
       final branch = await ThisBranch.load();
@@ -99,22 +102,31 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
         setState(() {
           _failed = true;
           _expenses = null;
+          _dates = null;
         });
       }
     }
   }
 
-  (DateTime, DateTime) _range() {
-    final now = DateTime.now();
-    final end = DateTime(now.year, now.month, now.day + 1);
+  SavedDateRange _range() {
+    final captured = DateTime.now();
+    final today = SavedCalendarDate.fromDateTime(captured);
+    final month = SavedCalendarDate(today.year, today.month, 1);
+    final priorEnd = month.shiftDays(-1);
     return switch (_period) {
-      'lastMonth' => (
-        DateTime(now.year, now.month - 1),
-        DateTime(now.year, now.month),
+      'today' => SavedDateRange(start: today, end: today),
+      '7d' => SavedDateRange(start: today.shiftDays(-6), end: today),
+      '30d' => SavedDateRange(start: today.shiftDays(-29), end: today),
+      'lastMonth' => SavedDateRange(
+        start: SavedCalendarDate(priorEnd.year, priorEnd.month, 1),
+        end: priorEnd,
       ),
-      '30d' => (DateTime(now.year, now.month, now.day - 29), end),
-      'year' => (DateTime(now.year), end),
-      _ => (DateTime(now.year, now.month), end),
+      'year' => SavedDateRange(
+        start: SavedCalendarDate(today.year, 1, 1),
+        end: today,
+      ),
+      'month' => SavedDateRange(start: month, end: today),
+      _ => SavedDateRange(start: month, end: today),
     };
   }
 
@@ -123,16 +135,23 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
     final generation = ++_generation, range = _range();
     setState(() {
       _expenses = null;
+      _dates = null;
       _failed = false;
     });
     try {
-      final list = await _service.list(from: range.$1, to: range.$2);
-      if (_current(generation)) setState(() => _expenses = list);
+      final list = await _service.listRecordedDates(range);
+      if (_current(generation)) {
+        setState(() {
+          _expenses = list.expenses;
+          _dates = list;
+        });
+      }
     } catch (_) {
       if (_current(generation)) {
         setState(() {
           _failed = true;
           _expenses = null;
+          _dates = null;
         });
       }
     }
@@ -271,7 +290,11 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
             ],
           ),
           Text(t.tr('recordedAmountsNotice')),
-          const SizedBox(height: 16),
+          if ((_dates?.unassignedDateCount ?? 0) > 0)
+            Text(
+              t.tr('recordedPartialDateTotals'),
+              key: const ValueKey('expenses-date-warning'),
+            ),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -422,6 +445,32 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                 ),
               ),
           ],
+          Text(t.tr('recordedSavedDatesNotice')),
+          if (_dates != null) ...[
+            Text(
+              '${_dates!.range.start.key} – ${_dates!.range.end.key}',
+              key: const ValueKey('expenses-saved-range'),
+            ),
+            Text(
+              t
+                  .tr('recordedNoZoneSuffix')
+                  .replaceAll('{count}', '${_dates!.noZoneSuffixEntryCount}'),
+              key: const ValueKey('expenses-date-no-zone'),
+            ),
+            if (_dates!.unassignedDateCount > 0) ...[
+              Text(
+                t
+                    .tr('recordedUnassignedSavedDates')
+                    .replaceAll('{count}', '${_dates!.unassignedDateCount}'),
+                key: const ValueKey('expenses-date-unassigned'),
+              ),
+              Text(
+                t.tr('recordedDateSubsetNotice'),
+                key: const ValueKey('expenses-date-partial'),
+              ),
+            ],
+          ],
+          const SizedBox(height: 16),
         ],
       ),
     );

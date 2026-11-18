@@ -1,3 +1,4 @@
+import 'package:cave_restaurants/core/utils/saved_calendar_date.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -86,10 +87,10 @@ class _Expenses extends ExpenseService {
   }
 
   @override
-  Future<List<LocalExpense>> list({DateTime? from, DateTime? to}) async {
+  Future<RecordedExpenseDates> listRecordedDates(SavedDateRange range) async {
     final index = lists.length, gate = Completer<void>();
     lists.add(gate);
-    final result = await super.list(from: from, to: to);
+    final result = await super.listRecordedDates(range);
     listReady.add(index);
     if (holdLists) await gate.future;
     if (listErrors.contains(index)) throw StateError('synthetic list failure');
@@ -143,18 +144,12 @@ class _Reports extends ReportsService {
   final gates = <Completer<void>>[];
   final ready = <int>{}, errors = <int>{};
   @override
-  Future<RecordedProfitReport> recordedProfit({
-    DateTime? from,
-    DateTime? to,
-    String? branchId,
-  }) async {
+  Future<RecordedProfitDates> recordedSavedDateProfit(
+    SavedDateRange? range,
+  ) async {
     final index = gates.length, gate = Completer<void>();
     gates.add(gate);
-    final result = await super.recordedProfit(
-      from: from,
-      to: to,
-      branchId: branchId,
-    );
+    final result = await super.recordedSavedDateProfit(range);
     ready.add(index);
     if (hold) await gate.future;
     if (errors.contains(index)) throw StateError('synthetic report failure');
@@ -1477,6 +1472,146 @@ void main() {
         ))!,
         hasLength(1),
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+  for (final locale in ['en', 'ar']) {
+    uiCase('saved expense day bounds and partial diagnostics $locale', (
+      tester,
+    ) async {
+      final now = SavedCalendarDate.fromDateTime(DateTime.now());
+      final first = SavedCalendarDate(now.year, now.month, 1);
+      await tester.runAsync(() async {
+        final service = ExpenseService();
+        for (final item in [
+          (first.key, .001),
+          ('${now.key}T23:59:59-12:00', 2.001),
+          ('not-a-date', 9.001),
+        ]) {
+          final id = await service.save(
+            date: DateTime.now(),
+            category: 'rent',
+            amount: item.$2,
+            currencyCode: 'JOD',
+            currencyDecimalPlaces: 3,
+          );
+          await AppDatabase.instance.db.update(
+            'expenses',
+            {'date': item.$1},
+            where: 'id=?',
+            whereArgs: [id],
+          );
+        }
+      });
+      await open(tester, const ExpensesScreen(), locale: locale);
+      expect(_text(tester), contains('JOD 0.001'));
+      expect(_text(tester), contains('JOD 2.001'));
+      expect(_text(tester), isNot(contains('JOD 9.001')));
+      expect(
+        find.byKey(const ValueKey('expenses-date-partial')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('expenses-saved-range')))
+            .data,
+        '${first.key} – ${now.key}',
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('expenses-date-unassigned')),
+            )
+            .data,
+        contains('1'),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+  uiCase('profit all means valid saved dates with unassigned evidence', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final service = ExpenseService();
+      for (final item in [('2001-01-01', 1.001), ('invalid-date', 9.001)]) {
+        final id = await service.save(
+          date: DateTime.now(),
+          category: 'rent',
+          amount: item.$2,
+          currencyCode: 'JOD',
+          currencyDecimalPlaces: 3,
+        );
+        await AppDatabase.instance.db.update(
+          'expenses',
+          {'date': item.$1},
+          where: 'id=?',
+          whereArgs: [id],
+        );
+      }
+    });
+    await open(tester, const ProfitScreen());
+    await tester.tap(find.byKey(const ValueKey('profit-period-all')));
+    await tester.pump();
+    await _until(
+      tester,
+      () => find.byKey(const ValueKey('profit-loading')).evaluate().isEmpty,
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('profit-saved-range')))
+          .data,
+      'All valid saved dates',
+    );
+    expect(find.byKey(const ValueKey('profit-date-partial')), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('profit-expenses-JOD')))
+          .data,
+      'JOD 1.001',
+    );
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('profit-net-JOD'))).data,
+      'Unavailable',
+    );
+    expect(tester.takeException(), isNull);
+  });
+  uiCase(
+    'startup skips invalid recurring neighbors and reports unassigned dates',
+    (tester) async {
+      await tester.runAsync(() async {
+        final service = ExpenseService();
+        await service.save(
+          date: DateTime.now(),
+          category: 'rent',
+          amount: .001,
+          currencyCode: 'JOD',
+          currencyDecimalPlaces: 3,
+        );
+        for (final raw in ['bad-date', '2026-02-30']) {
+          final id = await service.save(
+            date: DateTime.now(),
+            category: 'rent',
+            amount: 9.001,
+            currencyCode: 'JOD',
+            currencyDecimalPlaces: 3,
+            recurring: true,
+          );
+          await AppDatabase.instance.db.update(
+            'expenses',
+            {'date': raw},
+            where: 'id=?',
+            whereArgs: [id],
+          );
+        }
+      });
+      await open(tester, const ExpensesScreen());
+      expect(find.byKey(const ValueKey('expenses-error')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('expenses-date-warning')),
+        findsOneWidget,
+      );
+      expect(_text(tester), contains('JOD 0.001'));
+      expect(_text(tester), isNot(contains('JOD 9.001')));
       expect(tester.takeException(), isNull);
     },
   );

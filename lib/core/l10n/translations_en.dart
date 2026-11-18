@@ -38,6 +38,12 @@ const translationsEn = <String, String>{
   "recordedEstimatedCost": "Estimated cost",
   "recordedEstimatedProfit": "Estimated profit before expenses",
   "recordedEstimatedNet": "Estimated net after recorded expenses",
+  'recordedPartialDateTotals':
+      'Partial totals: some saved dates cannot be assigned.',
+  'recordedAllValidSavedDates':
+      'All valid saved dates',
+  'recordedDateSubsetNotice':
+      'Only entries with valid saved dates are shown. Undated or invalid-date entries remain unassigned; this is not a complete period total.',
   'recordedSavedDatesNotice':
       'Saved record dates. No timezone conversion. Equal instants saved with different dates may appear on different days.',
   'recordedNoZoneSuffix':

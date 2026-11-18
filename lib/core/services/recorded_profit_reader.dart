@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'recorded_financial_date_query.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../utils/firestore_value.dart';
 import '../utils/recorded_money_aggregation.dart';
@@ -34,6 +35,7 @@ Future<RecordedProfitReport> readRecordedProfit(
   DateTime? from,
   DateTime? to,
   String? branchId,
+  RecordedDateSources? savedDates,
 }) async {
   if (branchId != null) {
     throw UnsupportedError('RECORDED_PROFIT_BRANCH_SCOPE_UNAVAILABLE');
@@ -46,19 +48,20 @@ Future<RecordedProfitReport> readRecordedProfit(
     if (from != null) day(from),
     if (to != null) day(to),
   ];
-  final orders = await tx.rawQuery(
-    '''SELECT o.*,date(o.created_at,'localtime') day,
+  final orders =
+      savedDates?.orders ??
+      await tx.rawQuery('''SELECT o.*,date(o.created_at,'localtime') day,
     (SELECT receipt_json FROM cloud_order_state s WHERE s.order_id=o.id LIMIT 1) receipt_json,
     (SELECT COUNT(*) FROM cloud_order_state s WHERE s.order_id=o.id) receipt_state_count
-    FROM orders o WHERE 1=1 ${range('o.created_at')}''',
-    args(),
-  );
-  final localRows = await tx.rawQuery(
-    '''SELECT i.*,p.cost_price current_cost,p.currency_code current_code,p.category_id
+    FROM orders o WHERE 1=1 ${range('o.created_at')}''', args());
+  final localRows =
+      savedDates?.localLines ??
+      await tx.rawQuery(
+        '''SELECT i.*,p.cost_price current_cost,p.currency_code current_code,p.category_id
     FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN products p ON p.id=i.product_id
     WHERE COALESCE(o.source,'')<>'web' ${range('o.created_at')}''',
-    args(),
-  );
+        args(),
+      );
   final local = <int, List<Map<String, Object?>>>{};
   for (final row in localRows) {
     (local[row['order_id'] as int] ??= []).add(row);
@@ -234,14 +237,18 @@ Future<RecordedProfitReport> readRecordedProfit(
       }
     }
   }
-  final returns = await tx.rawQuery(
-    '''SELECT r.*,date(r.created_at,'localtime') day,o.status original_status,o.source original_source FROM sale_returns r LEFT JOIN orders o ON o.id=r.order_id WHERE 1=1 ${range('r.created_at')}''',
-    args(),
-  );
-  final returnItems = await tx.rawQuery(
-    '''SELECT i.*,p.category_id FROM sale_return_items i JOIN sale_returns r ON r.id=i.return_id LEFT JOIN products p ON p.id=i.product_id WHERE 1=1 ${range('r.created_at')}''',
-    args(),
-  );
+  final returns =
+      savedDates?.returns ??
+      await tx.rawQuery(
+        '''SELECT r.*,date(r.created_at,'localtime') day,o.status original_status,o.source original_source FROM sale_returns r LEFT JOIN orders o ON o.id=r.order_id WHERE 1=1 ${range('r.created_at')}''',
+        args(),
+      );
+  final returnItems =
+      savedDates?.returnLines ??
+      await tx.rawQuery(
+        '''SELECT i.*,p.category_id FROM sale_return_items i JOIN sale_returns r ON r.id=i.return_id LEFT JOIN products p ON p.id=i.product_id WHERE 1=1 ${range('r.created_at')}''',
+        args(),
+      );
   for (final credit in returns) {
     final code = codeOf(credit), places = credit['decimal_places'];
     final lines =
@@ -365,14 +372,16 @@ Future<RecordedProfitReport> readRecordedProfit(
     // subtract those components a second time.
   }
   // Keep expense branch/date semantics, but read inside the same snapshot.
-  final expenseRows = await tx.rawQuery(
-    "SELECT * FROM expenses WHERE sync_status<>'deleted' ${from == null ? '' : 'AND date>=?'} ${to == null ? '' : 'AND date<?'} ${branchId == null ? '' : "AND (branch_id IS NULL OR branch_id=?)"}",
-    [
-      if (from != null) from.toIso8601String(),
-      if (to != null) to.toIso8601String(),
-      if (branchId != null) branchId,
-    ],
-  );
+  final expenseRows =
+      savedDates?.expenses ??
+      await tx.rawQuery(
+        "SELECT * FROM expenses WHERE sync_status<>'deleted' ${from == null ? '' : 'AND date>=?'} ${to == null ? '' : 'AND date<?'} ${branchId == null ? '' : "AND (branch_id IS NULL OR branch_id=?)"}",
+        [
+          if (from != null) from.toIso8601String(),
+          if (to != null) to.toIso8601String(),
+          if (branchId != null) branchId,
+        ],
+      );
   final expenseSources = [
     for (final e in expenseRows)
       RecordedMoneySource(
@@ -460,7 +469,8 @@ Future<RecordedProfitReport> readRecordedProfit(
         expense?.amounts['expenses'] ??
         (places == null ? null : sumSavedMoney([0], places));
     final net =
-        unknownExpenses == 0 &&
+        (savedDates?.unassignedDateCount ?? 0) == 0 &&
+                unknownExpenses == 0 &&
                 unassignableSources == 0 &&
                 ambiguousImportUnits == 0
             ? subtract(gross, expenses)

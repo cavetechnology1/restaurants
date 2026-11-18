@@ -1,3 +1,4 @@
+import 'package:cave_restaurants/core/utils/saved_calendar_date.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_restaurants/app/router.dart';
@@ -23,6 +24,7 @@ const _periods = ['today', '7d', '30d', 'month', 'lastMonth', 'all'];
 class _ProfitScreenState extends ConsumerState<ProfitScreen> {
   String _period = '30d', _group = 'product';
   RecordedProfitReport? _report;
+  RecordedProfitDates? _dates;
   Map<String, String> _categories = const {};
   int _generation = 0;
   bool _failed = false;
@@ -44,20 +46,25 @@ class _ProfitScreenState extends ConsumerState<ProfitScreen> {
   }
 
   bool _current(int generation) => mounted && generation == _generation;
-  (DateTime?, DateTime?) _range() {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final tomorrow = today.add(const Duration(days: 1));
+  SavedDateRange? _range() {
+    final captured = DateTime.now();
+    final today = SavedCalendarDate.fromDateTime(captured);
+    final month = SavedCalendarDate(today.year, today.month, 1);
+    final priorEnd = month.shiftDays(-1);
     return switch (_period) {
-      'today' => (today, tomorrow),
-      '7d' => (today.subtract(const Duration(days: 6)), tomorrow),
-      '30d' => (today.subtract(const Duration(days: 29)), tomorrow),
-      'month' => (DateTime(now.year, now.month), tomorrow),
-      'lastMonth' => (
-        DateTime(now.year, now.month - 1),
-        DateTime(now.year, now.month),
+      'today' => SavedDateRange(start: today, end: today),
+      '7d' => SavedDateRange(start: today.shiftDays(-6), end: today),
+      '30d' => SavedDateRange(start: today.shiftDays(-29), end: today),
+      'lastMonth' => SavedDateRange(
+        start: SavedCalendarDate(priorEnd.year, priorEnd.month, 1),
+        end: priorEnd,
       ),
-      _ => (null, null),
+      'year' => SavedDateRange(
+        start: SavedCalendarDate(today.year, 1, 1),
+        end: today,
+      ),
+      'month' => SavedDateRange(start: month, end: today),
+      _ => null,
     };
   }
 
@@ -67,23 +74,26 @@ class _ProfitScreenState extends ConsumerState<ProfitScreen> {
     final service = ref.read(recordedProfitServiceProvider);
     setState(() {
       _report = null;
+      _dates = null;
       _categories = const {};
       _failed = false;
     });
     try {
       // No branch-only expense subtraction from all-local sales.
-      final report = await service.recordedProfit(from: range.$1, to: range.$2);
+      final report = await service.recordedSavedDateProfit(range);
       if (!_current(generation)) return;
       final categories = await service.categoryNames();
       if (!_current(generation)) return;
       setState(() {
-        _report = report;
+        _report = report.report;
+        _dates = report;
         _categories = categories;
       });
     } catch (_) {
       if (_current(generation)) {
         setState(() {
           _report = null;
+          _dates = null;
           _categories = const {};
           _failed = true;
         });
@@ -128,6 +138,10 @@ class _ProfitScreenState extends ConsumerState<ProfitScreen> {
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
+          if (!_failed && report == null)
+            const Center(
+              child: CircularProgressIndicator(key: ValueKey('profit-loading')),
+            ),
           Wrap(
             spacing: 16,
             runSpacing: 8,
@@ -150,6 +164,11 @@ class _ProfitScreenState extends ConsumerState<ProfitScreen> {
             key: const ValueKey('profit-local-scope'),
           ),
           Text(t.tr('recordedAmountsNotice')),
+          if ((_dates?.unassignedDateCount ?? 0) > 0)
+            Text(
+              t.tr('recordedPartialDateTotals'),
+              key: const ValueKey('profit-date-warning'),
+            ),
           const SizedBox(height: 16),
           Wrap(
             spacing: 8,
@@ -158,7 +177,13 @@ class _ProfitScreenState extends ConsumerState<ProfitScreen> {
               for (final p in _periods)
                 ChoiceChip(
                   key: ValueKey('profit-period-$p'),
-                  label: Text(t.tr('profitPeriod_$p')),
+                  label: Text(
+                    t.tr(
+                      p == 'all'
+                          ? 'recordedAllValidSavedDates'
+                          : 'profitPeriod_$p',
+                    ),
+                  ),
                   selected: _period == p,
                   onSelected: (_) {
                     setState(() => _period = p);
@@ -179,9 +204,7 @@ class _ProfitScreenState extends ConsumerState<ProfitScreen> {
               child: Text(t.tr('retry')),
             ),
           ] else if (report == null)
-            const Center(
-              child: CircularProgressIndicator(key: ValueKey('profit-loading')),
-            )
+            const SizedBox.shrink()
           else ...[
             Text(
               '${t.tr('salesCount2')}: ${report.saleCount} · ${t.tr('recordedReturns').replaceAll('{count}', '${report.returnCount}')}',
@@ -350,6 +373,33 @@ class _ProfitScreenState extends ConsumerState<ProfitScreen> {
                   ),
                 ),
               ),
+          ],
+          Text(t.tr('recordedSavedDatesNotice')),
+          if (_dates != null) ...[
+            Text(
+              _dates!.range == null
+                  ? t.tr('recordedAllValidSavedDates')
+                  : '${_dates!.range!.start.key} – ${_dates!.range!.end.key}',
+              key: const ValueKey('profit-saved-range'),
+            ),
+            Text(
+              t
+                  .tr('recordedNoZoneSuffix')
+                  .replaceAll('{count}', '${_dates!.noZoneSuffixEntryCount}'),
+              key: const ValueKey('profit-date-no-zone'),
+            ),
+            if (_dates!.unassignedDateCount > 0) ...[
+              Text(
+                t
+                    .tr('recordedUnassignedSavedDates')
+                    .replaceAll('{count}', '${_dates!.unassignedDateCount}'),
+                key: const ValueKey('profit-date-unassigned'),
+              ),
+              Text(
+                t.tr('recordedDateSubsetNotice'),
+                key: const ValueKey('profit-date-partial'),
+              ),
+            ],
           ],
         ],
       ),
