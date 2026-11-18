@@ -1,4 +1,14 @@
 const translationsAr = <String, String>{
+  'recordedSavedDatesNotice':
+      'تواريخ السجلات كما حُفظت، دون تحويل المنطقة الزمنية. قد تظهر اللحظة نفسها في أيام مختلفة إذا حُفظت بتواريخ مختلفة.',
+  'recordedNoZoneSuffix':
+      'المنطقة الزمنية غير مسجلة صراحةً في {count} من القيود المحددة. تُستخدم تواريخها المحفوظة دون تخمين المنطقة الزمنية.',
+  'recordedUnassignedSavedDates':
+      'في كامل السجل المحفوظ، توجد {count} من القيود بتواريخ غير صالحة أو غير مدعومة ولا يمكن إسنادها إلى نطاق تواريخ.',
+  'recordedRevenueBySavedDate': 'الإيراد حسب التاريخ المحفوظ',
+  'recordedSevenDates': 'إيراد ٧ تواريخ تقويمية محفوظة حتى اليوم',
+  'recordedDateCount':
+      'عدد التواريخ التقويمية المحفوظة شاملاً الطرفين: {count}',
   'recordedProductAggregationIncomplete': 'هوية المصدر غير مكتملة: هذه القيود لا تمثل إجمالي المنتج بالكامل.',
   'recordedAmountsNotice': 'المبالغ بعملاتها المسجلة. لا يتم التحويل أو تطبيق إعدادات العملات الحالية.',
   'recordedMissingCurrency': 'العملة غير مسجلة',

@@ -1,4 +1,7 @@
 import 'dart:convert';
+import '../utils/saved_calendar_date.dart';
+import '../utils/saved_calendar_date_sql.dart';
+export '../utils/saved_calendar_date.dart';
 import '../utils/recorded_money_aggregation.dart';
 import '../utils/saved_money.dart' show fitsSavedMoneyPrecision, sumSavedMoney;
 import '../utils/firestore_value.dart';
@@ -153,41 +156,38 @@ class AnalyticsService {
     final undated = await tx.rawQuery(
       'SELECT COUNT(*) n FROM pos_financial_entries WHERE julianday(created_at) IS NULL',
     );
-    final sources = <Map<String, Object?>, RecordedMoneySource>{
-      for (final row in selected) row: _recordedFinancialSource(row),
-    };
-    final byDay = <String, List<Map<String, Object?>>>{},
-        byMethod = <String, List<Map<String, Object?>>>{};
-    for (final row in selected) {
-      (byDay[row['day'] as String] ??= []).add(row);
-      (byMethod[row['payment_method'] is String
-                  ? row['payment_method'] as String
-                  : ''] ??=
-              [])
-          .add(row);
+    return _recordedPeriodFromRows(selected, undated.single['n'] as int);
+  });
+
+  /// Original as-written saved dates. This is NOT device/shop timezone
+  /// reporting. Equal instants with different written dates may fall in
+  /// different buckets. No stored timestamp or financial value is changed.
+  Future<RecordedSavedDatePeriod> recordedSavedDatePeriod(
+    SavedDateRange range,
+  ) => _db.db.transaction((tx) async {
+    // Global diagnostics cannot be assigned to any period. Read in the same
+    // snapshot as selected records, without interpreting naive timestamps.
+    // Validation/count stays native: no all-history Dart maps or parse loop.
+    final diagnostics = await tx.rawQuery(SavedRecordDateSql.invalidCountQuery);
+    final unassigned = diagnostics.single['n'] as int;
+    final candidates = await tx.rawQuery(
+      '$_recordedSavedDateFinancialQuery WHERE ${SavedRecordDateSql.selectedBounds}',
+      [range.start.key, range.endExclusive.key],
+    );
+    final selected = <Map<String, Object?>>[];
+    var noZoneSuffix = 0;
+    for (final row in candidates) {
+      final saved = SavedRecordDate.tryParse(row['created_at']);
+      if (saved == null || !range.contains(saved.date)) continue;
+      if (!saved.hasExplicitOffset) noZoneSuffix++;
+      selected.add(
+        Map<String, Object?>.unmodifiable({...row, 'day': saved.date.key}),
+      );
     }
-    List<RecordedCurrencyTotals> totals(List<Map<String, Object?>> group) =>
-        aggregateRecordedMoney(group.map((row) => sources[row]!));
-    return RecordedPeriod(
-      saleCount: selected.where((r) => r['entry_kind'] == 'sale').length,
-      entryCount: selected.length,
-      undatedEntryCount: undated.single['n'] as int,
-      currencies: totals(selected),
-      daily: [
-        for (final day in byDay.keys.toList()..sort())
-          RecordedDailyBucket(day: day, currencies: totals(byDay[day]!)),
-      ],
-      methods: [
-        for (final method in byMethod.keys.toList()..sort())
-          RecordedMethodBucket(
-            method: method,
-            saleCount:
-                byMethod[method]!
-                    .where((r) => r['entry_kind'] == 'sale')
-                    .length,
-            currencies: totals(byMethod[method]!),
-          ),
-      ],
+    return RecordedSavedDatePeriod(
+      period: _recordedPeriodFromRows(selected, unassigned),
+      range: range,
+      noZoneSuffixEntryCount: noZoneSuffix,
     );
   });
 
@@ -416,9 +416,67 @@ class AnalyticsService {
   }
 }
 
+/// Snapshot metadata for the explicit saved-calendar reporting contract.
+class RecordedSavedDatePeriod {
+  const RecordedSavedDatePeriod({
+    required this.period,
+    required this.range,
+    required this.noZoneSuffixEntryCount,
+  });
+  final RecordedPeriod period;
+  final SavedDateRange range;
+
+  /// Selected records only. A missing suffix does not make saved money invalid.
+  final int noZoneSuffixEntryCount;
+}
+
+RecordedPeriod _recordedPeriodFromRows(
+  List<Map<String, Object?>> selected,
+  int unassignedDateCount,
+) {
+  final sources = <Map<String, Object?>, RecordedMoneySource>{
+    for (final row in selected) row: _recordedFinancialSource(row),
+  };
+  final byDay = <String, List<Map<String, Object?>>>{},
+      byMethod = <String, List<Map<String, Object?>>>{};
+  for (final row in selected) {
+    (byDay[row['day'] as String] ??= []).add(row);
+    (byMethod[row['payment_method'] is String
+                ? row['payment_method'] as String
+                : ''] ??=
+            [])
+        .add(row);
+  }
+  List<RecordedCurrencyTotals> totals(List<Map<String, Object?>> group) =>
+      aggregateRecordedMoney(group.map((row) => sources[row]!));
+  return RecordedPeriod(
+    saleCount: selected.where((r) => r['entry_kind'] == 'sale').length,
+    entryCount: selected.length,
+    undatedEntryCount: unassignedDateCount,
+    currencies: totals(selected),
+    daily: [
+      for (final day in byDay.keys.toList()..sort())
+        RecordedDailyBucket(day: day, currencies: totals(byDay[day]!)),
+    ],
+    methods: [
+      for (final method in byMethod.keys.toList()..sort())
+        RecordedMethodBucket(
+          method: method,
+          saleCount:
+              byMethod[method]!.where((r) => r['entry_kind'] == 'sale').length,
+          currencies: totals(byMethod[method]!),
+        ),
+    ],
+  );
+}
+
 const _recordedFinancialQuery =
     '''SELECT e.*,date(e.created_at) day,julianday(e.created_at) stamp,
- (SELECT receipt_json FROM cloud_order_state s WHERE s.order_id=e.id LIMIT 1) receipt_json,
+$_recordedFinancialDetails''';
+const _recordedSavedDateFinancialQuery =
+    'SELECT e.*,$_recordedFinancialDetails';
+const _recordedFinancialDetails =
+    ''' (SELECT receipt_json FROM cloud_order_state s WHERE s.order_id=e.id LIMIT 1) receipt_json,
  (SELECT COUNT(*) FROM cloud_order_state s WHERE s.order_id=e.id) receipt_state_count,
  COALESCE((SELECT name FROM customers c WHERE c.id=e.customer_id),e.customer_name,'') customer_label
  FROM pos_financial_entries e''';

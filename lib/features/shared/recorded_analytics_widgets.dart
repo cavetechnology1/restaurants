@@ -3,7 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../core/l10n/app_localizations.dart';
-import '../../core/utils/recorded_money_aggregation.dart';
+import '../../core/services/analytics_service.dart';
 
 String recordedCodeLabel(String code, AppLocalizations t) =>
     code.trim().isEmpty ? t.tr('recordedMissingCurrency') : code;
@@ -88,8 +88,10 @@ class RecordedPeriodPanel extends StatelessWidget {
     required this.prefix,
     this.showMethods = false,
     this.revenueOnly = false,
+    this.savedDates,
   });
   final RecordedPeriod period;
+  final RecordedSavedDatePeriod? savedDates;
   final String prefix;
   final bool showMethods, revenueOnly;
   @override
@@ -99,6 +101,33 @@ class RecordedPeriodPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(t.tr('recordedAmountsNotice')),
+        if (savedDates != null) ...[
+          Text(
+            t.tr('recordedSavedDatesNotice'),
+            key: ValueKey('$prefix-saved-dates-notice'),
+          ),
+          Text(
+            '${savedDates!.range.start.key} - ${savedDates!.range.end.key}',
+            key: ValueKey('$prefix-saved-date-range'),
+            textDirection: TextDirection.ltr,
+          ),
+          Text(
+            t
+                .tr('recordedDateCount')
+                .replaceAll('{count}', '${savedDates!.range.dateCount}'),
+            key: ValueKey('$prefix-saved-date-count'),
+          ),
+          if (savedDates!.noZoneSuffixEntryCount > 0)
+            Text(
+              t
+                  .tr('recordedNoZoneSuffix')
+                  .replaceAll(
+                    '{count}',
+                    '${savedDates!.noZoneSuffixEntryCount}',
+                  ),
+              key: ValueKey('$prefix-no-zone'),
+            ),
+        ],
         Wrap(
           spacing: 16,
           runSpacing: 4,
@@ -123,7 +152,11 @@ class RecordedPeriodPanel extends StatelessWidget {
         if (period.undatedEntryCount > 0)
           Text(
             t
-                .tr('recordedUndated')
+                .tr(
+                  savedDates == null
+                      ? 'recordedUndated'
+                      : 'recordedUnassignedSavedDates',
+                )
                 .replaceAll('{count}', '${period.undatedEntryCount}'),
             key: ValueKey('$prefix-undated'),
           ),
@@ -140,7 +173,9 @@ class RecordedPeriodPanel extends StatelessWidget {
           ),
         const SizedBox(height: 16),
         Text(
-          t.tr('dailyRevenue'),
+          t.tr(
+            savedDates == null ? 'dailyRevenue' : 'recordedRevenueBySavedDate',
+          ),
           style: Theme.of(context).textTheme.titleLarge,
         ),
         for (final totals in period.currencies)

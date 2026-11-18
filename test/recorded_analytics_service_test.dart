@@ -519,4 +519,144 @@ void main() {
       );
     },
   );
+  SavedDateRange savedRange(String start, [String? end]) => SavedDateRange(
+    start: SavedRecordDate.tryParse(start)!.date,
+    end: SavedRecordDate.tryParse(end ?? start)!.date,
+  );
+  test(
+    'saved calendar includes whole chosen end date without instant rounding',
+    () async {
+      await sale(total: 1, date: '2026-11-18T00:00:00Z');
+      await sale(total: 2, date: '2026-11-18T12:00:00');
+      await sale(total: 4, date: '2026-11-18 23:59:59.999999999');
+      await sale(total: 8, date: '2026-11-18');
+      await sale(total: 16, date: '2026-11-19T00:00:00Z');
+      await sale(total: 32, date: '2026-11-17T23:59:59.999999999Z');
+      final before = await snapshot();
+      final result = await service.recordedSavedDatePeriod(
+        savedRange('2026-11-18'),
+      );
+      expect(result.range.endExclusive.key, '2026-11-19');
+      expect(result.period.entryCount, 4);
+      expect(result.period.saleCount, 4);
+      expect(result.period.currencies.single.revenue, '15.00');
+      expect(result.period.daily.single.day, '2026-11-18');
+      expect(result.period.methods.single.currencies.single.revenue, '15.00');
+      expect(result.noZoneSuffixEntryCount, 3);
+      expect(result.period.undatedEntryCount, 0);
+      expect(result.period.complete, isTrue);
+      expect(await snapshot(), before);
+    },
+  );
+  test(
+    'same instant can have different saved dates; old instant contract is retained',
+    () async {
+      await sale(total: 1, date: '2026-11-18T23:30:00Z');
+      await sale(total: 2, date: '2026-11-19T01:30:00+02:00');
+      final a = await service.recordedSavedDatePeriod(savedRange('2026-11-18'));
+      final b = await service.recordedSavedDatePeriod(savedRange('2026-11-19'));
+      expect(a.period.currencies.single.revenue, '1.00');
+      expect(b.period.currencies.single.revenue, '2.00');
+      expect(a.period.daily.single.day, '2026-11-18');
+      expect(b.period.daily.single.day, '2026-11-19');
+      expect(a.noZoneSuffixEntryCount, 0);
+      expect(b.noZoneSuffixEntryCount, 0);
+      final old = await service.recordedPeriod(
+        from: DateTime.utc(2026, 11, 18),
+        to: DateTime.utc(2026, 11, 18, 23, 59, 59),
+      );
+      expect(old.saleCount, 2);
+      expect(old.currencies.single.revenue, '3.00');
+      expect(old.daily.single.day, '2026-11-18');
+    },
+  );
+  test(
+    'invalid unsupported and date-less diagnostics are global not selected revenue',
+    () async {
+      await sale(total: 1, date: '2026-11-18 12:00:00');
+      for (final date in [
+        '',
+        'bad-date',
+        '2026-02-30T12:00:00Z',
+        '2026-11-18T24:00:00',
+        '2026-11-18T12:00:00+24:00',
+        '2026-11-18T12:00',
+        '2026-11-18\n',
+      ]) {
+        await sale(total: 128, date: date);
+      }
+      final before = await snapshot();
+      final result = await service.recordedSavedDatePeriod(
+        savedRange('2026-11-18'),
+      );
+      expect(result.period.entryCount, 1);
+      expect(result.period.currencies.single.revenue, '1.00');
+      expect(result.period.undatedEntryCount, 7);
+      expect(result.noZoneSuffixEntryCount, 1);
+      expect(result.period.complete, isFalse);
+      final empty = await service.recordedSavedDatePeriod(
+        savedRange('2026-12-01'),
+      );
+      expect(empty.period.entryCount, 0);
+      expect(empty.period.currencies, isEmpty);
+      expect(empty.period.undatedEntryCount, 7);
+      expect(empty.noZoneSuffixEntryCount, 0);
+      expect(await snapshot(), before);
+    },
+  );
+  test(
+    'saved return dates retain signed own units and full final-day fractions',
+    () async {
+      final id = await sale(
+        code: 'JOD',
+        precision: 3,
+        total: 1.001,
+        date: '2024-02-28',
+      );
+      await credit(
+        id,
+        code: 'JOD',
+        precision: 3,
+        amount: .001,
+        date: '2024-02-29T23:59:59.999999999+05:45',
+      );
+      await credit(
+        id,
+        code: 'JOD',
+        precision: 3,
+        amount: .001,
+        date: '2024-03-01',
+      );
+      final before = await snapshot();
+      final result = await service.recordedSavedDatePeriod(
+        savedRange('2024-02-29'),
+      );
+      expect(result.period.saleCount, 0);
+      expect(result.period.returnCount, 1);
+      expect(result.period.currencies.single.revenue, '-0.001');
+      expect(result.period.daily.single.day, '2024-02-29');
+      expect(result.period.methods.single.saleCount, 0);
+      expect(result.period.methods.single.currencies.single.revenue, '-0.001');
+      expect(await snapshot(), before);
+    },
+  );
+  test(
+    'naive DST gap fold and offset dates stay original without origin inference',
+    () async {
+      for (final date in [
+        '2026-03-08T02:30:00',
+        '2026-11-01T01:30:00',
+        '2026-10-04T02:15:00',
+        '2026-01-01T00:15:00+05:45',
+      ]) {
+        await sale(total: 1, date: date);
+        final result = await service.recordedSavedDatePeriod(
+          savedRange(date.substring(0, 10)),
+        );
+        expect(result.period.currencies.single.revenue, '1.00');
+        expect(result.period.daily.single.day, date.substring(0, 10));
+        expect(result.noZoneSuffixEntryCount, date.contains('+') ? 0 : 1);
+      }
+    },
+  );
 }

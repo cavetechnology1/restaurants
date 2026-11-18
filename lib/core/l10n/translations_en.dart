@@ -1,4 +1,13 @@
 const translationsEn = <String, String>{
+  'recordedSavedDatesNotice':
+      'Saved record dates. No timezone conversion. Equal instants saved with different dates may appear on different days.',
+  'recordedNoZoneSuffix':
+      'No explicit timezone is saved for {count} selected entries. Their saved dates are used without guessing a timezone.',
+  'recordedUnassignedSavedDates':
+      'Across all saved history, {count} entries have invalid or unsupported dates and cannot be assigned to a date range.',
+  'recordedRevenueBySavedDate': 'Revenue by saved date',
+  'recordedSevenDates': 'Revenue for 7 saved calendar dates through today',
+  'recordedDateCount': '{count} saved calendar dates (inclusive)',
   'recordedProductAggregationIncomplete': 'Partial source identity: these lines are not a complete product total.',
   'recordedAmountsNotice': 'Recorded currency amounts. No conversion or current currency settings are applied.',
   'recordedMissingCurrency': 'Currency not recorded',

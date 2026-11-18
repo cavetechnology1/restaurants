@@ -1,4 +1,4 @@
-import '../../core/utils/recorded_money_aggregation.dart';
+import '../../core/services/analytics_service.dart';
 import '../shared/recorded_analytics_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:cave_restaurants/features/shared/registration_card.dart';
@@ -12,14 +12,17 @@ import 'setup_checklist.dart';
 import 'package:cave_restaurants/app/theme.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({super.key, this.calendarToday});
+
+  /// Optional displayed civil date for deterministic embedded/test reporting.
+  final DateTime? calendarToday;
 
   @override
   ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
 }
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
-  RecordedPeriod? _period;
+  RecordedSavedDatePeriod? _period;
   bool _chartsLoading = true, _chartsFailed = false;
   int _chartGeneration = 0;
 
@@ -32,15 +35,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Future<void> _loadChartData() async {
     final generation = ++_chartGeneration;
     final analytics = ref.read(analyticsServiceProvider);
-    final now = DateTime.now();
-    final weekAgo = now.subtract(const Duration(days: 7));
+    final range = SavedDateRange.trailingDays(
+      widget.calendarToday ?? DateTime.now(),
+      7,
+    );
     setState(() {
       _chartsLoading = true;
       _chartsFailed = false;
       _period = null;
     });
     try {
-      final period = await analytics.recordedPeriod(from: weekAgo, to: now);
+      final period = await analytics.recordedSavedDatePeriod(range);
       if (!mounted || generation != _chartGeneration) return;
       setState(() {
         _period = period;
@@ -234,7 +239,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const SizedBox(height: 32),
 
             Text(
-              t.tr('weeklyRevenue'),
+              t.tr('recordedSevenDates'),
               style: Theme.of(context).textTheme.titleLarge,
             ),
             IconButton(
@@ -261,7 +266,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ),
             ] else if (_period != null)
               RecordedPeriodPanel(
-                period: _period!,
+                period: _period!.period,
+                savedDates: _period,
                 prefix: 'dashboard',
                 revenueOnly: true,
               ),

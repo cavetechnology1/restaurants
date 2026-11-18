@@ -3,22 +3,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/router.dart';
 import '../../core/providers/providers.dart';
 import '../../core/l10n/app_localizations.dart';
-import '../../core/utils/recorded_money_aggregation.dart';
+import '../../core/services/analytics_service.dart';
 import '../shared/app_shell.dart';
 import '../shared/recorded_analytics_widgets.dart';
 
 class AnalyticsScreen extends ConsumerStatefulWidget {
-  const AnalyticsScreen({super.key});
+  const AnalyticsScreen({super.key, this.calendarToday});
+
+  /// Optional displayed civil date for deterministic embedded/test reporting.
+  final DateTime? calendarToday;
   @override
   ConsumerState<AnalyticsScreen> createState() => _AnalyticsScreenState();
 }
 
 class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
-  DateTimeRange _range = DateTimeRange(
-    start: DateTime.now().subtract(const Duration(days: 30)),
-    end: DateTime.now(),
-  );
-  RecordedPeriod? _period;
+  late SavedDateRange _range;
+  RecordedSavedDatePeriod? _period;
   RecordedLeaders? _leaders;
   bool _loading = true, _failed = false;
   int _generation = 0;
@@ -26,6 +26,10 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   @override
   void initState() {
     super.initState();
+    _range = SavedDateRange.trailingDays(
+      widget.calendarToday ?? DateTime.now(),
+      30,
+    );
     _load();
   }
 
@@ -33,7 +37,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final generation = ++_generation;
     // A request owns its exact bounds. A later picker/refresh cannot relabel
     // an older response, including a late failure, as the current period.
-    final range = DateTimeRange(start: _range.start, end: _range.end);
+    final range = _range;
     final service = ref.read(analyticsServiceProvider);
     setState(() {
       _loading = true;
@@ -42,10 +46,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
       _leaders = null;
     });
     try {
-      final period = await service.recordedPeriod(
-        from: range.start,
-        to: range.end,
-      );
+      final period = await service.recordedSavedDatePeriod(range);
       if (!mounted || generation != _generation) return;
       // Leaders intentionally retain their existing ALL-TIME scope.
       final leaders = await service.recordedLeaders();
@@ -67,14 +68,26 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   }
 
   Future<void> _pickRange() async {
+    // Capture once per open, not once per screen lifetime. A clock rollback
+    // changes only the picker preview, never the selected report without OK.
+    final today = SavedCalendarDate.fromDateTime(
+      widget.calendarToday ?? DateTime.now(),
+    );
+    final end = _range.end.compareTo(today) > 0 ? today : _range.end;
+    final start = _range.start.compareTo(end) > 0 ? end : _range.start;
+    final earliest = SavedCalendarDate(2020, 1, 1);
+    final first = start.compareTo(earliest) < 0 ? start : earliest;
     final picked = await showDateRangePicker(
       context: context,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
-      initialDateRange: _range,
+      firstDate: first.toLocalDateTime(),
+      lastDate: today.toLocalDateTime(),
+      initialDateRange: DateTimeRange(
+        start: start.toLocalDateTime(),
+        end: end.toLocalDateTime(),
+      ),
     );
     if (!mounted || picked == null) return;
-    _range = picked;
+    _range = SavedDateRange.fromDateTimes(picked.start, picked.end);
     await _load();
   }
 
@@ -101,9 +114,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                   key: const ValueKey('analytics-range'),
                   onPressed: _pickRange,
                   icon: const Icon(Icons.calendar_today, size: 16),
-                  label: Text(
-                    '${_fmtDate(_range.start)} - ${_fmtDate(_range.end)}',
-                  ),
+                  label: Text('${_range.start.key} - ${_range.end.key}'),
                 ),
                 IconButton(
                   key: const ValueKey('analytics-refresh'),
@@ -132,7 +143,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
               ),
             ] else if (_period != null && _leaders != null) ...[
               RecordedPeriodPanel(
-                period: _period!,
+                period: _period!.period,
+                savedDates: _period,
                 prefix: 'analytics',
                 showMethods: true,
               ),
@@ -144,7 +156,4 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
       ),
     );
   }
-
-  String _fmtDate(DateTime d) =>
-      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 }

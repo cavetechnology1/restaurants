@@ -48,8 +48,10 @@ class _Sale {
     this.due, {
     this.daysAgo = 0,
     this.method = 'cash',
+    this.date,
   });
   final String code, method;
+  final String? date;
   final int? places;
   final double total, paid, due;
   final int daysAgo;
@@ -85,12 +87,18 @@ class _DelayedAnalytics extends AnalyticsService {
   Future<RecordedPeriod> recordedPeriod({
     required DateTime from,
     required DateTime to,
-  }) async {
+  }) => throw StateError('Live saved-date UI must not use the old instant API');
+  @override
+  Future<RecordedSavedDatePeriod> recordedSavedDatePeriod(
+    SavedDateRange range,
+  ) async {
+    final from = range.start.toLocalDateTime();
+    final to = range.end.toLocalDateTime();
     final index = gates.length;
     final gate = Completer<void>();
     gates.add(gate);
     captured.add((from: from, to: to));
-    final result = await super.recordedPeriod(from: from, to: to);
+    final result = await super.recordedSavedDatePeriod(range);
     ready.add(index);
     await gate.future;
     if (failures.contains(index)) throw StateError('Synthetic load failure');
@@ -312,6 +320,7 @@ void main() {
           'status': row.due > 0 ? 'due' : 'completed',
           'payment_method': row.method,
           'created_at':
+              row.date ??
               DateTime.now()
                   .subtract(Duration(days: row.daysAgo, hours: 1))
                   .toUtc()
@@ -1124,6 +1133,313 @@ void main() {
       );
       // The in-body finalizer releases and awaits these exact readers before
       // Flutter checks pending timers; deferred teardown is only a fallback.
+    },
+  );
+  widgetCase('Dashboard default is seven saved dates through displayed today', (
+    tester,
+  ) async {
+    final today = DateTime(2026, 3, 10, 23, 59);
+    await open(
+      tester,
+      DashboardScreen(calendarToday: today),
+      sales: const [
+        _Sale('JOD', 3, 1.001, 1.001, 0, date: '2026-03-04T00:00:00Z'),
+        _Sale('USD', 2, 10.25, 10.25, 0, date: '2026-03-10T23:59:59.999999999'),
+        _Sale('USD', 2, 128, 128, 0, date: '2026-03-03T23:59:59Z'),
+        _Sale('USD', 2, 256, 256, 0, date: '2026-03-11T00:00:00Z'),
+      ],
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('dashboard-saved-date-range')),
+          )
+          .data,
+      '2026-03-04 - 2026-03-10',
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('dashboard-saved-date-count')),
+          )
+          .data,
+      '7 saved calendar dates (inclusive)',
+    );
+    expect(_visibleText(tester), contains('JOD 1.001'));
+    expect(_visibleText(tester), contains('USD 10.25'));
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('dashboard-sale-count')))
+          .data,
+      '2',
+    );
+  });
+
+  widgetCase(
+    'Analytics default is thirty inclusive saved dates not a rolling duration',
+    (tester) async {
+      await open(
+        tester,
+        AnalyticsScreen(calendarToday: DateTime(2026, 3, 10, 1)),
+        sales: const [
+          _Sale('JOD', 3, 1.001, 1.001, 0, date: '2026-02-09'),
+          _Sale(
+            'USD',
+            2,
+            10.25,
+            10.25,
+            0,
+            date: '2026-03-10T23:59:59.999999999Z',
+          ),
+          _Sale('USD', 2, 128, 128, 0, date: '2026-02-08T23:59:59Z'),
+          _Sale('USD', 2, 256, 256, 0, date: '2026-03-11T00:00:00Z'),
+        ],
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('analytics-saved-date-range')),
+            )
+            .data,
+        '2026-02-09 - 2026-03-10',
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('analytics-saved-date-count')),
+            )
+            .data,
+        '30 saved calendar dates (inclusive)',
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('analytics-sale-count')))
+            .data,
+        '2',
+      );
+      expect(_visibleText(tester), contains('JOD 1.001'));
+      expect(_visibleText(tester), contains('USD 10.25'));
+    },
+  );
+
+  widgetCase(
+    'actual picker includes selected last-day noon and fraction but excludes next midnight',
+    (tester) async {
+      await open(
+        tester,
+        AnalyticsScreen(calendarToday: DateTime(2026, 11, 18)),
+        sales: const [
+          _Sale('USD', 2, 10.25, 10.25, 0, date: '2026-11-17T00:00:00Z'),
+          _Sale('JOD', 3, 1.001, 1.001, 0, date: '2026-11-18T12:00:00'),
+          _Sale(
+            'JOD',
+            3,
+            .001,
+            .001,
+            0,
+            date: '2026-11-18T23:59:59.999999999+05:45',
+          ),
+          _Sale('USD', 2, 128, 128, 0, date: '2026-11-19T00:00:00Z'),
+          _Sale('USD', 2, 256, 256, 0, date: '2026-11-16T23:59:59Z'),
+        ],
+      );
+      await tester.tap(find.byKey(const ValueKey('analytics-range')));
+      await tester.pump(const Duration(milliseconds: 300));
+      final edit = find.byIcon(Icons.edit_outlined);
+      await tester.tap(
+        edit.evaluate().isNotEmpty ? edit : find.byIcon(Icons.edit),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      final fields = find.byType(TextField);
+      expect(fields, findsNWidgets(2));
+      await tester.enterText(fields.at(0), '11/17/2026');
+      await tester.enterText(fields.at(1), '11/18/2026');
+      await tester.tap(find.text('OK'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await _until(
+        tester,
+        () =>
+            find
+                .byKey(const ValueKey('analytics-revenue-JOD'))
+                .evaluate()
+                .isNotEmpty,
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('analytics-sale-count')))
+            .data,
+        '3',
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('analytics-revenue-JOD')))
+            .data,
+        'JOD 1.002',
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('analytics-revenue-USD')))
+            .data,
+        'USD 10.25',
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('analytics-saved-date-range')),
+            )
+            .data,
+        '2026-11-17 - 2026-11-18',
+      );
+    },
+  );
+
+  for (final locale in ['en', 'ar']) {
+    widgetCase(
+      'saved date provenance and global malformed diagnostics are honest in $locale',
+      (tester) async {
+        await open(
+          tester,
+          AnalyticsScreen(calendarToday: DateTime(2026, 11, 18)),
+          locale: locale,
+          size: const Size(900, 760),
+          sales: const [
+            _Sale('JOD', 3, 1.001, 1.001, 0, date: '2026-11-18'),
+            _Sale('USD', 2, 10.25, 10.25, 0, date: '2026-11-18 12:00:00'),
+            _Sale('USD', 2, 128, 128, 0, date: '2026-02-30T12:00:00Z'),
+            _Sale('USD', 2, 256, 256, 0, date: 'bad-date'),
+          ],
+        );
+        final t = AppLocalizations(Locale(locale));
+        expect(
+          _visibleText(tester),
+          contains(t.tr('recordedSavedDatesNotice')),
+        );
+        expect(
+          _visibleText(tester),
+          contains(t.tr('recordedNoZoneSuffix').replaceAll('{count}', '2')),
+        );
+        expect(
+          _visibleText(tester),
+          contains(
+            t.tr('recordedUnassignedSavedDates').replaceAll('{count}', '2'),
+          ),
+        );
+        expect(
+          _visibleText(tester),
+          contains(t.tr('recordedRevenueBySavedDate')),
+        );
+        expect(_visibleText(tester), contains('JOD 1.001'));
+        expect(_visibleText(tester), contains('USD 10.25'));
+        expect(
+          find.byKey(const ValueKey('analytics-unavailable-JOD')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  widgetCase(
+    'picker captures rollover and rollback without relabeling selected saved dates',
+    (tester) async {
+      final today = ValueNotifier<DateTime>(DateTime(2026, 11, 18));
+      addTearDown(today.dispose);
+      await open(
+        tester,
+        ValueListenableBuilder<DateTime>(
+          valueListenable: today,
+          builder: (_, value, __) => AnalyticsScreen(calendarToday: value),
+        ),
+        sales: const [
+          _Sale('JOD', 3, 1.001, 1.001, 0, date: '2026-11-18T12:00:00'),
+        ],
+      );
+      String rangeText() =>
+          tester
+              .widget<Text>(
+                find.byKey(const ValueKey('analytics-saved-date-range')),
+              )
+              .data!;
+      const selected = '2026-10-20 - 2026-11-18';
+      expect(rangeText(), selected);
+      today.value = DateTime(2026, 11, 19);
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('analytics-range')));
+      await tester.pump(const Duration(milliseconds: 300));
+      var picker = tester.widget<DateRangePickerDialog>(
+        find.byType(DateRangePickerDialog),
+      );
+      expect(picker.lastDate, DateTime(2026, 11, 19));
+      expect(picker.initialDateRange!.end, DateTime(2026, 11, 18));
+      Navigator.of(tester.element(find.byType(DateRangePickerDialog))).pop();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(rangeText(), selected);
+      today.value = DateTime(2026, 11, 1);
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('analytics-range')));
+      await tester.pump(const Duration(milliseconds: 300));
+      picker = tester.widget<DateRangePickerDialog>(
+        find.byType(DateRangePickerDialog),
+      );
+      expect(picker.lastDate, DateTime(2026, 11, 1));
+      expect(picker.initialDateRange!.start, DateTime(2026, 10, 20));
+      expect(picker.initialDateRange!.end, DateTime(2026, 11, 1));
+      Navigator.of(tester.element(find.byType(DateRangePickerDialog))).pop();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(rangeText(), selected);
+      today.value = DateTime(2019, 12, 31);
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('analytics-range')));
+      await tester.pump(const Duration(milliseconds: 300));
+      picker = tester.widget<DateRangePickerDialog>(
+        find.byType(DateRangePickerDialog),
+      );
+      expect(picker.firstDate, DateTime(2019, 12, 31));
+      expect(picker.lastDate, DateTime(2019, 12, 31));
+      expect(picker.initialDateRange!.start, DateTime(2019, 12, 31));
+      expect(picker.initialDateRange!.end, DateTime(2019, 12, 31));
+      Navigator.of(tester.element(find.byType(DateRangePickerDialog))).pop();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(rangeText(), selected);
+      expect(_visibleText(tester), contains('JOD 1.001'));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  widgetCase(
+    'picker completion after Analytics unmount does not reload or set state',
+    (tester) async {
+      final alive = ValueNotifier<bool>(true);
+      addTearDown(alive.dispose);
+      await open(
+        tester,
+        ValueListenableBuilder<bool>(
+          valueListenable: alive,
+          builder:
+              (_, show, __) =>
+                  show
+                      ? AnalyticsScreen(calendarToday: DateTime(2026, 11, 18))
+                      : const SizedBox(),
+        ),
+        sales: const [
+          _Sale('JOD', 3, 1.001, 1.001, 0, date: '2026-11-18T12:00:00'),
+        ],
+      );
+      await tester.tap(find.byKey(const ValueKey('analytics-range')));
+      await tester.pump(const Duration(milliseconds: 300));
+      alive.value = false;
+      await tester.pump();
+      final dialog = find.byType(DateRangePickerDialog);
+      expect(dialog, findsOneWidget);
+      Navigator.of(tester.element(dialog)).pop(
+        DateTimeRange(
+          start: DateTime(2026, 11, 17),
+          end: DateTime(2026, 11, 18),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(AnalyticsScreen), findsNothing);
+      expect(tester.takeException(), isNull);
     },
   );
 }
