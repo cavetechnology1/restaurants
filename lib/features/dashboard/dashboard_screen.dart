@@ -1,7 +1,8 @@
+import '../../core/utils/recorded_money_aggregation.dart';
+import '../shared/recorded_analytics_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:cave_restaurants/features/shared/registration_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fl_chart/fl_chart.dart';
 import 'package:cave_restaurants/app/router.dart';
 import 'package:cave_restaurants/core/providers/providers.dart';
 import 'package:cave_restaurants/core/l10n/app_localizations.dart';
@@ -9,7 +10,6 @@ import 'package:cave_restaurants/core/shortcuts/shortcut_keys.dart';
 import 'package:cave_restaurants/features/shared/app_shell.dart';
 import 'setup_checklist.dart';
 import 'package:cave_restaurants/app/theme.dart';
-import 'package:cave_restaurants/features/shared/cave_ui.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -19,9 +19,9 @@ class DashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
-  List<Map<String, dynamic>> _dailyData = [];
-  Map<String, double> _totals = {};
-  bool _chartsLoading = true;
+  RecordedPeriod? _period;
+  bool _chartsLoading = true, _chartsFailed = false;
+  int _chartGeneration = 0;
 
   @override
   void initState() {
@@ -30,17 +30,28 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   Future<void> _loadChartData() async {
+    final generation = ++_chartGeneration;
     final analytics = ref.read(analyticsServiceProvider);
     final now = DateTime.now();
     final weekAgo = now.subtract(const Duration(days: 7));
-
-    final daily = await analytics.dailyRevenue(from: weekAgo, to: now);
-    final totals = await analytics.orderTotals(from: weekAgo, to: now);
-    if (mounted) {
+    setState(() {
+      _chartsLoading = true;
+      _chartsFailed = false;
+      _period = null;
+    });
+    try {
+      final period = await analytics.recordedPeriod(from: weekAgo, to: now);
+      if (!mounted || generation != _chartGeneration) return;
       setState(() {
-        _dailyData = daily;
-        _totals = totals;
+        _period = period;
         _chartsLoading = false;
+      });
+    } catch (_) {
+      if (!mounted || generation != _chartGeneration) return;
+      setState(() {
+        _period = null;
+        _chartsLoading = false;
+        _chartsFailed = true;
       });
     }
   }
@@ -218,40 +229,42 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         context,
                       ).pushReplacementNamed(Routes.orderHistory),
                 ),
-                _StatCard(
-                  icon: Icons.attach_money,
-                  label: t.tr('weeklyRevenue'),
-                  value:
-                      _chartsLoading
-                          ? '...'
-                          : ref.watch(moneyFormatterProvider)(
-                            (_totals['total_revenue'] ?? 0).toDouble(),
-                          ),
-                  color: cs.tertiary,
-                ),
               ],
             ),
             const SizedBox(height: 32),
 
-            // Daily Revenue Chart
             Text(
-              t.tr('dailyRevenue'),
+              t.tr('weeklyRevenue'),
               style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 250,
-              child:
-                  _chartsLoading
-                      ? const Center(child: CircularProgressIndicator())
-                      : _dailyData.isEmpty
-                      ? CaveEmptyState(icon: Icons.inbox_outlined, title: t.tr('noOrdersData'))
-                      : _DailyRevenueChart(
-                        money: ref.watch(moneyFormatterProvider),
-                        data: _dailyData,
-                        cs: cs,
-                      ),
+            IconButton(
+              key: const ValueKey('dashboard-refresh'),
+              onPressed: _loadChartData,
+              tooltip: t.tr('retry'),
+              icon: const Icon(Icons.refresh),
             ),
+            if (_chartsLoading)
+              const Center(
+                child: CircularProgressIndicator(
+                  key: ValueKey('dashboard-loading'),
+                ),
+              )
+            else if (_chartsFailed) ...[
+              Text(
+                t.tr('recordedSummaryLoadFailed'),
+                key: const ValueKey('dashboard-error'),
+              ),
+              TextButton(
+                key: const ValueKey('dashboard-retry'),
+                onPressed: _loadChartData,
+                child: Text(t.tr('retry')),
+              ),
+            ] else if (_period != null)
+              RecordedPeriodPanel(
+                period: _period!,
+                prefix: 'dashboard',
+                revenueOnly: true,
+              ),
             const SizedBox(height: 32),
 
             // Quick actions
@@ -359,160 +372,6 @@ class _ActionChip extends StatelessWidget {
       avatar: Icon(icon, size: 18),
       label: Text(label),
       onPressed: onTap,
-    );
-  }
-}
-
-// ── Daily Revenue Chart ─────────────────────
-
-class _DailyRevenueChart extends StatelessWidget {
-  const _DailyRevenueChart({
-    required this.data,
-    required this.cs,
-    required this.money,
-  });
-
-  final String Function(double) money;
-  final List<Map<String, dynamic>> data;
-  final ColorScheme cs;
-
-  @override
-  Widget build(BuildContext context) {
-    final spots = <FlSpot>[];
-    final labels = <String>[];
-
-    for (int i = 0; i < data.length; i++) {
-      final revenue = (data[i]['revenue'] as num?)?.toDouble() ?? 0;
-      spots.add(FlSpot(i.toDouble(), revenue));
-      final day = data[i]['day']?.toString() ?? '';
-      // Show short date: MM/DD
-      labels.add(
-        day.length >= 10
-            ? '${day.substring(5, 7)}/${day.substring(8, 10)}'
-            : day,
-      );
-    }
-
-    if (spots.isEmpty) {
-      return CaveEmptyState(icon: Icons.inbox_outlined, title: AppLocalizations.of(context).tr('noData'));
-    }
-
-    final maxY = spots.map((s) => s.y).reduce((a, b) => a > b ? a : b);
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: LineChart(
-          LineChartData(
-            gridData: FlGridData(
-              show: true,
-              drawVerticalLine: false,
-              horizontalInterval: maxY > 0 ? maxY / 4 : 1,
-              getDrawingHorizontalLine:
-                  (_) => FlLine(
-                    color: cs.outlineVariant,
-                    strokeWidth: 1,
-                    dashArray: [3, 4],
-                  ),
-            ),
-            titlesData: FlTitlesData(
-              topTitles: const AxisTitles(
-                sideTitles: SideTitles(showTitles: false),
-              ),
-              rightTitles: const AxisTitles(
-                sideTitles: SideTitles(showTitles: false),
-              ),
-              bottomTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  reservedSize: 30,
-                  interval: 1,
-                  getTitlesWidget: (value, meta) {
-                    final idx = value.toInt();
-                    if (idx < 0 || idx >= labels.length) {
-                      return const SizedBox.shrink();
-                    }
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        labels[idx],
-                        style: const TextStyle(fontSize: 10),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              leftTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  reservedSize: 50,
-                  getTitlesWidget: (value, meta) {
-                    return Text(
-                      value.toStringAsFixed(0),
-                      style: const TextStyle(fontSize: 10),
-                    );
-                  },
-                ),
-              ),
-            ),
-            borderData: FlBorderData(show: false),
-            lineBarsData: [
-              // As the web and phone: a teal line over an area that fades
-              // to nothing, the latest day marked.
-              LineChartBarData(
-                spots: spots,
-                isCurved: true,
-                preventCurveOverShooting: true,
-                color: cs.primary,
-                barWidth: 2.6,
-                isStrokeCapRound: true,
-                dotData: FlDotData(
-                  show: true,
-                  checkToShowDot: (spot, _) => spot.x == spots.last.x,
-                  getDotPainter:
-                      (spot, percent, barData, index) => FlDotCirclePainter(
-                        radius: 5,
-                        color: cs.surface,
-                        strokeWidth: 2.6,
-                        strokeColor: cs.primary,
-                      ),
-                ),
-                belowBarData: BarAreaData(
-                  show: true,
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      cs.primary.withValues(
-                        alpha:
-                            Theme.of(context).brightness == Brightness.dark
-                                ? 0.4
-                                : 0.3,
-                      ),
-                      cs.primary.withValues(alpha: 0),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-            lineTouchData: LineTouchData(
-              touchTooltipData: LineTouchTooltipData(
-                getTooltipItems: (touchedSpots) {
-                  return touchedSpots.map((spot) {
-                    return LineTooltipItem(
-                      '${labels[spot.spotIndex]}\n${money(spot.y)}',
-                      TextStyle(
-                        color: cs.onPrimary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    );
-                  }).toList();
-                },
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
