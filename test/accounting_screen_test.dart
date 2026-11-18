@@ -202,6 +202,24 @@ OrderEntity sale(
 Finder exportButton(String kind) => find.widgetWithText(OutlinedButton, kind);
 bool enabled(WidgetTester tester, String kind) =>
     tester.widget<OutlinedButton>(exportButton(kind)).onPressed != null;
+// A readable CSV is not proof that the export's awaited write/finally has
+// completed. Observe the real UI busy state instead of a fixed I/O delay.
+Future<void> _untilExportReady(WidgetTester tester, String kind) async {
+  final elapsed = Stopwatch()..start();
+  while (!enabled(tester, kind) &&
+      elapsed.elapsed < const Duration(seconds: 10)) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  expect(
+    enabled(tester, kind),
+    isTrue,
+    reason: 'The prior export must finish before another export is invoked',
+  );
+}
+
 Future<void> period(WidgetTester tester, String value) async {
   // Exercise the actual callback while a request is pending, without settling
   // the intentionally active progress indicator.
@@ -589,9 +607,14 @@ void main() {
     picker.pending = Completer<String?>();
     tester.widget<OutlinedButton>(exportButton('Sales (1)')).onPressed!();
     await tester.pump();
+    expect(
+      enabled(tester, 'Sales (1)'),
+      isFalse,
+      reason: 'The controlled pending picker keeps the first export busy',
+    );
     final unknown = File('${temp.path}/vat-unknown.csv');
     picker.pending!.complete(unknown.path);
-    await _settle(tester);
+    await _untilExportReady(tester, 'Sales (1)');
     final unknownCsv = await tester.runAsync(() => unknown.readAsString());
     expect(
       unknownCsv,
@@ -604,11 +627,18 @@ void main() {
     );
     await tester.pump();
     picker.pending = Completer<String?>();
+    await _untilExportReady(tester, 'Sales (1)');
     tester.widget<OutlinedButton>(exportButton('Sales (1)')).onPressed!();
     await tester.pump();
+    expect(
+      enabled(tester, 'Sales (1)'),
+      isFalse,
+      reason:
+          'The second export is independently busy until its picker resolves',
+    );
     final off = File('${temp.path}/vat-off.csv');
     picker.pending!.complete(off.path);
-    await _settle(tester);
+    await _untilExportReady(tester, 'Sales (1)');
     final offCsv = await tester.runAsync(() => off.readAsString());
     expect(
       offCsv,
