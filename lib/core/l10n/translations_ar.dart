@@ -980,6 +980,15 @@ const translationsAr = <String, String>{
   'guest': 'ضيف',
 
   // ── Order History ──────────────────────────
+  'historyOrderCount': 'عدد الطلبات: {count}',
+  'historyCurrencyOrders': '{code} · عدد الطلبات: {count}',
+  'historyRecordedTotals': 'المبالغ المحفوظة حسب العملة المسجّلة، دون تحويل.',
+  'historyCurrencyMissingNotice': 'العملة غير مسجّلة. تُعرض المبالغ بالدقّة المحفوظة.',
+  'historyCurrencyMissing': 'العملة غير مسجّلة',
+  'historyTotalsUnavailable': 'الإجمالي والمبلغ المتبقي غير متاحين. راجع العملة والدقّة والمبالغ المحفوظة.',
+  'historyTotalsIncomplete': 'بعض الإجماليات غير متاحة. لا يُعرض إجمالي مالي موحّد.',
+  'historyRawAmounts': 'تُعرض المبالغ المسجّلة دون تقريب. راجع العملة أو الدقّة المحفوظة.',
+  'historyInvalidAmounts': 'توجد مبالغ مسجّلة غير صالحة. تُعرض القيم الأصلية؛ راجع هذا البيع.',
   'orderHistory': 'سجل الطلبات',
   'receipt': 'الإيصال',
   'paid': 'مدفوع',

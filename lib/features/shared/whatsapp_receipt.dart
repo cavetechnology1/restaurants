@@ -10,23 +10,10 @@ import 'package:cave_restaurants/core/services/branch_settings.dart';
 import 'package:cave_restaurants/core/services/loyalty_cache.dart';
 import 'package:cave_restaurants/core/services/review_link.dart';
 import 'package:cave_restaurants/core/utils/receipt_text.dart';
+import 'package:cave_restaurants/core/utils/saved_money.dart';
 import 'package:cave_restaurants/features/shared/cave_ui.dart';
 
 const shopsWebUrl = 'https://disabled.invalid';
-
-// Only accept binary representation noise, never a real recorded fraction
-// which the snapshot would erase. Large ambiguous values use the raw fallback.
-bool _fitsReceiptPrecision(double value, int places) {
-  final factor = [1, 10, 100, 1000, 10000][places];
-  if (value.abs() * factor > 9007199254740991) return false;
-  final rounded = double.parse(value.toStringAsFixed(places));
-  final magnitude = value.abs() > rounded.abs() ? value.abs() : rounded.abs();
-  final tolerance = 8 * 2.220446049250313e-16 * magnitude;
-  if (tolerance >= 0.01 / factor) return false;
-  if (value == rounded) return true;
-  if (value != 0 && rounded == 0) return false;
-  return (value - rounded).abs() <= tolerance;
-}
 
 /// Sends a sale's receipt on WhatsApp: asks for the number (the customer's,
 /// when the sale has one), then opens WhatsApp (app or web) with the
@@ -156,12 +143,10 @@ Future<void> sendReceiptOnWhatsApp(
           ? 'العملة غير مسجّلة'
           : 'Currency not recorded';
   final places = sale.currencyDecimalPlaces;
-  final hasPrecision = places != null && places >= 0 && places <= 4;
-  final unsafePrecision =
-      hasPrecision &&
-      recordedAmounts.any((value) => !_fitsReceiptPrecision(value, places));
-  String money(double value) =>
-      '$currencyLabel ${hasPrecision && !unsafePrecision ? value.toStringAsFixed(places) : value.toString()}';
+  final precision = SavedMoneyPrecision(places, recordedAmounts);
+  final hasPrecision = precision.hasPrecision;
+  final unsafePrecision = precision.unsafePrecision;
+  String money(double value) => '$currencyLabel ${precision.formatNumber(value)}';
   final created = DateTime.tryParse(sale.createdAt)?.toLocal();
   final text = receiptText(
     arabic: arabic,

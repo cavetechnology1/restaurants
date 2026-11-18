@@ -9,6 +9,7 @@ import 'package:cave_restaurants/features/shared/ltr_text.dart';
 import 'package:cave_restaurants/app/router.dart';
 import 'package:cave_restaurants/core/providers/providers.dart';
 import 'package:cave_restaurants/core/utils/currency_utils.dart';
+import 'package:cave_restaurants/core/utils/saved_money.dart';
 import 'package:cave_restaurants/core/l10n/app_localizations.dart';
 import 'package:cave_restaurants/features/shared/app_shell.dart';
 import 'package:cave_restaurants/features/shared/receipt_print_helpers.dart';
@@ -102,14 +103,13 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final money = ref.watch(moneyFormatterProvider);
     final salesAsync = ref.watch(orderListProvider);
     final t = AppLocalizations.of(context);
 
     // Linked to the cloud: online orders and this till's sales in one
     // place - an Online tab to move open orders along, and the history.
     final linked = ref.watch(cloudSyncEnabledProvider).valueOrNull ?? false;
-    final history = _history(context, t, money, salesAsync);
+    final history = _history(context, t, salesAsync);
     return AppShell(
       currentRoute: Routes.orderHistory,
       body:
@@ -161,7 +161,6 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
   Widget _history(
     BuildContext context,
     AppLocalizations t,
-    MoneyFormatter money,
     AsyncValue<List<OrderEntity>> salesAsync,
   ) {
     return Column(
@@ -247,16 +246,12 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                             s.paymentMethod.toLowerCase().contains(q) ||
                             s.status.toLowerCase().contains(q) ||
                             s.totalAmount.toStringAsFixed(2).contains(q) ||
+                            _historyPrecision(s)
+                                .formatNumber(s.totalAmount)
+                                .toLowerCase()
+                                .contains(q) ||
                             matchesSearch(q, [s.customerName]);
                       }).toList();
-                  final total = filtered.fold<double>(
-                    0,
-                    (a, s) => a + s.totalAmount,
-                  );
-                  final owed = filtered.fold<double>(
-                    0,
-                    (a, s) => a + (s.dueAmount > 0 ? s.dueAmount : 0),
-                  );
                   final page = pageOf(filtered, _page, _size);
 
                   final filters = Padding(
@@ -309,30 +304,13 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                       ),
                     ),
                   );
-                  final summary = Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Text(
-                        [
-                          money(total),
-                          t
-                              .tr('ordersCount')
-                              .replaceAll('{count}', '${filtered.length}'),
-                          if (owed > 0)
-                            t
-                                .tr('stillOwed')
-                                .replaceAll('{value}', money(owed)),
-                        ].join('  ·  '),
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                    ),
-                  );
+                  final summary = _SavedHistorySummary(sales: filtered);
 
                   if (filtered.isEmpty) {
                     return Column(
                       children: [
                         filters,
+                        summary,
                         Expanded(
                           child: Center(
                             child: Text(
@@ -376,6 +354,19 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                             ],
                             rows:
                                 page.rows.map((s) {
+                                  final precision = _historyPrecision(s);
+                                  final moneyLabel = _historyMoneyLabel(s, t);
+                                  final moneyNotice = _historyMoneyNotice(
+                                    s, precision, t,
+                                  );
+                                  Widget savedAmount(double value, String field) =>
+                                      Tooltip(
+                                        message: moneyNotice,
+                                        child: LtrText(
+                                          '$moneyLabel ${precision.formatNumber(value)}',
+                                          key: ValueKey('history-row-$field-${s.id}'),
+                                        ),
+                                      );
                                   final isPrinting = _printingSaleId == s.id;
                                   final isWhatsApp = _whatsappSaleId == s.id;
                                   return DataRow(
@@ -427,28 +418,13 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                                         Text(formatDateTime(s.createdAt)),
                                       ),
                                       DataCell(
-                                        Text(
-                                          money(
-                                            s.totalAmount,
-                                            code: s.currencyCode,
-                                          ),
-                                        ),
+                                        savedAmount(s.totalAmount, 'total'),
                                       ),
                                       DataCell(
-                                        Text(
-                                          money(
-                                            s.paidAmount,
-                                            code: s.currencyCode,
-                                          ),
-                                        ),
+                                        savedAmount(s.paidAmount, 'paid'),
                                       ),
                                       DataCell(
-                                        Text(
-                                          money(
-                                            s.dueAmount,
-                                            code: s.currencyCode,
-                                          ),
-                                        ),
+                                        savedAmount(s.dueAmount, 'due'),
                                       ),
                                       DataCell(
                                         Text(
@@ -634,6 +610,173 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+SavedMoneyPrecision _historyPrecision(OrderEntity sale) => SavedMoneyPrecision(
+  sale.currencyDecimalPlaces,
+  [sale.totalAmount, sale.paidAmount, sale.dueAmount],
+);
+
+String _historyMoneyLabel(OrderEntity sale, AppLocalizations t) =>
+    sale.currencyCode.trim().isEmpty
+    ? t.tr('historyCurrencyMissing')
+    : sale.currencyCode;
+
+String _historyMoneyNotice(
+  OrderEntity sale,
+  SavedMoneyPrecision precision,
+  AppLocalizations t,
+) => !precision.hasFiniteAmounts
+    ? t.tr('historyInvalidAmounts')
+    : !precision.usable
+    ? t.tr('historyRawAmounts')
+    : sale.currencyCode.trim().isEmpty
+    ? t.tr('historyCurrencyMissingNotice')
+    : '';
+
+/// The entire filtered set, never just the visible page. These are recorded
+/// units, not today's base currency and not a claim of FX conversion.
+class _SavedHistorySummary extends StatelessWidget {
+  const _SavedHistorySummary({required this.sales});
+  final List<OrderEntity> sales;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final groups = <String, List<OrderEntity>>{};
+    var missingCurrency = 0;
+    for (final sale in sales) {
+      if (sale.currencyCode.trim().isEmpty) {
+        missingCurrency++;
+      } else {
+        (groups[sale.currencyCode] ??= []).add(sale);
+      }
+    }
+    final entries = <Widget>[];
+    var incomplete = missingCurrency > 0;
+    for (final group in groups.entries) {
+      final code = group.key;
+      final places = group.value.first.currencyDecimalPlaces;
+      final compatible = group.value.every(
+        (sale) =>
+            sale.currencyDecimalPlaces == places &&
+            _historyPrecision(sale).usable,
+      );
+      final total = compatible
+          ? sumSavedMoney(group.value.map((s) => s.totalAmount), places)
+          : null;
+      // Preserve the existing outstanding-debt semantics: negative due does
+      // not cancel another order's debt. Validate every source BEFORE clipping.
+      final due = compatible
+          ? sumSavedMoney(
+              group.value.map((s) => s.dueAmount > 0 ? s.dueAmount : 0.0),
+              places,
+            )
+          : null;
+      final available = total != null && due != null;
+      incomplete |= !available;
+      entries.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                t
+                    .tr('historyCurrencyOrders')
+                    .replaceAll('{code}', code)
+                    .replaceAll('{count}', '${group.value.length}'),
+                key: ValueKey('history-group-$code'),
+              ),
+              if (available)
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 4,
+                  children: [
+                    Wrap(
+                      spacing: 4,
+                      children: [
+                        Text('${t.tr('total')}: '),
+                        LtrText(
+                          '$code $total',
+                          key: ValueKey('history-total-$code'),
+                        ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 4,
+                      children: [
+                        Text('${t.tr('due')}: '),
+                        LtrText(
+                          '$code $due',
+                          key: ValueKey('history-due-$code'),
+                        ),
+                      ],
+                    ),
+                  ],
+                )
+              else
+                Text(
+                  t.tr('historyTotalsUnavailable'),
+                  key: ValueKey('history-unavailable-$code'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (missingCurrency > 0) {
+      entries.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            '${t.tr('historyCurrencyOrders').replaceAll('{code}', t.tr('historyCurrencyMissing')).replaceAll('{count}', '$missingCurrency')}. ${t.tr('historyTotalsUnavailable')}',
+            key: const ValueKey('history-missing-currency-count'),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            t.tr('historyOrderCount').replaceAll('{count}', '${sales.length}'),
+            key: const ValueKey('history-saved-count'),
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          if (sales.isNotEmpty)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * .22,
+              ),
+              child: SingleChildScrollView(
+                key: const ValueKey('history-saved-summary'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(t.tr('historyRecordedTotals')),
+                    if (incomplete)
+                      Text(
+                        t.tr('historyTotalsIncomplete'),
+                        key: const ValueKey('history-incomplete-totals'),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ...entries,
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

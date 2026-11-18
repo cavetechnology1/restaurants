@@ -983,6 +983,15 @@ const translationsEn = <String, String>{
   'guest': 'Guest',
 
   // ── Order History ──────────────────────────
+  'historyOrderCount': 'Orders: {count}',
+  'historyCurrencyOrders': '{code} · Orders: {count}',
+  'historyRecordedTotals': 'Saved amounts by recorded currency. No conversion.',
+  'historyCurrencyMissingNotice': 'Currency not recorded. Amounts use the saved precision.',
+  'historyCurrencyMissing': 'Currency not recorded',
+  'historyTotalsUnavailable': 'Total and due unavailable. Review saved currency, precision or amounts.',
+  'historyTotalsIncomplete': 'Some totals are unavailable. No combined money total is shown.',
+  'historyRawAmounts': 'Raw recorded amounts shown. Review saved currency or precision.',
+  'historyInvalidAmounts': 'Invalid recorded amounts. Raw values shown; review this sale.',
   'orderHistory': 'Order History',
   'receipt': 'Receipt',
   'paid': 'Paid',
