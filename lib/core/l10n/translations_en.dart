@@ -1,4 +1,43 @@
 const translationsEn = <String, String>{
+  "recordedExpenseDate": "Recorded date: {value}",
+  "recordedUnavailable": "Unavailable",
+  "recordedExpenseCurrencyUnknown": "Currency not recorded",
+  "recordedExpensePrecisionUnknown": "Precision unavailable",
+  "recordedExpensesUnknown":
+      "{count} expenses have incomplete recorded currency details. No combined total is shown.",
+  "recordedExpenseEntryUnit":
+      "Expense currency: {code} ({places} decimal places)",
+  "recordedExpenseUnitUnavailable":
+      "Currency details unavailable. Check local currency settings before adding an expense.",
+  "recordedExpenseAmountInvalid":
+      "Check the entered values and recorded currency precision. No rounding is applied.",
+  "recordedExpenseSaveUnconfirmed":
+      "Saving could not be confirmed. Review the expense list before starting a different save.",
+  "recordedExpenseRetryFrozen":
+      "Retry sends exactly the same saved request; the amount, currency and details cannot change.",
+  "recordedExpenseRetrySame": "Retry same save",
+  "recordedExpenseInFlight":
+      "Saving may finish after this dialog closes. Closing does not undo a started save.",
+  "recordedExpenseDeleteUnconfirmed":
+      "Deletion could not be confirmed. Refresh the list before trying again.",
+  "recordedExpenseSyncFailed":
+      "Saved locally. Optional synchronization could not be confirmed.",
+  "recordedExpenseSessionChanged":
+      "The local session changed. Close this form and reopen it before saving.",
+  "recordedProfitLocalScope":
+      "All locally stored branches and shop-wide expenses. This is not an online-consolidated report.",
+  "recordedHistoricalCostUnavailable": "Historical cost unavailable",
+  "recordedProfitIncomplete":
+      "Historical profit is incomplete where recorded cost or expense currency details are unavailable.",
+  "recordedProfitUnknownExpenses":
+      "{count} expenses have unknown or incompatible units. They are not subtracted; complete net profit is unavailable.",
+  "recordedProfitUnknownSources":
+      "{count} source entries cannot be attributed safely. This is not a complete profit report.",
+  "recordedProfitEstimateNotice":
+      "Estimate using current product costs, not recorded historical cost. No currency conversion is applied.",
+  "recordedEstimatedCost": "Estimated cost",
+  "recordedEstimatedProfit": "Estimated profit before expenses",
+  "recordedEstimatedNet": "Estimated net after recorded expenses",
   'recordedProductAggregationIncomplete': 'Partial source identity: these lines are not a complete product total.',
   'recordedAmountsNotice': 'Recorded currency amounts. No conversion or current currency settings are applied.',
   'recordedMissingCurrency': 'Currency not recorded',

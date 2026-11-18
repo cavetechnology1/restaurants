@@ -1,6 +1,9 @@
 import 'package:cave_restaurants/core/database/app_database.dart';
 import 'package:cave_restaurants/core/utils/profit_report.dart';
 import 'imported_sale_lines.dart';
+import 'recorded_profit_reader.dart';
+import '../utils/recorded_profit.dart';
+export '../utils/recorded_profit.dart';
 
 /// A product that reached its low-stock level.
 class RestockRow {
@@ -25,6 +28,14 @@ class RestockRow {
 /// offline. Same rules as the web and mobile reports.
 class ReportsService {
   final _db = AppDatabase.instance;
+
+  Future<RecordedProfitReport> recordedProfit({
+    DateTime? from,
+    DateTime? to,
+    String? branchId,
+  }) => _db.db.transaction(
+    (tx) => readRecordedProfit(tx, from: from, to: to, branchId: branchId),
+  );
 
   /// Sales lines in [from, to) (local dates), refunded sales left out.
   Future<ProfitReport> profit({DateTime? from, DateTime? to}) async {

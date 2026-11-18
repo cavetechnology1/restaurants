@@ -1,4 +1,42 @@
 const translationsAr = <String, String>{
+  "recordedExpenseDate": "التاريخ المسجل: {value}",
+  "recordedUnavailable": "غير متاح",
+  "recordedExpenseCurrencyUnknown": "العملة غير مسجلة",
+  "recordedExpensePrecisionUnknown": "عدد المنازل العشرية غير متاح",
+  "recordedExpensesUnknown":
+      "بيانات العملة المسجلة غير مكتملة في {count} مصروفات. لا يُعرض إجمالي موحد.",
+  "recordedExpenseEntryUnit": "عملة المصروف: {code} ({places} منازل عشرية)",
+  "recordedExpenseUnitUnavailable":
+      "تفاصيل العملة غير متاحة. راجع إعدادات العملات المحلية قبل إضافة مصروف.",
+  "recordedExpenseAmountInvalid":
+      "تحقق من القيم المدخلة وعدد المنازل العشرية للعملة المسجلة. لا يُطبّق التقريب.",
+  "recordedExpenseSaveUnconfirmed":
+      "تعذر تأكيد الحفظ. راجع قائمة المصروفات قبل بدء عملية حفظ مختلفة.",
+  "recordedExpenseRetryFrozen":
+      "ترسل إعادة المحاولة الطلب نفسه تمامًا؛ لا يمكن تغيير المبلغ أو العملة أو التفاصيل.",
+  "recordedExpenseRetrySame": "إعادة محاولة الحفظ نفسه",
+  "recordedExpenseInFlight":
+      "قد يكتمل الحفظ بعد إغلاق النافذة. الإغلاق لا يلغي عملية حفظ بدأت بالفعل.",
+  "recordedExpenseDeleteUnconfirmed":
+      "تعذر تأكيد الحذف. حدّث القائمة قبل إعادة المحاولة.",
+  "recordedExpenseSyncFailed":
+      "تم الحفظ محليًا. تعذر تأكيد المزامنة الاختيارية.",
+  "recordedExpenseSessionChanged":
+      "تغيرت الجلسة المحلية. أغلق النموذج وافتحه مجددًا قبل الحفظ.",
+  "recordedProfitLocalScope":
+      "جميع الفروع المخزنة محليًا والمصروفات العامة للمتجر. هذا ليس تقريرًا موحدًا عبر الإنترنت.",
+  "recordedHistoricalCostUnavailable": "التكلفة التاريخية غير متاحة",
+  "recordedProfitIncomplete":
+      "الربح التاريخي غير مكتمل عند غياب بيانات التكلفة المسجلة أو عملة المصروفات.",
+  "recordedProfitUnknownExpenses":
+      "وحدات {count} مصروفات غير معروفة أو غير متوافقة. لم تُطرح، وصافي الربح الكامل غير متاح.",
+  "recordedProfitUnknownSources":
+      "يتعذر إسناد {count} قيود مصدر بأمان. هذا ليس تقرير ربح مكتملًا.",
+  "recordedProfitEstimateNotice":
+      "تقدير باستخدام تكاليف المنتجات الحالية، وليس التكلفة التاريخية المسجلة. لا يُطبّق تحويل للعملات.",
+  "recordedEstimatedCost": "التكلفة التقديرية",
+  "recordedEstimatedProfit": "الربح التقديري قبل المصروفات",
+  "recordedEstimatedNet": "الصافي التقديري بعد المصروفات المسجلة",
   'recordedProductAggregationIncomplete': 'هوية المصدر غير مكتملة: هذه القيود لا تمثل إجمالي المنتج بالكامل.',
   'recordedAmountsNotice': 'المبالغ بعملاتها المسجلة. لا يتم التحويل أو تطبيق إعدادات العملات الحالية.',
   'recordedMissingCurrency': 'العملة غير مسجلة',
