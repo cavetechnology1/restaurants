@@ -17,6 +17,8 @@ import 'package:cave_restaurants/core/services/product_service.dart';
 import 'package:uuid/uuid.dart';
 import 'package:cave_restaurants/core/utils/currency_utils.dart';
 import 'package:cave_restaurants/core/utils/money.dart';
+import 'package:cave_restaurants/core/utils/saved_money.dart'
+    show fitsSavedMoneyPrecision;
 import 'dart:convert';
 import 'package:cave_restaurants/core/utils/firestore_value.dart';
 import 'package:cave_restaurants/core/services/branch_settings.dart';
@@ -763,20 +765,26 @@ class OrderService {
       );
       if (rows.isEmpty) throw StateError('Order no longer exists');
       final order = rows.first;
-      final currency = order['currency_code'] as String;
-      final currencies = await txn.query(
-        'currencies',
-        where: 'code = ?',
-        whereArgs: [currency],
-      );
-      final precision = MoneyPrecision(
-        (order['currency_decimal_places'] as int?) ??
-            (currencies.firstOrNull?['decimal_places'] as int?) ??
-            currencyPreset(currency)?.decimalPlaces ??
-            2,
-      );
-      final amountUnits = precision.units(amount);
-      if (amountUnits <= 0) throw ArgumentError('Invalid payment');
+      // A retry identifies an existing effect, not a new settlement under
+      // today's currency settings. Never round distinct requests into a match.
+      bool sameRecordedAmount(Object? raw) {
+        if (raw is! num) return false;
+        final recorded = raw.toDouble();
+        if (!recorded.isFinite || recorded <= 0) return false;
+        if (recorded == amount) return true;
+        // Recover harmless binary representation noise only when both values
+        // provably describe the same supported minor-unit amount. This cannot
+        // turn a historical anomalous .006 request into a recorded .01 effect.
+        for (var places = 0; places <= 4; places++) {
+          if (fitsSavedMoneyPrecision(recorded, places) &&
+              fitsSavedMoneyPrecision(amount, places)) {
+            final grid = MoneyPrecision(places);
+            if (grid.units(recorded) == grid.units(amount)) return true;
+          }
+        }
+        return false;
+      }
+
       if (operationId != null) {
         final previous = await txn.query(
           'due_payments',
@@ -786,8 +794,7 @@ class OrderService {
         if (previous.isNotEmpty) {
           final payment = previous.first;
           if (payment['order_id'] != orderId ||
-              precision.units((payment['amount'] as num).toDouble()) !=
-                  amountUnits ||
+              !sameRecordedAmount(payment['amount']) ||
               payment['method'] != method ||
               payment['user_id'] != userId) {
             throw StateError('Payment operation does not match');
@@ -796,9 +803,61 @@ class OrderService {
           return;
         }
       }
-      final paidUnits = precision.units(
-        (order['paid_amount'] as num).toDouble(),
-      );
+
+      Never incompatible() =>
+          throw ArgumentError(
+            'Saved monetary amounts require precision reconciliation',
+          );
+      int checkedPlaces(Object? raw) {
+        if (raw is! int || raw < 0 || raw > 4) incompatible();
+        return raw;
+      }
+
+      final rawCurrency = order['currency_code'];
+      if (rawCurrency is! String || rawCurrency.trim().isEmpty) incompatible();
+      final currency = rawCurrency;
+      final savedPlaces = order['currency_decimal_places'];
+      late final int places;
+      if (savedPlaces != null) {
+        // Explicit invalid historical metadata is never clamped or replaced.
+        places = checkedPlaces(savedPlaces);
+      } else {
+        final currencies = await txn.query(
+          'currencies',
+          where: 'code = ?',
+          whereArgs: [currency],
+        );
+        // Legitimate legacy orders retain a defined currency's grid only when
+        // every saved value and the request fit it. Never invent a default of two places.
+        places =
+            currencies.isNotEmpty
+                ? checkedPlaces(currencies.first['decimal_places'])
+                : checkedPlaces(currencyPreset(currency)?.decimalPlaces);
+      }
+      final precision = MoneyPrecision(places);
+      double source(String key) {
+        final raw = order[key];
+        if (raw is! num) incompatible();
+        final value = raw.toDouble();
+        if (!fitsSavedMoneyPrecision(value, places)) incompatible();
+        return value;
+      }
+
+      final total = source('total_amount');
+      final paid = source('paid_amount');
+      final due = source('due_amount');
+      if (!fitsSavedMoneyPrecision(amount, places)) incompatible();
+      final amountUnits = precision.units(amount);
+      if (amountUnits <= 0) throw ArgumentError('Invalid payment');
+      final paidUnits = precision.units(paid);
+      final totalUnits = precision.units(total);
+      final dueUnits = precision.units(due);
+      if (total < 0 ||
+          paid < 0 ||
+          due < 0 ||
+          dueUnits != totalUnits - paidUnits) {
+        throw StateError('Saved order balance requires reconciliation');
+      }
       final currentShop =
           (await txn.query(
             'shop_profile',
@@ -809,9 +868,7 @@ class OrderService {
           currentShop!['base_currency'] != currency) {
         throw StateError('CURRENCY_RECONCILIATION_REQUIRED');
       }
-      final totalUnits = precision.units(
-        (order['total_amount'] as num).toDouble(),
-      );
+
       final remaining = totalUnits - paidUnits;
       final conflicts = await txn.query(
         'cloud_order_state',
