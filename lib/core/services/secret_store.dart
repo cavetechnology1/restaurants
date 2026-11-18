@@ -1,6 +1,6 @@
 import 'dart:convert';
+import 'native_secret_namespace.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show ConflictAlgorithm;
 import 'package:cave_restaurants/core/database/app_database.dart';
@@ -13,16 +13,16 @@ abstract class SecretBackend {
 }
 
 class _PlatformSecretBackend implements SecretBackend {
-  static const _storage = FlutterSecureStorage(
-    mOptions: MacOsOptions(useDataProtectionKeyChain: false),
-  );
+  static const _storage = NativeSecretNamespace.storage;
   @override
-  Future<String?> read(String key) => _storage.read(key: "restaurants_$key");
+  Future<String?> read(String key) =>
+      _storage.read(key: NativeSecretNamespace.secretKey(key));
   @override
   Future<void> write(String key, String value) =>
-      _storage.write(key: "restaurants_$key", value: value);
+      _storage.write(key: NativeSecretNamespace.secretKey(key), value: value);
   @override
-  Future<void> delete(String key) => _storage.delete(key: "restaurants_$key");
+  Future<void> delete(String key) =>
+      _storage.delete(key: NativeSecretNamespace.secretKey(key));
 }
 
 /// New sessions use verified vault envelopes. Retained legacy credentials are

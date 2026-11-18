@@ -22,6 +22,7 @@ dependencies:
 
   # File / path
   path_provider: ^2.1.5
+  path_provider_platform_interface: ^2.1.2
   path: ^1.9.1
   package_info_plus: ^8.1.2
 
@@ -79,7 +80,6 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^5.0.0
   flutter_launcher_icons: ^0.14.4
-  path_provider_platform_interface: ^2.1.2
   plugin_platform_interface: ^2.1.8
   fake_async: ^1.3.3
 

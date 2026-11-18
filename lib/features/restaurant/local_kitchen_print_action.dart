@@ -1,3 +1,4 @@
+import '../../core/services/isolated_beta_runtime.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -110,6 +111,16 @@ class _LocalKitchenPrintActionState
         !_allowed(a) ||
         !identical(a, _owner) ||
         status?.disposition != KitchenPrintDisposition.queued) {
+      return;
+    }
+    if (IsolatedBetaRuntime.enabled) {
+      setState(
+        () =>
+            _error = t(
+              'No printer submission was attempted. This ticket remains queued.',
+              'لم تُحاول أي عملية إرسال للطابعة. هذه التذكرة ما زالت في الانتظار.',
+            ),
+      );
       return;
     }
     final generation = _generation, ticketId = widget.ticket.ticketId;
@@ -260,6 +271,14 @@ class _LocalKitchenPrintActionState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(text),
+        if (IsolatedBetaRuntime.enabled &&
+            status?.disposition == KitchenPrintDisposition.queued)
+          Text(
+            t(
+              'Isolated Beta: this kitchen action cannot submit to a printer. The ticket remains queued.',
+              'بيتا معزولة: لا يمكن لهذا الإجراء إرسال مهمة إلى طابعة. تبقى التذكرة في الانتظار.',
+            ),
+          ),
         if (_error != null) Text(_error!),
         Wrap(
           spacing: 8,
@@ -268,7 +287,14 @@ class _LocalKitchenPrintActionState
               OutlinedButton(
                 key: ValueKey('kitchen-print-${widget.ticket.ticketId}'),
                 onPressed: _busy ? null : _print,
-                child: Text(t('Print kitchen ticket', 'طباعة تذكرة المطبخ')),
+                child: Text(
+                  IsolatedBetaRuntime.enabled
+                      ? t(
+                        'Explain beta print restriction',
+                        'توضيح قيد الطباعة في بيتا',
+                      )
+                      : t('Print kitchen ticket', 'طباعة تذكرة المطبخ'),
+                ),
               ),
             TextButton(
               key: ValueKey('kitchen-print-refresh-${widget.ticket.ticketId}'),

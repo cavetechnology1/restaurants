@@ -1,4 +1,5 @@
 import 'package:package_info_plus/package_info_plus.dart';
+import 'isolated_beta_runtime.dart';
 
 class AppInfoService {
   AppInfoService._();
@@ -8,7 +9,9 @@ class AppInfoService {
     'appBuild': 'unknown',
   };
   static Map<String, String> get backupIdentity =>
-      Map.unmodifiable(_backupIdentity);
+      IsolatedBetaRuntime.enabled
+          ? IsolatedBetaRuntime.packageIdentity
+          : Map.unmodifiable(_backupIdentity);
   static Future<void> initialize() async {
     try {
       await versionLabel().timeout(const Duration(seconds: 2));
@@ -18,6 +21,10 @@ class AppInfoService {
   }
 
   static Future<String> versionLabel() async {
+    if (IsolatedBetaRuntime.enabled) {
+      final info = IsolatedBetaRuntime.packageIdentity;
+      return 'Isolated Beta | v${info['appVersion']}+${info['appBuild']}';
+    }
     final info = await PackageInfo.fromPlatform();
     final version = info.version.trim();
     _backupIdentity = {

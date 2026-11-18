@@ -1,3 +1,4 @@
+import 'isolated_beta_runtime.dart';
 import 'backup_product_identity.dart';
 import 'dart:io';
 import 'package:flutter/services.dart';
@@ -26,7 +27,10 @@ class BackupHistorySession {
   ];
 
   static Future<BackupHistorySession> open(String source) async {
-    final root = await Directory.systemTemp.createTemp('cave_backup_history_');
+    await IsolatedBetaRuntime.guardOwnedPath(source);
+    final root = await IsolatedBetaRuntime.createTemporaryDirectory(
+      'cave_backup_history_',
+    );
     Database? db;
     try {
       if (source.toLowerCase().endsWith('.zip')) {
@@ -38,6 +42,9 @@ class BackupHistorySession {
       } else {
         await File(source).copy(p.join(root.path, 'cave_restaurants.db'));
       }
+      await IsolatedBetaRuntime.guardSqliteFile(
+        p.join(root.path, 'cave_restaurants.db'),
+      );
       db = await databaseFactoryFfi.openDatabase(
         p.join(root.path, 'cave_restaurants.db'),
         options: OpenDatabaseOptions(singleInstance: false),
@@ -53,7 +60,10 @@ class BackupHistorySession {
       // Unmarked old records may be browsed without adoption or migration.
       // They never pass verify/restore. Known foreign/conflicting marks fail.
       final metadata =
-          await BackupProductIdentity.readEmbedded(db, allowMissing: true) ??
+          await BackupProductIdentity.readEmbedded(
+            db,
+            allowMissing: !IsolatedBetaRuntime.enabled,
+          ) ??
           <String, dynamic>{};
       // Enforced by SQLite as well as by the viewer's public API.
       await db.execute('PRAGMA query_only = ON');
@@ -136,6 +146,7 @@ class BackupHistorySession {
             : null;
     if (folder == null) return null;
     final candidate = p.join(root.path, folder, p.posix.basename(normalized));
+    IsolatedBetaRuntime.guardOwnedPathSync(candidate);
     return File(candidate).existsSync() ? candidate : null;
   }
 
@@ -148,6 +159,7 @@ class BackupHistorySession {
   }
 
   Future<void> exportCsv(Directory destination) async {
+    await IsolatedBetaRuntime.guardOwnedPath(destination.path);
     await destination.create(recursive: true);
     for (final table in exportTables.where(tables.contains)) {
       final columnInfo = await _db.rawQuery('PRAGMA table_info("$table")');
@@ -156,7 +168,9 @@ class BackupHistorySession {
           columnInfo.where((row) => (row['pk'] as int) > 0).toList();
       final indexedId = primary.length == 1 && primary.single['name'] == 'id';
       Object? lastId;
-      final sink = File(p.join(destination.path, '$table.csv')).openWrite();
+      final output = p.join(destination.path, '$table.csv');
+      await IsolatedBetaRuntime.guardOwnedPath(output);
+      final sink = File(output).openWrite();
       try {
         sink.writeln(columns.map(_csv).join(','));
         var offset = 0;

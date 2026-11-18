@@ -81,6 +81,7 @@ class MainFlutterWindow: NSWindow {
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
+    BuildIdentityPlugin.register(with: flutterViewController.registrar(forPlugin: "BuildIdentityPlugin"))
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
@@ -123,9 +124,46 @@ class MainFlutterWindow: NSWindow {
     // The customer display is a second window with its own engine: it gets the
     // same plugins (window_manager, ...).
     FlutterMultiWindowPlugin.setOnWindowCreatedCallback { controller in
+      BuildIdentityPlugin.register(with: controller.registrar(forPlugin: "BuildIdentityPlugin"))
       RegisterGeneratedPlugins(registry: controller)
     }
 
     super.awakeFromNib()
+  }
+}
+
+// Registered in every engine, including customer/kitchen secondary windows.
+// Registrar owns the delegate/channel lifecycle; no global engine retention.
+private class BuildIdentityPlugin: NSObject, FlutterPlugin {
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(name: "technology.cave.restaurants/build_identity",
+      binaryMessenger: registrar.messenger)
+    registrar.addMethodCallDelegate(BuildIdentityPlugin(), channel: channel)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if call.method == "betaSupportCandidate" {
+      guard Bundle.main.bundleIdentifier == "technology.cave.restaurants.beta",
+        let base = NSSearchPathForDirectoriesInDomains(.applicationSupportDirectory, .userDomainMask, true).first else {
+        result(FlutterError(code: "BETA_SUPPORT_IDENTITY_UNAVAILABLE", message: nil, details: nil))
+        return
+      }
+      // Same noncreating Foundation lookup as pinned path_provider_foundation.
+      result(URL(fileURLWithPath: base).appendingPathComponent("technology.cave.restaurants.beta").path)
+      return
+    }
+    guard call.method == "identity" else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    // Immutable local bundle metadata only. No path, keychain or network read.
+    let bundle = Bundle.main
+    result([
+      "appId": bundle.bundleIdentifier ?? "",
+      "appName": (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+        ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? "",
+      "appVersion": (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "",
+      "appBuild": (bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? ""
+    ])
   }
 }

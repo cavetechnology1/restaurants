@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../services/isolated_beta_runtime.dart';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 
@@ -13,6 +14,12 @@ class RestoreRecovery {
     'archives',
   ];
   static Future<void> remove(String path) async {
+    await IsolatedBetaRuntime.guardRestoreRemoval(path);
+    await _remove(path);
+  }
+
+  static Future<void> _remove(String path) async {
+    await IsolatedBetaRuntime.guardOwnedPath(path);
     final type = await FileSystemEntity.type(path, followLinks: false);
     if (type == FileSystemEntityType.directory) {
       await Directory(path).delete(recursive: true);
@@ -22,6 +29,13 @@ class RestoreRecovery {
   }
 
   static Future<void> move(String from, String to) async {
+    await IsolatedBetaRuntime.guardRestoreMove(from, to);
+    await _move(from, to);
+  }
+
+  static Future<void> _move(String from, String to) async {
+    await IsolatedBetaRuntime.guardOwnedPath(from);
+    await IsolatedBetaRuntime.guardOwnedPath(to);
     final type = await FileSystemEntity.type(from, followLinks: false);
     if (type == FileSystemEntityType.directory) {
       await Directory(from).rename(to);
@@ -33,6 +47,13 @@ class RestoreRecovery {
   }
 
   static Future<void> recover(String root) async {
+    if (IsolatedBetaRuntime.enabled) {
+      await IsolatedBetaRuntime.guardOwnedPath(root);
+      if (root != IsolatedBetaRuntime.rootPath) {
+        throw FileSystemException('BETA_RESTORE_ROOT_MISMATCH', root);
+      }
+      await IsolatedBetaRuntime.guardDataFiles();
+    }
     final marker = File(p.join(root, '.restore-state.json'));
     if (!await marker.exists()) return;
     final state =
@@ -52,14 +73,14 @@ class RestoreRecovery {
       final live = p.join(root, name), saved = p.join(previous, name);
       final savedType = await FileSystemEntity.type(saved, followLinks: false);
       if (savedType != FileSystemEntityType.notFound) {
-        await remove(live);
-        await move(saved, live);
+        await _remove(live);
+        await _move(saved, live);
       } else if (entry['existed'] == false) {
-        await remove(live);
+        await _remove(live);
       }
     }
     for (final suffix in ['-wal', '-shm']) {
-      await remove(p.join(root, 'cave_restaurants.db$suffix'));
+      await _remove(p.join(root, 'cave_restaurants.db$suffix'));
     }
     await marker.delete();
     if (await Directory(work).exists()) {

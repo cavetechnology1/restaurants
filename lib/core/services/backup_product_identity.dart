@@ -1,3 +1,4 @@
+import 'isolated_beta_runtime.dart';
 import 'dart:convert';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -5,6 +6,14 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// An accidental cross-product import boundary, not a signature or proof of origin.
 /// Neither a filename, a ZIP label nor shared SQLite tables identify a till.
 abstract final class BackupProductIdentity {
+  static const metadataFormat =
+      IsolatedBetaRuntime.enabled
+          ? 'cave-restaurants-beta-backup-metadata'
+          : 'cave-restaurants-backup-metadata';
+  static const archiveFormat =
+      IsolatedBetaRuntime.enabled
+          ? 'cave-restaurants-beta-backup'
+          : 'cave-restaurants-backup';
   static const format = 'cave-restaurants-backup-metadata';
   static const appId = 'technology.cave.restaurants';
   static const appName = 'Cave Restaurants';
@@ -12,6 +21,17 @@ abstract final class BackupProductIdentity {
   static const mismatch = 'BACKUP_PRODUCT_MISMATCH';
 
   static void requireMatching(Object? value) {
+    if (IsolatedBetaRuntime.enabled) {
+      if (value is! Map ||
+          value['format'] != metadataFormat ||
+          value['version'] is! int ||
+          value['version'] != 1 ||
+          value['appName'] != 'Cave Restaurants Beta' ||
+          value['appId'] != 'technology.cave.restaurants.beta') {
+        throw const FormatException(mismatch);
+      }
+      return;
+    }
     if (value is! Map ||
         value['format'] != format ||
         value['version'] is! int ||

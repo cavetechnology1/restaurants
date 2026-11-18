@@ -1,3 +1,4 @@
+import 'isolated_beta_runtime.dart';
 import 'backup_history_service.dart';
 import 'backup_product_identity.dart';
 import 'app_info_service.dart';
@@ -51,7 +52,10 @@ class BackupDbPreview {
 class BackupService {
   BackupService({DateTime Function()? now}) : _now = now ?? DateTime.now;
   final DateTime Function() _now;
-  static const _namespace = 'cave-restaurants-backups-v1';
+  static const _namespace =
+      IsolatedBetaRuntime.enabled
+          ? 'cave-restaurants-beta-backups-v1'
+          : 'cave-restaurants-backups-v1';
   static bool _busy = false;
   static bool get isBusy => _busy;
   static Map<String, String?> _verifiedCache = const {};
@@ -90,7 +94,9 @@ class BackupService {
     final supportDir = Directory(
       p.dirname(await AppDatabase.instance.databasePath),
     );
+    await IsolatedBetaRuntime.guardOwnedPath(supportDir.path);
     final backupDir = Directory(p.join(supportDir.path, 'backups'));
+    await IsolatedBetaRuntime.guardOwnedPath(backupDir.path);
     if (!await backupDir.exists()) {
       await backupDir.create(recursive: true);
     }
@@ -98,6 +104,10 @@ class BackupService {
   }
 
   Future<Directory> _resolvedBackupDirectory(String? destinationPath) async {
+    IsolatedBetaRuntime.requireReady();
+    if (destinationPath != null && destinationPath.trim().isNotEmpty) {
+      await IsolatedBetaRuntime.guardOwnedPath(destinationPath);
+    }
     if (destinationPath != null && destinationPath.trim().isNotEmpty) {
       try {
         final dir = Directory(destinationPath);
@@ -123,6 +133,7 @@ class BackupService {
     bool create = true,
   }) async {
     final dir = Directory(p.join(parent.path, name));
+    await IsolatedBetaRuntime.guardOwnedPath(dir.path);
     var type = await FileSystemEntity.type(dir.path, followLinks: false);
     if (type == FileSystemEntityType.notFound && create) {
       await dir.create();
@@ -140,6 +151,7 @@ class BackupService {
     String kind, {
     bool create = true,
   }) async {
+    await IsolatedBetaRuntime.guardOwnedPath(base.path);
     final root = Directory(await base.resolveSymbolicLinks());
     final liveRoot =
         await Directory(
@@ -263,7 +275,7 @@ class BackupService {
     final name = 'restaurants_${day}_${const Uuid().v4()}_manual.zip';
     final work = await backupDir.createTemp('.publishing-');
     final temporaryZip = File(p.join(work.path, 'verified.zip'));
-    final snapshotDir = await Directory.systemTemp.createTemp(
+    final snapshotDir = await IsolatedBetaRuntime.createTemporaryDirectory(
       'cave_restaurants_snapshot_',
     );
     try {
@@ -345,6 +357,7 @@ class BackupService {
     String path, {
     bool ownSnapshot = false,
   }) async {
+    await IsolatedBetaRuntime.guardOwnedPath(path);
     final headerFile = await File(path).open();
     try {
       if (String.fromCharCodes(await headerFile.read(16)) !=
@@ -354,6 +367,7 @@ class BackupService {
     } finally {
       await headerFile.close();
     }
+    await IsolatedBetaRuntime.guardSqliteFile(path);
     final database = await databaseFactoryFfi.openDatabase(
       path,
       options: OpenDatabaseOptions(singleInstance: false),
@@ -379,9 +393,11 @@ class BackupService {
             shopRows.isEmpty ? const <String, Object?>{} : shopRows.first;
         final metadata = {
           ...AppInfoService.backupIdentity,
-          'appId': BackupProductIdentity.appId,
-          'appName': BackupProductIdentity.appName,
-          'format': BackupProductIdentity.format,
+          if (!IsolatedBetaRuntime.enabled) ...{
+            'appId': BackupProductIdentity.appId,
+            'appName': BackupProductIdentity.appName,
+          },
+          'format': BackupProductIdentity.metadataFormat,
           'version': 1,
           'schemaVersion': schema,
           'createdAt': DateTime.now().toUtc().toIso8601String(),
@@ -437,7 +453,8 @@ class BackupService {
     String path, {
     BackupProgressCallback? onProgress,
   }) async {
-    final staging = await Directory.systemTemp.createTemp(
+    await IsolatedBetaRuntime.guardOwnedPath(path);
+    final staging = await IsolatedBetaRuntime.createTemporaryDirectory(
       'cave_backup_inspect_',
     );
     try {
@@ -462,13 +479,16 @@ class BackupService {
   }
 
   Future<void> _snapshotDatabase(String destination) async {
+    await IsolatedBetaRuntime.guardOwnedPath(destination);
     if (AppDatabase.instance.isOpen) {
       final db = AppDatabase.instance.db;
       // Parameters keep chosen disk paths out of SQL text. VACUUM INTO creates
       // a consistent, compact standalone database on the SQLite worker.
       await db.execute('VACUUM INTO ?', [destination]);
     } else {
-      await File(await AppDatabase.instance.databasePath).copy(destination);
+      final source = await AppDatabase.instance.databasePath;
+      await IsolatedBetaRuntime.guardSqliteFile(source);
+      await File(source).copy(destination);
     }
     await _removeSessionSecrets(destination);
   }
@@ -476,6 +496,7 @@ class BackupService {
   /// Backups are shared and stored off the computer, so they never carry the
   /// cloud sign-in. Older versions kept the tokens in the settings table.
   Future<void> _removeSessionSecrets(String databasePath) async {
+    await IsolatedBetaRuntime.guardSqliteFile(databasePath);
     final database = await databaseFactoryFfi.openDatabase(
       databasePath,
       options: OpenDatabaseOptions(singleInstance: false),
@@ -696,7 +717,10 @@ class BackupService {
       throw FileSystemException('Database path is empty', dbPath);
     }
 
-    final work = await Directory.systemTemp.createTemp('cave_preview_');
+    await IsolatedBetaRuntime.guardOwnedPath(normalized);
+    final work = await IsolatedBetaRuntime.createTemporaryDirectory(
+      'cave_preview_',
+    );
     Database? db;
     try {
       final local = p.join(work.path, 'cave_restaurants.db');
@@ -712,6 +736,7 @@ class BackupService {
       sqfliteFfiInit();
       await validateDatabaseFile(local);
       // Open the disposable copy writable for SQLite WAL bookkeeping.
+      await IsolatedBetaRuntime.guardSqliteFile(local);
       db = await databaseFactoryFfi.openDatabase(
         local,
         options: OpenDatabaseOptions(singleInstance: false),
@@ -786,6 +811,7 @@ class BackupService {
     String backupPath, {
     BackupProgressCallback? onProgress,
   }) async {
+    await IsolatedBetaRuntime.guardOwnedPath(backupPath);
     final source = File(backupPath);
     final protectedRestoreSource = await source.resolveSymbolicLinks();
     final selectedEntry = p.join(
@@ -794,6 +820,14 @@ class BackupService {
     );
     // Keep stored asset/report paths in the platform's original spelling.
     final root = p.dirname(await AppDatabase.instance.databasePath);
+    await IsolatedBetaRuntime.guardOwnedPath(root);
+    await IsolatedBetaRuntime.guardDataFiles();
+    await IsolatedBetaRuntime.guardOwnedPath(
+      p.join(root, '.restore-state.json'),
+    );
+    await IsolatedBetaRuntime.guardOwnedPath(
+      p.join(root, '.restore-state.json.tmp'),
+    );
     final canonicalRoot = await Directory(root).resolveSymbolicLinks();
     final active = File(p.join(canonicalRoot, 'cave_restaurants.db'));
     // An open WAL database file is not a standalone snapshot. Refuse it
@@ -842,6 +876,25 @@ class BackupService {
                 Directory(p.join(candidate.path, name)).existsSync(),
           ),
       ];
+      if (IsolatedBetaRuntime.enabled) {
+        // A manifest declares replacement of all asset directories, including
+        // empty ones. Represent those empty candidates before journaling so
+        // recovery never has to infer whether a missing candidate was moved.
+        for (final name in replacing.skip(1)) {
+          final path = p.join(candidate.path, name);
+          await IsolatedBetaRuntime.guardOwnedPath(path);
+          final type = await FileSystemEntity.type(path, followLinks: false);
+          if (type == FileSystemEntityType.notFound) {
+            await Directory(path).create();
+          } else if (type != FileSystemEntityType.directory) {
+            throw FileSystemException(
+              'BETA_INVALID_RESTORE_ASSET_DIRECTORY',
+              path,
+            );
+          }
+          await IsolatedBetaRuntime.guardOwnedPath(path);
+        }
+      }
       // Even a valid backup cannot safely be restored from a location that
       // this very restore will replace. Preserve both a selected link and its
       // real target; never relocate or delete the owner's chosen source.
@@ -895,6 +948,8 @@ class BackupService {
         );
       }
       final temporaryMarker = File('${marker.path}.tmp');
+      await IsolatedBetaRuntime.guardOwnedPath(marker.path);
+      await IsolatedBetaRuntime.guardOwnedPath(temporaryMarker.path);
       await temporaryMarker.writeAsString(
         jsonEncode({
           'version': 1,
@@ -963,7 +1018,9 @@ class BackupService {
       if (match == null) return null;
       final folder = p.join(directory, match.group(1)!);
       final path = p.normalize(p.join(folder, match.group(2)!));
-      if (!p.isWithin(folder, path) || !await File(path).exists()) return null;
+      if (!p.isWithin(folder, path)) return null;
+      await IsolatedBetaRuntime.guardOwnedPath(path);
+      if (!await File(path).exists()) return null;
       return path == original ? null : path;
     }
 
@@ -1025,8 +1082,10 @@ class BackupService {
 
       // One unsafe managed subtree must not hide valid legacy siblings.
       // Discovery does not confer publication ownership or deletion rights.
-      await candidates(base, '.zip');
-      await candidates(Directory(p.join(base.path, 'auto')), '.db');
+      if (!IsolatedBetaRuntime.enabled) {
+        await candidates(base, '.zip');
+        await candidates(Directory(p.join(base.path, 'auto')), '.db');
+      }
       for (final entry in const {'manual': '.zip', 'auto': '.db'}.entries) {
         try {
           await candidates(
@@ -1070,11 +1129,13 @@ class BackupService {
   Future<Database> _publicationLedger() async {
     final root = p.dirname(await AppDatabase.instance.databasePath);
     final path = p.join(root, 'restaurants-backup-publications-v1.sqlite');
+    await IsolatedBetaRuntime.guardOwnedPath(path);
     final type = await FileSystemEntity.type(path, followLinks: false);
     if (type != FileSystemEntityType.notFound &&
         type != FileSystemEntityType.file) {
       throw FileSystemException('Unsafe backup publication ledger', path);
     }
+    await IsolatedBetaRuntime.guardSqliteFile(path);
     return databaseFactoryFfi.openDatabase(
       path,
       options: OpenDatabaseOptions(
@@ -1099,6 +1160,7 @@ class BackupService {
     final hash = await backupFileChecksum(staged.path);
     final bytes = await staged.length();
     final target = File(p.join(dir.path, name));
+    await IsolatedBetaRuntime.guardOwnedPath(target.path);
     final ledger = await _publicationLedger();
     try {
       // Exclusive reservation: even a colliding UUID must never replace an
@@ -1178,6 +1240,7 @@ class BackupService {
         }
         if (await dir.resolveSymbolicLinks() != dir.path) return;
         final f = File(p.join(dir.path, name));
+        await IsolatedBetaRuntime.guardOwnedPath(f.path);
         if (pinned.contains(f.path) ||
             (protectedRestoreSource != null &&
                 p.equals(f.path, protectedRestoreSource))) {

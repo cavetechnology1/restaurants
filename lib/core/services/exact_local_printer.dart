@@ -1,3 +1,4 @@
+import 'isolated_beta_runtime.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 import 'local_print_document.dart';
@@ -8,6 +9,14 @@ typedef LocalPrinterDiscovery = Future<List<Printer>> Function();
 typedef LocalPrinterCapabilities = Future<PrintingInfo> Function();
 typedef ExactPrinterOutput =
     Future<bool> Function(Printer printer, LocalPrintDocument document);
+
+/// A refused beta physical route, not an attempted/unknown printer job.
+class IsolatedBetaPrinterRefused implements Exception {
+  const IsolatedBetaPrinterRefused();
+  @override
+  String toString() =>
+      'Isolated Beta: no physical printer submission is enabled.';
+}
 
 class LocalPrinterDevice {
   const LocalPrinterDevice(this.id, this.label);
@@ -35,25 +44,28 @@ class ExactLocalPrinter {
 
   /// Constructing this adapter makes no plugin call. Application composition
   /// must explicitly invoke catalog/submit; neither is registered by default.
-  factory ExactLocalPrinter.plugin({required bool Function() authorize}) =>
-      ExactLocalPrinter(
-        discover: Printing.listPrinters,
-        capabilities: Printing.info,
-        authorize: authorize,
-        render: renderLocalKitchenDocument,
-        output:
-            (printer, document) async => await Printing.directPrintPdf(
-              printer: printer,
-              onLayout: (_) async => document.bytes,
-              name: document.title,
-              format: PdfPageFormat(
-                document.widthPoints,
-                document.heightPoints,
-              ),
-              dynamicLayout: false,
-              usePrinterSettings: false,
-            ),
-      );
+  factory ExactLocalPrinter.plugin({required bool Function() authorize}) {
+    // Do not even request capabilities/catalog in the isolated acceptance lane.
+    // A local file must never masquerade as a durable physical submission.
+    if (IsolatedBetaRuntime.enabled) {
+      throw const IsolatedBetaPrinterRefused();
+    }
+    return ExactLocalPrinter(
+      discover: Printing.listPrinters,
+      capabilities: Printing.info,
+      authorize: authorize,
+      render: renderLocalKitchenDocument,
+      output:
+          (printer, document) async => await Printing.directPrintPdf(
+            printer: printer,
+            onLayout: (_) async => document.bytes,
+            name: document.title,
+            format: PdfPageFormat(document.widthPoints, document.heightPoints),
+            dynamicLayout: false,
+            usePrinterSettings: false,
+          ),
+    );
+  }
 
   void _authorized() {
     if (!authorize()) throw StateError('Printer session changed');

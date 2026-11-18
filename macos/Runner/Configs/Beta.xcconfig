@@ -1,0 +1,5 @@
+// Explicit normal-app isolated beta identity. No production default or entitlement is changed.
+CAVE_RESTAURANTS_PRODUCT_NAME = Cave Restaurants Beta
+CAVE_RESTAURANTS_APP_ID = technology.cave.restaurants.beta
+// Beta-only: retain explicit release entitlements without Xcode debugger overlay.
+CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO

@@ -1,6 +1,8 @@
 // Vendored from Cave Accounts adapters/flutter/lib/src/client.dart (central sign-in review).
 // Keep protocol/security fixes aligned with that source; no new third-party dependency.
 import 'dart:async';
+import '../services/native_secret_namespace.dart';
+import '../services/isolated_beta_runtime.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -31,18 +33,26 @@ abstract interface class CredentialVault {
 
 class OsCredentialVault implements CredentialVault {
   final FlutterSecureStorage storage;
-  const OsCredentialVault([
-    this.storage = const FlutterSecureStorage(
-      mOptions: MacOsOptions(useDataProtectionKeyChain: false),
-    ),
-  ]);
+  const OsCredentialVault([this.storage = NativeSecretNamespace.storage]);
   @override
-  Future<void> write(String key, String value) =>
-      storage.write(key: "restaurants_$key", value: value);
+  Future<void> write(String key, String value) => storage.write(
+    key: NativeSecretNamespace.accountsKey(key),
+    value: value,
+    mOptions:
+        IsolatedBetaRuntime.enabled ? NativeSecretNamespace.options : null,
+  );
   @override
-  Future<String?> read(String key) => storage.read(key: "restaurants_$key");
+  Future<String?> read(String key) => storage.read(
+    key: NativeSecretNamespace.accountsKey(key),
+    mOptions:
+        IsolatedBetaRuntime.enabled ? NativeSecretNamespace.options : null,
+  );
   @override
-  Future<void> delete(String key) => storage.delete(key: "restaurants_$key");
+  Future<void> delete(String key) => storage.delete(
+    key: NativeSecretNamespace.accountsKey(key),
+    mOptions:
+        IsolatedBetaRuntime.enabled ? NativeSecretNamespace.options : null,
+  );
 }
 
 class CloudSession {
@@ -158,7 +168,10 @@ class CaveAccountsClient {
       }
     }
     if (localOnly &&
-        !{'demo-restaurants-unconfigured', 'demo-cave-ai'}.contains(productProjectId)) {
+        !{
+          'demo-restaurants-unconfigured',
+          'demo-cave-ai',
+        }.contains(productProjectId)) {
       throw const CaveAuthException('demo_project_required');
     }
   }
@@ -348,7 +361,8 @@ class CaveAccountsClient {
       'verifier': verifier,
       'redirectUri': redirectUri.toString(),
     });
-    final localPort = productProjectId == 'demo-restaurants-unconfigured' ? 9122 : 9123;
+    final localPort =
+        productProjectId == 'demo-restaurants-unconfigured' ? 9122 : 9123;
     final endpoint =
         localOnly
             ? Uri.parse(
@@ -369,11 +383,9 @@ class CaveAccountsClient {
             ? Uri.parse(
               'http://127.0.0.1:$localPort/disabled.invalid/v1/accounts:lookup?key=$firebaseApiKey',
             )
-            : Uri.https(
-              'disabled.invalid',
-              '/v1/accounts:lookup',
-              {'key': firebaseApiKey},
-            );
+            : Uri.https('disabled.invalid', '/v1/accounts:lookup', {
+              'key': firebaseApiKey,
+            });
     final identity = await _post(lookupEndpoint, {'idToken': token['idToken']});
     final users = identity['users'] as List?;
     final uid =
@@ -424,7 +436,8 @@ class CaveAccountsClient {
     final generation = _generation;
     final old = await restore();
     if (old == null) throw const CaveAuthException('sign_in_required');
-    final localPort = productProjectId == 'demo-restaurants-unconfigured' ? 9122 : 9123;
+    final localPort =
+        productProjectId == 'demo-restaurants-unconfigured' ? 9122 : 9123;
     final endpoint =
         localOnly
             ? Uri.parse(

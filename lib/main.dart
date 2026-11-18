@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'core/services/isolated_beta_build_policy.dart';
+import 'core/services/isolated_beta_runtime.dart';
 import 'dart:io';
 import 'package:cave_restaurants/features/restaurant/kitchen_window/kitchen_window_protocol.dart';
 import 'package:cave_restaurants/features/restaurant/kitchen_window/kitchen_window_app.dart';
@@ -30,11 +32,13 @@ import 'package:cave_restaurants/core/services/print_station.dart';
 import 'package:cave_restaurants/core/services/platform_theme.dart';
 
 Future<void> main() async {
+  IsolatedBetaBuildPolicy.verifyEntrypoint();
   if (const bool.fromEnvironment('CAVE_NATIVE_INGREDIENT_RESTART_QA') ||
       const bool.fromEnvironment('CAVE_QA_INGREDIENT_ACTIVATION')) {
     throw StateError('Ingredient QA flags require the isolated QA entrypoint');
   }
   WidgetsFlutterBinding.ensureInitialized();
+  await IsolatedBetaRuntime.prepare();
 
   // The customer display is a second window with its own engine that runs this
   // same main(): it draws what the till sends and nothing else (no database,

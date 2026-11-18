@@ -1,3 +1,4 @@
+import 'isolated_beta_runtime.dart';
 import 'dart:io';
 import 'dart:convert';
 import 'preferences_service.dart';
@@ -30,23 +31,44 @@ class ReceiptOutputResult {
   final String? reason, pdfPath, imagePath;
   bool get submitted => physical == ReceiptPhysicalOutcome.submitted;
   bool get hasExport => pdfPath != null || imagePath != null;
-  String messageFor(bool arabic) => invalidRecordedAmounts
-      ? (arabic ? 'لا يمكن طباعة مبالغ مسجّلة غير صالحة. راجع البيع المحفوظ.' : 'Cannot print invalid recorded amounts. Review the saved sale.')
-      : !arabic ? message : switch(physical) {
-    ReceiptPhysicalOutcome.submitted => 'أرسلت المهمة إلى الطابعة؛ خروج الورق غير مؤكد.',
-    ReceiptPhysicalOutcome.unknown => 'نتيجة الطباعة غير معروفة. افحص الطابعة قبل إعادة الطباعة يدوياً.',
-    ReceiptPhysicalOutcome.notAttempted => 'لم ترسل مهمة للطابعة. تحقق من الطابعة المحددة.',
-  };
-  String get message => invalidRecordedAmounts
-      ? 'Cannot print invalid recorded amounts. Review the saved sale.'
-      : switch (physical) {
-    ReceiptPhysicalOutcome.submitted =>
-      'Submitted to printer; paper is not confirmed.',
-    ReceiptPhysicalOutcome.unknown =>
-      'Printer outcome unknown. Check the printer before any manual reprint.',
-    ReceiptPhysicalOutcome.notAttempted =>
-      'No printer submission. Check the selected printer.',
-  };
+  String messageFor(bool arabic) =>
+      invalidRecordedAmounts
+          ? (arabic
+              ? 'لا يمكن طباعة مبالغ مسجّلة غير صالحة. راجع البيع المحفوظ.'
+              : 'Cannot print invalid recorded amounts. Review the saved sale.')
+          : IsolatedBetaRuntime.enabled &&
+              reason == 'Isolated beta local output only'
+          ? (arabic
+              ? (hasExport
+                  ? 'نسخة بيتا المعزولة: تم حفظ ملفات محلية فقط؛ لم تُرسل مهمة إلى طابعة.'
+                  : 'نسخة بيتا المعزولة: تعذر حفظ الملفات المحلية؛ لم تُرسل مهمة إلى طابعة.')
+              : message)
+          : !arabic
+          ? message
+          : switch (physical) {
+            ReceiptPhysicalOutcome.submitted =>
+              'أرسلت المهمة إلى الطابعة؛ خروج الورق غير مؤكد.',
+            ReceiptPhysicalOutcome.unknown =>
+              'نتيجة الطباعة غير معروفة. افحص الطابعة قبل إعادة الطباعة يدوياً.',
+            ReceiptPhysicalOutcome.notAttempted =>
+              'لم ترسل مهمة للطابعة. تحقق من الطابعة المحددة.',
+          };
+  String get message =>
+      invalidRecordedAmounts
+          ? 'Cannot print invalid recorded amounts. Review the saved sale.'
+          : IsolatedBetaRuntime.enabled &&
+              reason == 'Isolated beta local output only'
+          ? (hasExport
+              ? 'Isolated beta: local files saved only; no printer submission.'
+              : 'Isolated beta: local files could not be saved; no printer submission.')
+          : switch (physical) {
+            ReceiptPhysicalOutcome.submitted =>
+              'Submitted to printer; paper is not confirmed.',
+            ReceiptPhysicalOutcome.unknown =>
+              'Printer outcome unknown. Check the printer before any manual reprint.',
+            ReceiptPhysicalOutcome.notAttempted =>
+              'No printer submission. Check the selected printer.',
+          };
 }
 
 class ReceiptPrinterSelection {
@@ -68,7 +90,9 @@ class ReceiptPrinterSelection {
       throw StateError('Invalid saved printer selection');
     }
     if (value['mode'] == 'auto') {
-      if (value['id'] != null || value['name'] != null) throw StateError('Ambiguous Auto printer selection');
+      if (value['id'] != null || value['name'] != null) {
+        throw StateError('Ambiguous Auto printer selection');
+      }
       return const ReceiptPrinterSelection();
     }
     final id = value['id'], name = value['name'];
@@ -141,9 +165,12 @@ class ReceiptTexts {
     this.thankYou = 'Thank you!',
     this.isRtl = false,
     this.missingCurrencyLabel = 'Currency not recorded',
-    this.rawAmountsNotice = 'Raw recorded amounts shown. Review saved currency or precision.',
-    this.missingCurrencyNotice = 'Currency not recorded. Amounts use the saved precision.',
-    this.unqualifiedTenderNotice = 'Tender amounts without saved currency precision are shown as recorded.',
+    this.rawAmountsNotice =
+        'Raw recorded amounts shown. Review saved currency or precision.',
+    this.missingCurrencyNotice =
+        'Currency not recorded. Amounts use the saved precision.',
+    this.unqualifiedTenderNotice =
+        'Tender amounts without saved currency precision are shown as recorded.',
     this.paymentMethods = const {
       'cash': 'CASH',
       'card': 'CARD',
@@ -306,33 +333,57 @@ class PrintService {
   Future<({String? pdfPath, String? imagePath})> _saveFallbackFiles(
     Uint8List pdfBytes,
     String receiptNumber,
-  ) async {
+  ) => saveReceiptFallbackFiles(pdfBytes, receiptNumber);
+
+  /// The actual local fallback writer. Optional clock/raster seams permit owned
+  /// synthetic tests without a printer or native raster operation.
+  Future<({String? pdfPath, String? imagePath})> saveReceiptFallbackFiles(
+    Uint8List pdfBytes,
+    String receiptNumber, {
+    int Function()? timestamp,
+    Future<Uint8List> Function(Uint8List)? rasterize,
+  }) async {
     try {
+      // A direct early call must not reach the old eagerly-creating provider.
+      IsolatedBetaRuntime.requireReady();
       final dir = await getApplicationSupportDirectory();
       final receiptsDir = Directory(p.join(dir.path, 'receipts'));
-      if (!receiptsDir.existsSync()) {
-        receiptsDir.createSync(recursive: true);
-      }
-
       final safeName = _sanitizeFileName(receiptNumber);
-      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final stamp = timestamp?.call() ?? DateTime.now().millisecondsSinceEpoch;
       final pdfPath = p.join(
         receiptsDir.path,
         'receipt_${safeName}_$stamp.pdf',
       );
+      final pngPath = p.join(
+        receiptsDir.path,
+        'receipt_${safeName}_$stamp.png',
+      );
+      // Preflight both outputs before even the first directory/file write.
+      // A linked PNG must not leave a newly written PDF behind.
+      await IsolatedBetaRuntime.guardOwnedPath(receiptsDir.path);
+      await IsolatedBetaRuntime.guardOwnedPath(pdfPath);
+      await IsolatedBetaRuntime.guardOwnedPath(pngPath);
+      if (!receiptsDir.existsSync()) {
+        receiptsDir.createSync(recursive: true);
+      }
+      await IsolatedBetaRuntime.guardOwnedPath(pdfPath);
       await File(pdfPath).writeAsBytes(pdfBytes, flush: true);
-
       String? imagePath;
       try {
-        final raster =
-            await Printing.raster(pdfBytes, pages: const [0], dpi: 96).first;
-        final pngBytes = await raster.toPng();
-        imagePath = p.join(receiptsDir.path, 'receipt_${safeName}_$stamp.png');
-        await File(imagePath).writeAsBytes(pngBytes, flush: true);
+        final Uint8List pngBytes;
+        if (rasterize != null) {
+          pngBytes = await rasterize(pdfBytes);
+        } else {
+          final raster =
+              await Printing.raster(pdfBytes, pages: const [0], dpi: 96).first;
+          pngBytes = await raster.toPng();
+        }
+        await IsolatedBetaRuntime.guardOwnedPath(pngPath);
+        await File(pngPath).writeAsBytes(pngBytes, flush: true);
+        imagePath = pngPath;
       } catch (_) {
         imagePath = null;
       }
-
       return (pdfPath: pdfPath, imagePath: imagePath);
     } catch (_) {
       return (pdfPath: null, imagePath: null);
@@ -486,10 +537,17 @@ class PrintService {
     lastFallbackPdfPath = null;
     lastFallbackImagePath = null;
 
-    final recorded = SavedReceiptMoney(sale: sale, items: items, tenders: tenders);
+    final recorded = SavedReceiptMoney(
+      sale: sale,
+      items: items,
+      tenders: tenders,
+    );
     if (!recorded.valid) {
-      return const ReceiptOutputResult(ReceiptPhysicalOutcome.notAttempted,
-        reason: 'Invalid recorded receipt amounts', invalidRecordedAmounts: true);
+      return const ReceiptOutputResult(
+        ReceiptPhysicalOutcome.notAttempted,
+        reason: 'Invalid recorded receipt amounts',
+        invalidRecordedAmounts: true,
+      );
     }
     final rSettings = receiptSettings ?? await ReceiptSettingsService().load();
     final fonts = await _loadPdfFonts();
@@ -529,6 +587,29 @@ class PrintService {
     bool Function()? authorizeOutput,
     String? exportName,
   }) async {
+    if (IsolatedBetaRuntime.enabled) {
+      if (authorizeOutput != null && !authorizeOutput()) {
+        return const ReceiptOutputResult(
+          ReceiptPhysicalOutcome.notAttempted,
+          reason: 'Session changed',
+        );
+      }
+      String? pdfPath, imagePath;
+      if (exportName != null) {
+        final saved = await _saveFallbackFiles(bytes, exportName);
+        pdfPath = saved.pdfPath;
+        imagePath = saved.imagePath;
+      }
+      lastFallbackPdfPath = pdfPath;
+      lastFallbackImagePath = imagePath;
+      lastUsedFallback = pdfPath != null || imagePath != null;
+      return ReceiptOutputResult(
+        ReceiptPhysicalOutcome.notAttempted,
+        reason: 'Isolated beta local output only',
+        pdfPath: pdfPath,
+        imagePath: imagePath,
+      );
+    }
     var physical = ReceiptPhysicalOutcome.notAttempted;
     String? reason;
     final explicit =
@@ -613,7 +694,10 @@ class PrintService {
           name: title,
           format: _receipt80Format,
         );
-        physical = ok ? ReceiptPhysicalOutcome.submitted : ReceiptPhysicalOutcome.unknown;
+        physical =
+            ok
+                ? ReceiptPhysicalOutcome.submitted
+                : ReceiptPhysicalOutcome.unknown;
         reason = ok ? null : 'Dialog output not confirmed';
       } catch (_) {
         physical = ReceiptPhysicalOutcome.unknown;
@@ -638,8 +722,14 @@ class PrintService {
     ReceiptSettings? receiptSettings,
     ReceiptTexts? receiptTexts,
   }) async {
-    final recorded = SavedReceiptMoney(sale: sale, items: items, tenders: tenders);
-    if (!recorded.valid) throw ArgumentError('Invalid recorded receipt amounts');
+    final recorded = SavedReceiptMoney(
+      sale: sale,
+      items: items,
+      tenders: tenders,
+    );
+    if (!recorded.valid) {
+      throw ArgumentError('Invalid recorded receipt amounts');
+    }
     final rSettings = receiptSettings ?? await ReceiptSettingsService().load();
     final fonts = await _loadPdfFonts();
     final logo = await _loadThermalBrandingLogo();
@@ -858,9 +948,18 @@ class PrintService {
         (branch?.phone.isNotEmpty ?? false) ? branch!.phone : shop.phone;
     final doc = pw.Document();
     final fs = rs.fontSize;
-    String money(double amount, String code, {bool symbol = true, bool tender = false}) =>
-        recorded.format(amount, code, withCode: symbol, tender: tender,
-          missingCurrencyLabel: texts.missingCurrencyLabel);
+    String money(
+      double amount,
+      String code, {
+      bool symbol = true,
+      bool tender = false,
+    }) => recorded.format(
+      amount,
+      code,
+      withCode: symbol,
+      tender: tender,
+      missingCurrencyLabel: texts.missingCurrencyLabel,
+    );
     final moneyNotices = [
       if (!recorded.precision.usable) texts.rawAmountsNotice,
       if (recorded.missingCurrency && recorded.precision.usable)
@@ -1050,9 +1149,12 @@ class PrintService {
                   for (final notice in moneyNotices)
                     _scriptText(
                       text: notice,
-                      arabicRegular: arabicRegular, arabicBold: arabicBold,
-                      latinRegular: latinRegular, latinBold: latinBold,
-                      fontSize: fs - 1, isRtl: texts.isRtl,
+                      arabicRegular: arabicRegular,
+                      arabicBold: arabicBold,
+                      latinRegular: latinRegular,
+                      latinBold: latinBold,
+                      fontSize: fs - 1,
+                      isRtl: texts.isRtl,
                     ),
                   pw.SizedBox(height: 8),
                   _scriptText(
@@ -1370,6 +1472,14 @@ class PrintService {
     );
     final pdfBytes = await doc.save();
     final name = 'Kitchen-${now.millisecondsSinceEpoch}';
+    if (IsolatedBetaRuntime.enabled) {
+      final saved = await _saveFallbackFiles(pdfBytes, name);
+      lastFallbackPdfPath = saved.pdfPath;
+      lastFallbackImagePath = saved.imagePath;
+      lastUsedFallback = saved.pdfPath != null || saved.imagePath != null;
+      // A local artifact is never acknowledgement from a kitchen printer.
+      return false;
+    }
     for (final printerName in [kitchenPrinterName, preferredPrinterName]) {
       if (printerName == null || printerName.isEmpty) continue;
       try {

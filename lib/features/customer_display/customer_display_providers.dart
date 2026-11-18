@@ -1,3 +1,4 @@
+import 'package:cave_restaurants/core/services/isolated_beta_runtime.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -13,10 +14,10 @@ import 'package:cave_restaurants/features/customer_display/display_models.dart';
 import 'package:cave_restaurants/features/customer_display/display_sample.dart';
 
 /// The shop's customer display choices (kept on this computer).
-final customerDisplaySettingsProvider =
-    StateNotifierProvider<CustomerDisplaySettingsNotifier, CustomerDisplaySettings>(
-      (ref) => CustomerDisplaySettingsNotifier(),
-    );
+final customerDisplaySettingsProvider = StateNotifierProvider<
+  CustomerDisplaySettingsNotifier,
+  CustomerDisplaySettings
+>((ref) => CustomerDisplaySettingsNotifier());
 
 class CustomerDisplaySettingsNotifier
     extends StateNotifier<CustomerDisplaySettings> {
@@ -36,7 +37,9 @@ class CustomerDisplaySettingsNotifier
     state = saved;
   }
 
-  Future<void> update(CustomerDisplaySettings Function(CustomerDisplaySettings) change) async {
+  Future<void> update(
+    CustomerDisplaySettings Function(CustomerDisplaySettings) change,
+  ) async {
     final next = change(state);
     state = next;
     await _store.save(next);
@@ -88,7 +91,14 @@ final customerDisplayConfigProvider = Provider<DisplayConfig>((ref) {
     logoPath: profile?.logoPath,
     welcomeEn: settings.welcomeEn,
     welcomeAr: settings.welcomeAr,
-    promoImages: settings.promoImages,
+    promoImages:
+        IsolatedBetaRuntime.enabled
+            ? [
+              for (final path in settings.promoImages)
+                if (IsolatedBetaRuntime.customerDisplayAssetReadable(path))
+                  path,
+            ]
+            : settings.promoImages,
     promoSeconds: settings.promoSeconds,
     thanksSeconds: settings.thanksSeconds,
     shopUrl:
@@ -106,7 +116,10 @@ final customerDisplayFlowProvider = Provider<CustomerDisplayFlow>((ref) {
       seconds: ref.read(customerDisplaySettingsProvider).thanksSeconds,
     ),
   );
-  ref.listen<CustomerDisplaySettings>(customerDisplaySettingsProvider, (_, next) {
+  ref.listen<CustomerDisplaySettings>(customerDisplaySettingsProvider, (
+    _,
+    next,
+  ) {
     flow.thanksFor = Duration(seconds: next.thanksSeconds);
   });
   ref.onDispose(flow.dispose);

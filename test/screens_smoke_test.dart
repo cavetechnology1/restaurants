@@ -3,12 +3,18 @@
 // minimum window size and on a full-HD screen - against a real temp database seeded with
 // mixed Arabic/English data (products, a customer, a sale with a due).
 import 'dart:io';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:cave_restaurants/core/services/backup_service.dart';
+import 'package:cave_restaurants/core/services/backup_archive_worker.dart'
+    show backupFileChecksum;
+import 'package:cave_restaurants/features/settings/widgets/backup_tab.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
@@ -88,8 +94,11 @@ Widget _host(
   Widget screen,
   Locale locale, {
   LocalStorageHealth? storageHealth,
+  BackupService? backupService,
 }) => ProviderScope(
   overrides: [
+    if (backupService != null)
+      backupServiceProvider.overrideWithValue(backupService),
     localStorageHealthProvider.overrideWith((_) => Stream.value(storageHealth)),
     currentUserProvider.overrideWith(
       (ref) => const UserSession(
@@ -146,6 +155,92 @@ Future<void> _settle(WidgetTester tester) async {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
+
+/// Page-specific completion, not a longer fixed sleep: this spinner spans the
+/// genuine scheduled snapshot/publication/retention, prefs, and backup listing.
+Finder _backupLoading() => find.descendant(
+  of: find.byType(BackupTab),
+  matching: find.byType(CircularProgressIndicator),
+);
+Future<void> _backupLoaded(WidgetTester tester, {VoidCallback? onPoll}) async {
+  expect(find.byType(BackupTab), findsOneWidget);
+  final clock = Stopwatch()..start();
+  while (_backupLoading().evaluate().isNotEmpty &&
+      clock.elapsed < const Duration(seconds: 10)) {
+    onPoll?.call();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+  expect(find.byType(BackupTab), findsOneWidget);
+  expect(
+    _backupLoading(),
+    findsNothing,
+    reason: 'real BackupTab load completed before unmount',
+  );
+  expect(tester.takeException(), isNull);
+}
+
+Future<T> _sqlComplete<T>(
+  WidgetTester tester,
+  Future<T> Function() start,
+) async {
+  var done = false;
+  final pending = start();
+  pending.then<void>(
+    (_) {
+      done = true;
+    },
+    onError: (Object e, StackTrace st) {
+      done = true;
+    },
+  );
+  final clock = Stopwatch()..start();
+  while (!done && clock.elapsed < const Duration(seconds: 10)) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+  expect(
+    done,
+    isTrue,
+    reason: 'real in-body SQLite operation completed before fixture teardown',
+  );
+  return pending;
+}
+
+class _HeldRealBackup extends BackupService {
+  _HeldRealBackup(this.release) : super(now: () => DateTime(2026, 11, 18, 12));
+  final Future<void> release;
+  bool started = false, finished = false;
+  @override
+  Future<void> ensureScheduledAutoBackup(PreferencesService preferences) async {
+    started = true;
+    await release;
+    try {
+      await super.ensureScheduledAutoBackup(preferences);
+    } finally {
+      finished = true;
+    }
+  }
+}
+
+Future<Map<String, List<Map<String, Object?>>>> _businessRows() async => {
+  for (final table in [
+    'users',
+    'shop_profile',
+    'products',
+    'customers',
+    'orders',
+    'order_items',
+    'order_tenders',
+    'due_payments',
+    'stock_movements',
+  ])
+    table: await AppDatabase.instance.db.query(table, orderBy: 'rowid'),
+};
 
 Future<void> _seed() async {
   final db = AppDatabase.instance.db;
@@ -261,6 +356,169 @@ void main() {
     await _settle(tester);
   });
 
+  testWidgets(
+    'backup smoke waits for held real scheduled backup and closed publication ledger',
+    (tester) async {
+      await _window(tester, const Size(1000, 680));
+      final gate = Completer<void>();
+      final backup = _HeldRealBackup(gate.future);
+      final prefs = PreferencesService();
+      await _sqlComplete(
+        tester,
+        () => prefs.setString(BackupService.autoBackupTimeKey, '02:00'),
+      );
+      final defaults = await _sqlComplete(
+        tester,
+        () => backup.loadSettings(prefs),
+      );
+      expect(defaults.autoBackupEnabled, isTrue);
+      expect(defaults.autoBackupRetentionDays, 7);
+      expect(
+        await _sqlComplete(
+          tester,
+          () => prefs.getString(BackupService.lastAutoBackupDateKey),
+        ),
+        isNull,
+      );
+      final before = await _sqlComplete(tester, _businessRows);
+      var heldPolls = 0;
+      try {
+        // Two real eligible synthetic days and a canary-only one-day budget make
+        // retention observable. Ordinary screen cases retain their real defaults.
+        await _sqlComplete(
+          tester,
+          () => prefs.setInt(BackupService.autoBackupRetentionDaysKey, 1),
+        );
+        final prior = BackupService(now: () => DateTime(2026, 11, 17, 12));
+        await _sqlComplete(
+          tester,
+          () => prior.ensureScheduledAutoBackup(prefs),
+        );
+        final previous = await _sqlComplete(tester, () => prior.listBackups());
+        expect(previous, hasLength(1));
+        final retired = previous.single.path;
+        expect(
+          await _sqlComplete(tester, () => File(retired).exists()),
+          isTrue,
+        );
+        expect(
+          await _sqlComplete(
+            tester,
+            () => prefs.getString(BackupService.lastAutoBackupDateKey),
+          ),
+          '2026-11-17',
+        );
+        await tester.pumpWidget(
+          _host(
+            const SettingsScreen(initialPage: 'backup'),
+            const Locale('en'),
+            backupService: backup,
+          ),
+        );
+        await _settle(tester);
+        expect(backup.started, isTrue);
+        expect(backup.finished, isFalse);
+        expect(_backupLoading(), findsOneWidget);
+        await _backupLoaded(
+          tester,
+          onPoll: () {
+            if (!gate.isCompleted) {
+              expect(backup.finished, isFalse);
+              expect(_backupLoading(), findsOneWidget);
+              if (++heldPolls == 3) gate.complete();
+            }
+          },
+        );
+        expect(heldPolls, 3);
+        expect(backup.finished, isTrue);
+        expect(BackupService.isBusy, isFalse);
+        expect(
+          await _sqlComplete(
+            tester,
+            () => prefs.getString(BackupService.lastAutoBackupDateKey),
+          ),
+          '2026-11-18',
+        );
+        final files = await _sqlComplete(tester, () => backup.listBackups());
+        final snapshots =
+            files.where((file) => file.path.endsWith('.db')).toList();
+        expect(snapshots, hasLength(1));
+        final snapshot = snapshots.single;
+        expect(snapshot.path, isNot(retired));
+        final publication = await _sqlComplete(tester, () async {
+          final retiredExists = await File(retired).exists();
+          final header =
+              (await File(snapshot.path).readAsBytes()).take(16).toList();
+          final ledger = await databaseFactoryFfi.openDatabase(
+            '${temp.path}/restaurants-backup-publications-v1.sqlite',
+            options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+          );
+          late List<Map<String, Object?>> published;
+          try {
+            published = await ledger.query('published');
+          } finally {
+            await ledger.close();
+          }
+          return (
+            retiredExists: retiredExists,
+            header: header,
+            published: published,
+            checksum: await backupFileChecksum(snapshot.path),
+            bytes: await File(snapshot.path).length(),
+            ledgerClosed: !ledger.isOpen,
+          );
+        });
+        expect(
+          publication.retiredExists,
+          isFalse,
+          reason:
+              'real retention retired only the owned previous-day publication',
+        );
+        expect(publication.header, [
+          83,
+          81,
+          76,
+          105,
+          116,
+          101,
+          32,
+          102,
+          111,
+          114,
+          109,
+          97,
+          116,
+          32,
+          51,
+          0,
+        ]);
+        expect(publication.ledgerClosed, isTrue);
+        expect(publication.published, hasLength(1));
+        expect(publication.published.single['day'], '2026-11-18');
+        expect(publication.published.single['slot'], '1200');
+        expect(
+          publication.published.single['name'],
+          File(snapshot.path).uri.pathSegments.last,
+        );
+        expect(publication.published.single['sha'], publication.checksum);
+        expect(publication.published.single['bytes'], publication.bytes);
+        expect(await _sqlComplete(tester, _businessRows), before);
+      } finally {
+        if (!gate.isCompleted) gate.complete();
+        if (find.byType(BackupTab).evaluate().isNotEmpty) {
+          await _backupLoaded(tester);
+        }
+        await tester.pumpWidget(const SizedBox());
+        await _settle(tester);
+        await _sqlComplete(
+          tester,
+          () => AppDatabase.instance.db.rawQuery('SELECT 1'),
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
   for (final locale in const [Locale('en'), Locale('ar')]) {
     for (final size in const [Size(1000, 680), Size(1920, 1080)]) {
       for (final entry in _screens.entries) {
@@ -272,9 +530,19 @@ void main() {
             // Any error or overflow fails the test on its own, with the
             // widget that caused it.
             await _settle(tester);
+            if (entry.key == 'settings/backup') {
+              await _backupLoaded(tester);
+            }
             // Leave nothing running into the next test.
             await tester.pumpWidget(const SizedBox());
             await _settle(tester);
+            if (entry.key == 'settings/backup') {
+              await _sqlComplete(
+                tester,
+                () => AppDatabase.instance.db.rawQuery('SELECT 1'),
+              );
+              expect(tester.takeException(), isNull);
+            }
           },
         );
       }

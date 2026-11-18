@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:cave_restaurants/core/services/isolated_beta_runtime.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -59,7 +60,9 @@ class _CustomerDisplaySettingsPageState
   }
 
   /// Text fields save a moment after the last key, not on every letter.
-  void _updateLater(CustomerDisplaySettings Function(CustomerDisplaySettings) f) {
+  void _updateLater(
+    CustomerDisplaySettings Function(CustomerDisplaySettings) f,
+  ) {
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 500), () => _update(f));
   }
@@ -70,23 +73,55 @@ class _CustomerDisplaySettingsPageState
     }
     final result = await FilePicker.platform.pickFiles(type: FileType.image);
     final picked = result?.files.single.path;
-    if (picked == null) return;
-    final dir = Directory(
-      p.join((await getApplicationSupportDirectory()).path, 'customer_display'),
-    );
-    await dir.create(recursive: true);
-    final dest = p.join(
-      dir.path,
-      'promo_${DateTime.now().millisecondsSinceEpoch}${p.extension(picked)}',
-    );
-    await File(picked).copy(dest);
-    _update((s) => s.copyWith(promoImages: [...s.promoImages, dest]));
+    if (!mounted || picked == null) return;
+    try {
+      final dir = Directory(
+        p.join(
+          IsolatedBetaRuntime.enabled
+              ? IsolatedBetaRuntime.rootPath
+              : (await getApplicationSupportDirectory()).path,
+          'customer_display',
+        ),
+      );
+      await IsolatedBetaRuntime.guardCustomerDisplayDirectory(dir.path);
+      await dir.create(recursive: true);
+      final dest = p.join(
+        dir.path,
+        'promo_${DateTime.now().millisecondsSinceEpoch}${p.extension(picked)}',
+      );
+      await IsolatedBetaRuntime.guardCustomerDisplayAsset(dest);
+      await File(picked).copy(dest);
+      _update((s) => s.copyWith(promoImages: [...s.promoImages, dest]));
+    } catch (error) {
+      if (!IsolatedBetaRuntime.enabled) rethrow;
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
   }
 
   Future<void> _removePicture(String path) async {
+    if (IsolatedBetaRuntime.enabled) {
+      try {
+        await IsolatedBetaRuntime.guardCustomerDisplayAsset(path);
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('$error')));
+        }
+        return;
+      }
+    }
+    if (!mounted) return;
     _update(
       (s) => s.copyWith(
-        promoImages: [for (final x in s.promoImages) if (x != path) x],
+        promoImages: [
+          for (final x in s.promoImages)
+            if (x != path) x,
+        ],
       ),
     );
     try {
@@ -99,7 +134,8 @@ class _CustomerDisplaySettingsPageState
     final t = AppLocalizations.of(context);
     final settings = ref.watch(customerDisplaySettingsProvider);
     final config = ref.watch(customerDisplayConfigProvider);
-    if (!_fieldsLoaded && ref.read(customerDisplaySettingsProvider.notifier).loaded) {
+    if (!_fieldsLoaded &&
+        ref.read(customerDisplaySettingsProvider.notifier).loaded) {
       _fieldsLoaded = true;
       _welcomeEn.text = settings.welcomeEn;
       _welcomeAr.text = settings.welcomeAr;
@@ -159,7 +195,9 @@ class _CustomerDisplaySettingsPageState
                 ),
                 SettingsFieldPair(
                   first: DropdownButtonFormField<String?>(
-                    key: ValueKey('monitor-${settings.monitorId}-${_monitors.length}'),
+                    key: ValueKey(
+                      'monitor-${settings.monitorId}-${_monitors.length}',
+                    ),
                     initialValue:
                         _monitors.any((m) => m.id == settings.monitorId)
                             ? settings.monitorId
@@ -195,11 +233,18 @@ class _CustomerDisplaySettingsPageState
                         value: 'follow',
                         child: Text(t.tr('cdLanguageFollow')),
                       ),
-                      const DropdownMenuItem(value: 'en', child: Text('English')),
-                      const DropdownMenuItem(value: 'ar', child: Text('العربية')),
+                      const DropdownMenuItem(
+                        value: 'en',
+                        child: Text('English'),
+                      ),
+                      const DropdownMenuItem(
+                        value: 'ar',
+                        child: Text('العربية'),
+                      ),
                     ],
                     onChanged:
-                        (v) => _update((s) => s.copyWith(language: v ?? 'follow')),
+                        (v) =>
+                            _update((s) => s.copyWith(language: v ?? 'follow')),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -211,11 +256,21 @@ class _CustomerDisplaySettingsPageState
                       value: 'follow',
                       child: Text(t.tr('cdThemeFollow')),
                     ),
-                    DropdownMenuItem(value: 'light', child: Text(t.tr('cdThemeLight'))),
-                    DropdownMenuItem(value: 'dark', child: Text(t.tr('cdThemeDark'))),
-                    DropdownMenuItem(value: 'black', child: Text(t.tr('cdThemeBlack'))),
+                    DropdownMenuItem(
+                      value: 'light',
+                      child: Text(t.tr('cdThemeLight')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'dark',
+                      child: Text(t.tr('cdThemeDark')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'black',
+                      child: Text(t.tr('cdThemeBlack')),
+                    ),
                   ],
-                  onChanged: (v) => _update((s) => s.copyWith(theme: v ?? 'follow')),
+                  onChanged:
+                      (v) => _update((s) => s.copyWith(theme: v ?? 'follow')),
                 ),
                 const SizedBox(height: 16),
                 Wrap(
@@ -255,7 +310,8 @@ class _CustomerDisplaySettingsPageState
                   contentPadding: EdgeInsets.zero,
                   title: Text(t.tr('cdShowName')),
                   value: settings.showCustomerName,
-                  onChanged: (v) => _update((s) => s.copyWith(showCustomerName: v)),
+                  onChanged:
+                      (v) => _update((s) => s.copyWith(showCustomerName: v)),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -319,23 +375,21 @@ class _CustomerDisplaySettingsPageState
                   first: _SecondsField(
                     label: t.tr('cdPromoSeconds'),
                     value: settings.promoSeconds,
-                    onChanged: (v) => _update((s) => s.copyWith(promoSeconds: v)),
+                    onChanged:
+                        (v) => _update((s) => s.copyWith(promoSeconds: v)),
                   ),
                   second: _SecondsField(
                     label: t.tr('cdThanksSeconds'),
                     value: settings.thanksSeconds,
-                    onChanged: (v) => _update((s) => s.copyWith(thanksSeconds: v)),
+                    onChanged:
+                        (v) => _update((s) => s.copyWith(thanksSeconds: v)),
                   ),
                 ),
               ],
             ),
           ),
           kSettingsSectionGap,
-          _TabletCard(
-            settings: settings,
-            service: _service,
-            onChange: _update,
-          ),
+          _TabletCard(settings: settings, service: _service, onChange: _update),
         ],
       ),
     );
@@ -365,8 +419,16 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, icon, positive) = switch (status) {
-      DisplayStatus.off => (t.tr('cdStatusOff'), Icons.power_settings_new, false),
-      DisplayStatus.opening => (t.tr('cdStatusOpening'), Icons.hourglass_empty, false),
+      DisplayStatus.off => (
+        t.tr('cdStatusOff'),
+        Icons.power_settings_new,
+        false,
+      ),
+      DisplayStatus.opening => (
+        t.tr('cdStatusOpening'),
+        Icons.hourglass_empty,
+        false,
+      ),
       DisplayStatus.showing => (
         t.tr('cdStatusShowing').replaceAll('{monitor}', '').trim(),
         Icons.check_circle_outline,
@@ -398,20 +460,36 @@ class _PromoTile extends StatelessWidget {
     children: [
       ClipRRect(
         borderRadius: BorderRadius.circular(10),
-        child: Image.file(
-          File(path),
-          width: 120,
-          height: 72,
-          fit: BoxFit.cover,
-          cacheWidth: 240,
-          errorBuilder:
-              (_, __, ___) => Container(
-                width: 120,
-                height: 72,
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                child: const Icon(Icons.broken_image_outlined),
-              ),
-        ),
+        child:
+            !IsolatedBetaRuntime.customerDisplayAssetReadable(path)
+                ? Container(
+                  width: 120,
+                  height: 72,
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  child: Icon(
+                    Icons.image_not_supported_outlined,
+                    semanticLabel: AppLocalizations.of(
+                      context,
+                    ).tr('recordedUnavailable'),
+                  ),
+                )
+                : Image.file(
+                  File(path),
+                  width: 120,
+                  height: 72,
+                  fit: BoxFit.cover,
+                  cacheWidth: 240,
+                  errorBuilder:
+                      (_, __, ___) => Container(
+                        width: 120,
+                        height: 72,
+                        color:
+                            Theme.of(
+                              context,
+                            ).colorScheme.surfaceContainerHighest,
+                        child: const Icon(Icons.broken_image_outlined),
+                      ),
+                ),
       ),
       PositionedDirectional(
         top: 2,
@@ -463,7 +541,8 @@ class _TabletCard extends StatelessWidget {
   });
   final CustomerDisplaySettings settings;
   final CustomerDisplayService service;
-  final void Function(CustomerDisplaySettings Function(CustomerDisplaySettings)) onChange;
+  final void Function(CustomerDisplaySettings Function(CustomerDisplaySettings))
+  onChange;
 
   @override
   Widget build(BuildContext context) {
@@ -499,7 +578,9 @@ class _TabletCard extends StatelessWidget {
                     t
                         .tr('cdTabletStatusError')
                         .replaceAll('{error}', service.lanError ?? ''),
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   );
                 }
                 final address = service.tabletAddress;
@@ -544,11 +625,12 @@ class _TabletCard extends StatelessWidget {
                               SelectableText(
                                 settings.tabletCode,
                                 textDirection: TextDirection.ltr,
-                                style: Theme.of(context).textTheme.headlineSmall
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: 4,
-                                    ),
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.headlineSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 4,
+                                ),
                               ),
                               const SizedBox(width: 12),
                               TextButton(
@@ -570,7 +652,9 @@ class _TabletCard extends StatelessWidget {
                                 (_, n, __) => Text(
                                   n == 0
                                       ? t.tr('cdTabletWaiting')
-                                      : t.tr('cdTabletConnected').replaceAll('{n}', '$n'),
+                                      : t
+                                          .tr('cdTabletConnected')
+                                          .replaceAll('{n}', '$n'),
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
                           ),
