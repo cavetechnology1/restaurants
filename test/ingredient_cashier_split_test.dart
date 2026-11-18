@@ -419,22 +419,134 @@ void main() {
     await drain(tester);
   }
 
-  Future<void> splitOne(WidgetTester tester) async {
-    await tester.tap(find.text('Split bill'));
-    await drain(tester);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.widgetWithIcon(IconButton, Icons.add),
-      ),
-    );
+  Future<void> splitOne(
+    WidgetTester tester, {
+    Future<void> Function()? afterSplitTap,
+  }) async {
+    final split = find.widgetWithIcon(FilledButton, Icons.call_split);
+    await waitForControl(tester, split, 'The table must offer Split bill.');
+    await tester.ensureVisible(split);
     await tester.pump();
-    await tester.tap(find.text('Pay this part'));
-    await drain(tester);
+    await waitForControl(
+      tester,
+      split.hitTestable(),
+      'The table loading overlay must finish before splitting.',
+    );
+    expect(tester.widget<FilledButton>(split).onPressed, isNotNull);
+    await tester.tap(split.hitTestable());
+    if (afterSplitTap != null) await afterSplitTap();
+    // _splitBill awaits real table persistence and the serialized flush before
+    // presenting this dialog. A fixed host delay does not establish readiness.
+    final add = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.widgetWithIcon(IconButton, Icons.add),
+    );
+    await waitForControl(
+      tester,
+      add.hitTestable(),
+      'The durable table flush must open the split dialog.',
+    );
+    expect(tester.widget<IconButton>(add).onPressed, isNotNull);
+    await tester.tap(add.hitTestable());
+    await tester.pump();
+    final pay = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.widgetWithText(FilledButton, 'Pay this part'),
+    );
+    await waitForControl(
+      tester,
+      pay.hitTestable(),
+      'The selected part must be payable.',
+    );
+    expect(tester.widget<FilledButton>(pay).onPressed, isNotNull);
+    await tester.tap(pay.hitTestable());
+    bool splitApplied() {
+      final cart = container.read(cartProvider);
+      final rest = container.read(tableSplitRestProvider);
+      return cart.length == 1 &&
+          cart.single.qty == 1 &&
+          rest?.length == 1 &&
+          rest!.single.qty == 1 &&
+          find.byType(AlertDialog).evaluate().isEmpty;
+    }
+
+    for (var i = 0; i < 80 && !splitApplied(); i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(
+      splitApplied(),
+      isTrue,
+      reason:
+          'The split dialog must close after applying exactly one item to each side.',
+    );
     expect(container.read(cartProvider).single.qty, 1);
     expect(container.read(tableSplitRestProvider)!.single.qty, 1);
     expect(tester.takeException(), isNull, reason: 'after split');
   }
+
+  testWidgets(
+    'split dialog waits for real serialized table flush before selection',
+    (tester) async {
+      await mount(tester);
+      await waitForControl(
+        tester,
+        find.widgetWithIcon(FilledButton, Icons.call_split).hitTestable(),
+        'The table must be loaded before installing the flush gate.',
+      );
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      final held = TableTabService().exclusive(tableName, () async {
+        entered.complete();
+        await release.future;
+      });
+      await tester.runAsync(() => entered.future);
+      try {
+        await splitOne(
+          tester,
+          afterSplitTap: () async {
+            await tester.pump();
+            expect(release.isCompleted, isFalse);
+            expect(
+              find.byType(AlertDialog),
+              findsNothing,
+              reason:
+                  'The actual serialized table save cannot finish while its predecessor is held.',
+            );
+            expect(container.read(cartProvider).single.qty, 2);
+            expect(container.read(tableSplitRestProvider), isNull);
+            release.complete();
+            await tester.runAsync(() => held);
+          },
+        );
+        final saved =
+            (await tester.runAsync(
+              () => AppDatabase.instance.db.query(
+                'table_tabs',
+                where: 'table_name=?',
+                whereArgs: [tableName],
+              ),
+            ))!;
+        expect(
+          (jsonDecode(saved.single['items'] as String) as List).single['qty'],
+          2,
+        );
+        expect(adapter.prepares, 0);
+        expect(adapter.resumes, 0);
+        expect(adapter.journal, isNull);
+        expect(
+          await tester.runAsync(() => AppDatabase.instance.db.query('orders')),
+          isEmpty,
+        );
+      } finally {
+        if (!release.isCompleted) release.complete();
+        await tester.runAsync(() => held);
+        await unmount(tester);
+      }
+    },
+  );
 
   testWidgets(
     'actual cashier mixed recipe and default finished with global stock ON',
