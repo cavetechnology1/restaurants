@@ -1,0 +1,3960 @@
+{
+  "schema_version": 1,
+  "title": "Restaurants retained baseline failure applicability inventory",
+  "inventory_date_utc": "2026-11-18",
+  "observed_commit": "2f16bac48d072f5adc64ac45d71b3985434f3cb4",
+  "commit_note": "Coordinator supplied starting SHA; use git history/source review to verify actual source revision. This diagnostic does not certify any later changes.",
+  "retained_log": {
+    "filename": "restaurants-saved-history-full-final-20261118.log",
+    "sha256": "1b395a28b7aa78a1e73ec97e187c5372bc1fff9df058cd8ff87b30dd11ce1836",
+    "line_coordinates": "1-based after CR/CRLF normalization to LF"
+  },
+  "observed_result": {
+    "passed": 2137,
+    "existing_skipped": 1,
+    "failed": 136
+  },
+  "claim_limit": "All 136 original named cases and assertions remain intact and unresolved. New current-boundary coverage is not archived protocol acceptance, native release qualification or a full green run. No runtime bypass, skip runner, source deletion, transport enabling or live action is authorized by this inventory.",
+  "classification_method": "Exact [E] names and evidence extracted from retained log; current source paths traced read-only. Later guards after a fixture defect are explicitly marked source-traced inference, not execution evidence.",
+  "suite_applicability": {
+    "cloud_sync_regression_test.dart": {
+      "count": 24,
+      "blocking_path": {
+        "path": "lib/core/services/cloud_sync_service.dart",
+        "lines": [
+          3074,
+          3075
+        ],
+        "behavior": "_getValidToken returns null before credential restoration, admission, refresh, or HTTP because legacyShopsEnabled is the literal false product boundary."
+      },
+      "current_behavior": "Legacy sync suboperations report unavailable/session expired, make no remote query or upload. Full-sync test subclass overrides isSyncEnabled but not the token boundary.",
+      "qualification_gap": "Settings/currency/catalog/order/customer HTTP import, concurrency and recovery assertions remain unqualified."
+    },
+    "purchase_receipt_replay_test.dart": {
+      "count": 5,
+      "blocking_path": {
+        "path": "lib/core/services/cloud_sync_service.dart",
+        "lines": [
+          3074,
+          3075
+        ],
+        "behavior": "_getValidToken returns null before credential restoration, admission, refresh, or HTTP because legacyShopsEnabled is the literal false product boundary."
+      },
+      "current_behavior": "Purchase/product entry points cannot upload, fetch a remote tombstone, or execute a fake in-flight edit. Retained pending rows and scanned products are not rewritten by a disabled request.",
+      "qualification_gap": "Actor binding, immutable retry body, server receipt ACK, tombstone quarantine, restart and concurrent-edit assertions remain unqualified.",
+      "additional_fixture_issue": "The fixture seeds cloud_sync_id_token, but the production platform SecretBackend reads restaurants_cloud_sync_id_token. This accounts for the observed null actor at test line160; preserving this isolation is correct."
+    },
+    "stock_count_replay_test.dart": {
+      "count": 12,
+      "blocking_path": {
+        "path": "lib/core/services/cloud_sync_service.dart",
+        "lines": [
+          3074,
+          3075
+        ],
+        "behavior": "_getValidToken returns null before credential restoration, admission, refresh, or HTTP because legacyShopsEnabled is the literal false product boundary."
+      },
+      "current_behavior": "Initial product pulls and later product/order uploads return false before the mocked stock-count protocol is reached.",
+      "qualification_gap": "Absolute-count baseline, actor/branch binding, stable operation IDs, remote conflicts and ACK behavior remain unqualified."
+    },
+    "billing_request_replay_test.dart": {
+      "count": 15,
+      "blocking_path": {
+        "path": "lib/core/services/cloud_sync_billing_attempts.dart",
+        "lines": [
+          142,
+          144
+        ],
+        "behavior": "_billingAttempt reads the cached actor, sees null, and throws Exception: Please sign in first. The fixture seeds the old unnamespaced secret; production reads restaurants_cloud_sync_id_token."
+      },
+      "subsequent_blocking_path_if_fixture_namespace_is_corrected": {
+        "status": "source-traced inference, not an executed result",
+        "path": "lib/core/services/cloud_sync_billing_attempts.dart",
+        "lines": [
+          59,
+          61,
+          149
+        ],
+        "behavior": "_billingCapability calls _callFunction, which calls _getValidToken and fails before HTTP under the fixed-false boundary.",
+        "token_gate": {
+          "path": "lib/core/services/cloud_sync_service.dart",
+          "lines": [
+            3074,
+            3075
+          ],
+          "behavior": "_getValidToken returns null before credential restoration, admission, refresh, or HTTP because legacyShopsEnabled is the literal false product boundary."
+        }
+      },
+      "current_behavior": "No live billing request or paid grant occurs. The archived fake-server receipt/journal assertions are not reached.",
+      "qualification_gap": "Financial request IDs, canonical receipt validation, no-effect retirement, uncertain replay, safe URLs and journal-clear failure remain unqualified."
+    },
+    "api_route_test.dart": {
+      "count": 3,
+      "blocking_path": {
+        "path": "lib/core/services/api_route.dart",
+        "lines": [
+          30,
+          44,
+          81
+        ],
+        "behavior": "route returns the original URL; check returns null without probing; _proxyPaths is empty. The route fixtures still demand the removed Google-to-Cave proxy policy."
+      },
+      "current_behavior": "No Google/proxy probes or rewrites are enabled. Stored route preferences cannot authorize dispatch.",
+      "qualification_gap": "Archived regional proxy path/selection/persistence semantics remain unqualified. Sanitized expected URLs no longer preserve original service paths/query, so they are not evidence of a usable current proxy contract."
+    },
+    "canonical_profile_binding_test.dart": {
+      "count": 5,
+      "blocking_path": {
+        "path": "lib/core/services/cloud_sync_service.dart",
+        "lines": [
+          415,
+          416,
+          419
+        ],
+        "behavior": "fetchCanonicalAccountProfile returns null at the fixed-false boundary before restoring the product session or opening the profile client, even when per-instance flags are true."
+      },
+      "current_behavior": "No canonical-profile request or Accounts renewal/admission takes place through the Restaurants facade.",
+      "qualification_gap": "Locally bound own-profile reads, near-expiry reads and cancellation/binding races through that facade remain unqualified."
+    },
+    "cloud_shop_discovery_test.dart": {
+      "count": 1,
+      "blocking_path": {
+        "path": "lib/core/services/cloud_sync_service.dart",
+        "lines": [
+          3074,
+          3075
+        ],
+        "behavior": "_getValidToken returns null before credential restoration, admission, refresh, or HTTP because legacyShopsEnabled is the literal false product boundary."
+      },
+      "current_behavior": "Discovery returns success false / Session expired. Please sign in again. before owner/admin queries or logo parsing.",
+      "qualification_gap": "Remote discovery merge/deduplication and current/legacy logo projection remain unqualified."
+    },
+    "pos_account_revocation_continuity_test.dart": {
+      "count": 2,
+      "blocking_path": {
+        "path": "lib/core/services/cloud_sync_service.dart",
+        "lines": [
+          3074,
+          3075
+        ],
+        "behavior": "_getValidToken returns null before credential restoration, admission, refresh, or HTTP because legacyShopsEnabled is the literal false product boundary."
+      },
+      "current_behavior": "Both real upload entry points stop before Accounts admission. signInWithAccounts also returns central_sign_in_unavailable before calling the sign-in seam.",
+      "qualification_gap": "The tests expect two /session admission requests and a replacement sign-in/discard flow, but observe zero initial requests. They therefore stop before their final business-data comparisons."
+    },
+    "till_heartbeat_test.dart": {
+      "count": 7,
+      "blocking_path": {
+        "path": "lib/core/services/cloud_sync_service.dart",
+        "lines": [
+          3074,
+          3075
+        ],
+        "behavior": "_getValidToken returns null before credential restoration, admission, refresh, or HTTP because legacyShopsEnabled is the literal false product boundary."
+      },
+      "current_behavior": "reportTillSync returns before creating a PATCH because the token is null. The recorded HTTP list is empty.",
+      "qualification_gap": "Serialized seven-field allowlist/update mask, branch defaults, timestamp, HTTP-error/offline best effort and retained diagnostics remain unqualified through the facade."
+    },
+    "pos_sync_reconciliation_test.dart": {
+      "count": 10,
+      "blocking_path": {
+        "path": "lib/core/services/cloud_sync_service.dart",
+        "lines": [
+          3074,
+          3075
+        ],
+        "behavior": "_getValidToken returns null before credential restoration, admission, refresh, or HTTP because legacyShopsEnabled is the literal false product boundary."
+      },
+      "current_behavior": "Order/product pulls and catalog/customer/category/brand/currency uploads stop before fake HTTP. Pending rows do not receive fake ACKs.",
+      "qualification_gap": "Remote settlement/import and exact-snapshot ACK/concurrent-edit protection remain unqualified through the transport facade."
+    },
+    "two_till_reconciliation_test.dart": {
+      "count": 41,
+      "blocking_path": {
+        "path": "lib/core/services/cloud_sync_service.dart",
+        "lines": [
+          3074,
+          3075
+        ],
+        "behavior": "_getValidToken returns null before credential restoration, admission, refresh, or HTTP because legacyShopsEnabled is the literal false product boundary."
+      },
+      "current_behavior": "Remote seed pulls and order/due uploads stop before fake server requests. Helpers expecting a pulled order can consequently throw No element. Fake callback completion gates cannot be reached.",
+      "qualification_gap": "Two-till economic identity, due/order exact receipts, actor fencing, lost-response/restart recovery, deletion quarantine, immutable history, remote revision and settlement behavior remain unqualified."
+    },
+    "expiry_batch_replay_test.dart": {
+      "count": 11,
+      "blocking_path": {
+        "path": "lib/core/services/cloud_sync_expiry.dart",
+        "lines": [
+          219,
+          355,
+          358
+        ],
+        "behavior": "receiveBatch calls _expiryScope, whose _getValidToken returns null under the fixed-false boundary. Scope fails ACCOUNT_CHANGED before creating or sending the archived batch intent.",
+        "token_gate": {
+          "path": "lib/core/services/cloud_sync_service.dart",
+          "lines": [
+            3074,
+            3075
+          ],
+          "behavior": "_getValidToken returns null before credential restoration, admission, refresh, or HTTP because legacyShopsEnabled is the literal false product boundary."
+        }
+      },
+      "current_behavior": "No receiveStockBatch call is sent or canonical stock receipt created; receiveBatch reports false and may update its local diagnostic.",
+      "qualification_gap": "Exact batch bodies/IDs, branch/actor fencing, capability/receipt validation, concurrent retries and restart recovery remain unqualified."
+    }
+  },
+  "smallest_transport_free_extraction_candidate": {
+    "status": "proposal only; not implemented or qualified by this work",
+    "source": "lib/core/services/cloud_sync_orders_reconciliation.dart",
+    "source_lines": [
+      523,
+      542
+    ],
+    "name": "_ackCatalogSnapshot",
+    "proposal": "Extract the existing SQLite transaction unchanged into a transport-free catalog snapshot acknowledger and have the existing production helper delegate to it. Accept Database, table, row key and exact saved snapshot; preserve the sole cloud_id comparison exemption and existing one-transaction query/compare/update behavior.",
+    "existing_production_callers": [
+      "currencies",
+      "categories",
+      "brands",
+      "products",
+      "customers",
+      "purchases"
+    ],
+    "new_direct_local_checks": [
+      "Unchanged exact snapshot transitions pending to synced.",
+      "Changed name, purchase note or currency rate remains pending and is not overwritten.",
+      "Mapped cloud_id alone does not prevent acknowledgement.",
+      "Missing local row remains absent and returns false.",
+      "A failed/stale acknowledgement followed by a newer exact snapshot acknowledges only the newer row.",
+      "SQLite transaction failure cannot leave a partial acknowledgement."
+    ],
+    "nonclaims": "This extracts real retained production logic, not a shadow protocol implementation. Its direct SQLite tests preserve exact-snapshot subassertions only. They cannot replace any of the original full HTTP/admission/replay cases or reduce the 136 unresolved failures."
+  },
+  "failures": [
+    {
+      "id": "legacy-baseline-001",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "shop settings pull explicit false and retain absent local options",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 1484,
+      "failure_evidence": [
+        "  Expected: true",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 204:7          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 204,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-002",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "common USD-anchor rates normalize to a non-USD shop base",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 1502,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  Session expired.",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 239:5          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 239,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-003",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "missing common-anchor base rate rejects atomically without changing saved currency basis",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 1521,
+      "failure_evidence": [
+        "  Expected: a string starting with 'MISSING_CURRENCY:'",
+        "    Actual: 'Session expired.'",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 290:7          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 290,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-004",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "profile upload does not read or write shop currency",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 1539,
+      "failure_evidence": [
+        "  Expected: true",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 305:5          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 305,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-005",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "a local edit during profile download survives the cloud response",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 1557,
+      "failure_evidence": [
+        "  Expected: true",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 339:7          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 339,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-006",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "offline settings remain pending on failure and masked upload retries",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 1575,
+      "failure_evidence": [
+        "  Expected: true",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 377:7          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 377,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-007",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "failed product images report incomplete sync while records still import",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 1611,
+      "failure_evidence": [
+        "  Expected: contains 'product image'",
+        "    Actual: 'Session expired. Please re-link your account.'",
+        "     Which: does not contain 'product image'",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 392:7          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 392,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-008",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "Full Sync imports currency and category dependencies before the LBP product",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 1648,
+      "failure_evidence": [
+        "  Expected: true",
+        "    Actual: <false>",
+        "  {shopProfile: Session expired., currencies: Session expired., categories: Session expired., brands: Session expired., products: Session expired. Please re-link your account., customers: Session expired. Please re-link your account., orders: SYNC_INCOMPLETE, expenses: Not signed in., purchases: Not signed in.} SYNC_INCOMPLETE",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 406:7          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 406,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-009",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "standalone product sync fetches a missing currency before inserting",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 1667,
+      "failure_evidence": [
+        "  Expected: true",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 434:7          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 434,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-010",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "unknown currency reports an incomplete pull and imports other products",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 1685,
+      "failure_evidence": [
+        "  Expected: 'MISSING_CURRENCY:LBP'",
+        "    Actual: 'Session expired. Please re-link your account.'",
+        "     Which: is different.",
+        "            Expected: MISSING_CU ...",
+        "              Actual: Session ex ...",
+        "                      ^",
+        "             Differ at offset 0",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 462:7          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 462,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-011",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "failed product pull is persisted and never reported as full success",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 1728,
+      "failure_evidence": [
+        "  Expected: contains 'customers'",
+        "    Actual: []",
+        "     Which: does not contain 'customers'",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 482:7          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 482,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-012",
+      "suite": "test/purchase_receipt_replay_test.dart",
+      "test_name": "unbound or different-actor purchase remains pending without reassignment",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 2187,
+      "failure_evidence": [
+        "  Expected: 'conflict'",
+        "    Actual: <null>",
+        "     Which: not an <Instance of 'String'>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/purchase_receipt_replay_test.dart 127:9        main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/purchase_receipt_replay_test.dart",
+          "line": 127,
+          "column": 9
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-013",
+      "suite": "test/purchase_receipt_replay_test.dart",
+      "test_name": "purchase recorded by one actor is not sent under a later actor",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 2206,
+      "failure_evidence": [
+        "  Expected: 'owner'",
+        "    Actual: <null>",
+        "     Which: not an <Instance of 'String'>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/purchase_receipt_replay_test.dart 160:7        main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/purchase_receipt_replay_test.dart",
+          "line": 160,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-014",
+      "suite": "test/purchase_receipt_replay_test.dart",
+      "test_name": "received purchase lost response restart uses frozen receipt and never raw stock writes",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 2228,
+      "failure_evidence": [
+        "  Expected: 'failed'",
+        "    Actual: <null>",
+        "     Which: not an <Instance of 'String'>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/purchase_receipt_replay_test.dart 203:7        main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/purchase_receipt_replay_test.dart",
+          "line": 203,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-015",
+      "suite": "test/purchase_receipt_replay_test.dart",
+      "test_name": "known deleted SKU patch cannot recreate; full catalogue quarantines scan while retaining history and edits",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 2277,
+      "failure_evidence": [
+        "  Expected: null",
+        "    Actual: <Instance of 'ProductEntity'>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/purchase_receipt_replay_test.dart 308:7        main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/purchase_receipt_replay_test.dart",
+          "line": 308,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-016",
+      "suite": "test/purchase_receipt_replay_test.dart",
+      "test_name": "receipt response cannot acknowledge an edit made while the request was in flight",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 2315,
+      "failure_evidence": [
+        "  Expected: 'concurrent edit'",
+        "    Actual: ''",
+        "     Which: is different. Both strings start the same, but the actual value is missing the following trailing characters: concurrent ...",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/purchase_receipt_replay_test.dart 415:7        main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/purchase_receipt_replay_test.dart",
+          "line": 415,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-017",
+      "suite": "test/stock_count_replay_test.dart",
+      "test_name": "global count keeps original baseline and stable ID through lost response and restart",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 2549,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  Session expired. Please re-link your account.",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/stock_count_replay_test.dart 251:5             main.pull"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/stock_count_replay_test.dart",
+          "line": 251,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-018",
+      "suite": "test/stock_count_replay_test.dart",
+      "test_name": "global concurrent remote change quarantines count while metadata remains acknowledged",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 2568,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  Session expired. Please re-link your account.",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/stock_count_replay_test.dart 251:5             main.pull"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/stock_count_replay_test.dart",
+          "line": 251,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-019",
+      "suite": "test/stock_count_replay_test.dart",
+      "test_name": "branch count keeps original baseline and stable ID through lost response and restart",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 2587,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  Session expired. Please re-link your account.",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/stock_count_replay_test.dart 251:5             main.pull"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/stock_count_replay_test.dart",
+          "line": 251,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-020",
+      "suite": "test/stock_count_replay_test.dart",
+      "test_name": "branch concurrent remote change quarantines count while metadata remains acknowledged",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 2606,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  Session expired. Please re-link your account.",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/stock_count_replay_test.dart 251:5             main.pull"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/stock_count_replay_test.dart",
+          "line": 251,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-021",
+      "suite": "test/stock_count_replay_test.dart",
+      "test_name": "unknown baseline and unresolved local sale never become guessed absolute counts",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 2625,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  Session expired. Please re-link your account.",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/stock_count_replay_test.dart 251:5             main.pull"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/stock_count_replay_test.dart",
+          "line": 251,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-022",
+      "suite": "test/stock_count_replay_test.dart",
+      "test_name": "a changed cloud actor cannot replay another owner count",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 2662,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  Session expired. Please re-link your account.",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/stock_count_replay_test.dart 251:5             main.pull"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/stock_count_replay_test.dart",
+          "line": 251,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-023",
+      "suite": "test/stock_count_replay_test.dart",
+      "test_name": "a new count cannot chain onto another actor or an unbound legacy intent",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 2681,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  Session expired. Please re-link your account.",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/stock_count_replay_test.dart 251:5             main.pull"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/stock_count_replay_test.dart",
+          "line": 251,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-024",
+      "suite": "test/stock_count_replay_test.dart",
+      "test_name": "sale branch snapshot survives selection change; unknown legacy branch is not adopted",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 2700,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/stock_count_replay_test.dart 486:7             main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/stock_count_replay_test.dart",
+          "line": 486,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-025",
+      "suite": "test/stock_count_replay_test.dart",
+      "test_name": "new product uses its original branch and total after selection changes",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 2718,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/stock_count_replay_test.dart 586:7             main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/stock_count_replay_test.dart",
+          "line": 586,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-026",
+      "suite": "test/stock_count_replay_test.dart",
+      "test_name": "observed missing global stock sends an explicit null baseline, never guessed zero",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 2736,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/stock_count_replay_test.dart 652:7             main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/stock_count_replay_test.dart",
+          "line": 652,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-027",
+      "suite": "test/stock_count_replay_test.dart",
+      "test_name": "a count acknowledgement for another operation cannot retire local work",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 2754,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  Session expired. Please re-link your account.",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/stock_count_replay_test.dart 251:5             main.pull"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/stock_count_replay_test.dart",
+          "line": 251,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-028",
+      "suite": "test/stock_count_replay_test.dart",
+      "test_name": "a pending received purchase quarantines an absolute count before receipt replay",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 2773,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  Session expired. Please re-link your account.",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/stock_count_replay_test.dart 251:5             main.pull"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/stock_count_replay_test.dart",
+          "line": 251,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-029",
+      "suite": "test/billing_request_replay_test.dart",
+      "test_name": "free add-on lost response and restart reuse one ID and grant once",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4370,
+      "failure_evidence": [
+        "  Exception: Please sign in first.",
+        "  package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart 144:24  CloudBillingAttempts._billingAttempt"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart",
+          "line": 144,
+          "column": 24
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-030",
+      "suite": "test/billing_request_replay_test.dart",
+      "test_name": "unknown Whish keeps its original body and blocks a changed financial intent",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4384,
+      "failure_evidence": [
+        "  Expected: throws <Instance of 'StateError'>",
+        "    Actual: <Instance of 'Future<({String collectUrl, String externalId, String status})>'>",
+        "     Which: threw _Exception:<Exception: Please sign in first.>",
+        "            stack package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart 144:24  CloudBillingAttempts._billingAttempt",
+        "                  ===== asynchronous gap ===========================",
+        "                  package:matcher                                                                 expectLater",
+        "                  package:flutter_test/src/widget_tester.dart 507:8                               expectLater",
+        "                  test/billing_request_replay_test.dart 197:13                                    main.<fn>",
+        "                  ===== asynchronous gap ===========================",
+        "                  dart:async                                                                      _CustomZone.registerUnaryCallback",
+        "                  test/billing_request_replay_test.dart 185:7                                     main.<fn>",
+        "            which is not an instance of 'StateError'",
+        "  package:matcher                                    expectLater",
+        "  package:flutter_test/src/widget_tester.dart 507:8  expectLater",
+        "  test/billing_request_replay_test.dart 197:13       main.<fn>",
+        "  ===== asynchronous gap ===========================",
+        "  dart:async                                         _CustomZone.registerUnaryCallback",
+        "  test/billing_request_replay_test.dart 185:7        main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart",
+          "line": 144,
+          "column": 24
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 197,
+          "column": 13
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 185,
+          "column": 7
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 197,
+          "column": 13
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 185,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-031",
+      "suite": "test/billing_request_replay_test.dart",
+      "test_name": "cash approval RPC retains one request through lost responses and validates its receipt",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4416,
+      "failure_evidence": [
+        "  Exception: Please sign in first.",
+        "  package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart 144:24  CloudBillingAttempts._billingAttempt"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart",
+          "line": 144,
+          "column": 24
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-032",
+      "suite": "test/billing_request_replay_test.dart",
+      "test_name": "only an explicit no-effect cash quote rejection retires its exact attempt",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4430,
+      "failure_evidence": [
+        "  Expected: throws <Instance of 'CloudCallableException'>",
+        "    Actual: <Instance of 'Future<void>'>",
+        "     Which: threw _Exception:<Exception: Please sign in first.>",
+        "            stack package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart 144:24  CloudBillingAttempts._billingAttempt",
+        "                  ===== asynchronous gap ===========================",
+        "                  package:matcher                                                                 expectLater",
+        "                  package:flutter_test/src/widget_tester.dart 507:8                               expectLater",
+        "                  test/billing_request_replay_test.dart 312:13                                    main.<fn>",
+        "            which is not an instance of 'CloudCallableException'",
+        "  package:matcher                                    expectLater",
+        "  package:flutter_test/src/widget_tester.dart 507:8  expectLater",
+        "  test/billing_request_replay_test.dart 312:13       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart",
+          "line": 144,
+          "column": 24
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 312,
+          "column": 13
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 312,
+          "column": 13
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-033",
+      "suite": "test/billing_request_replay_test.dart",
+      "test_name": "unbound paid add-on acknowledgement retains intent",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4456,
+      "failure_evidence": [
+        "  Expected: throws <Instance of 'StateError'>",
+        "    Actual: <Instance of 'Future<AddonOrderResult>'>",
+        "     Which: threw _Exception:<Exception: Please sign in first.>",
+        "            stack package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart 144:24  CloudBillingAttempts._billingAttempt",
+        "                  ===== asynchronous gap ===========================",
+        "                  package:matcher                                                                 expectLater",
+        "                  package:flutter_test/src/widget_tester.dart 507:8                               expectLater",
+        "                  test/billing_request_replay_test.dart 351:11                                    main.<fn>",
+        "            which is not an instance of 'StateError'",
+        "  package:matcher                                    expectLater",
+        "  package:flutter_test/src/widget_tester.dart 507:8  expectLater",
+        "  test/billing_request_replay_test.dart 351:11       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart",
+          "line": 144,
+          "column": 24
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 351,
+          "column": 11
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 351,
+          "column": 11
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-034",
+      "suite": "test/billing_request_replay_test.dart",
+      "test_name": "wrong canonical receipt identity money basket and success retain exact ID",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4482,
+      "failure_evidence": [
+        "  Expected: throws <Instance of 'StateError'>",
+        "    Actual: <Instance of 'Future<AddonOrderResult>'>",
+        "     Which: threw _Exception:<Exception: Please sign in first.>",
+        "            stack package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart 144:24  CloudBillingAttempts._billingAttempt",
+        "                  ===== asynchronous gap ===========================",
+        "                  package:matcher                                                                 expectLater",
+        "                  package:flutter_test/src/widget_tester.dart 507:8                               expectLater",
+        "                  test/billing_request_replay_test.dart 393:15                                    main.<fn>",
+        "            which is not an instance of 'StateError'",
+        "  package:matcher                                    expectLater",
+        "  package:flutter_test/src/widget_tester.dart 507:8  expectLater",
+        "  test/billing_request_replay_test.dart 393:15       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart",
+          "line": 144,
+          "column": 24
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 393,
+          "column": 15
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 393,
+          "column": 15
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-035",
+      "suite": "test/billing_request_replay_test.dart",
+      "test_name": "old backend capability never reaches creation or stores an intent",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4508,
+      "failure_evidence": [
+        "  Expected: throws <Instance of 'StateError'>",
+        "    Actual: <Instance of 'Future<AddonOrderResult>'>",
+        "     Which: threw _Exception:<Exception: Please sign in first.>",
+        "            stack package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart 144:24  CloudBillingAttempts._billingAttempt",
+        "                  ===== asynchronous gap ===========================",
+        "                  package:matcher                                                                 expectLater",
+        "                  package:flutter_test/src/widget_tester.dart 507:8                               expectLater",
+        "                  test/billing_request_replay_test.dart 416:13                                    main.<fn>",
+        "            which is not an instance of 'StateError'",
+        "  package:matcher                                    expectLater",
+        "  package:flutter_test/src/widget_tester.dart 507:8  expectLater",
+        "  test/billing_request_replay_test.dart 416:13       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart",
+          "line": 144,
+          "column": 24
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 416,
+          "column": 13
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 416,
+          "column": 13
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-036",
+      "suite": "test/billing_request_replay_test.dart",
+      "test_name": "actor or shop switch during capability cannot retarget creation",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4534,
+      "failure_evidence": [
+        "  Expected: throws <Instance of 'StateError'>",
+        "    Actual: <Instance of 'Future<AddonOrderResult>'>",
+        "     Which: threw _Exception:<Exception: Please sign in first.>",
+        "            stack package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart 144:24  CloudBillingAttempts._billingAttempt",
+        "                  ===== asynchronous gap ===========================",
+        "                  package:matcher                                                                 expectLater",
+        "                  package:flutter_test/src/widget_tester.dart 507:8                               expectLater",
+        "                  test/billing_request_replay_test.dart 439:13                                    main.<fn>",
+        "                  ===== asynchronous gap ===========================",
+        "                  dart:async                                                                      _CustomZone.registerUnaryCallback",
+        "                  test/billing_request_replay_test.dart 433:7                                     main.<fn>",
+        "            which is not an instance of 'StateError'",
+        "  package:matcher                                    expectLater",
+        "  package:flutter_test/src/widget_tester.dart 507:8  expectLater",
+        "  test/billing_request_replay_test.dart 439:13       main.<fn>",
+        "  ===== asynchronous gap ===========================",
+        "  dart:async                                         _CustomZone.registerUnaryCallback",
+        "  test/billing_request_replay_test.dart 433:7        main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart",
+          "line": 144,
+          "column": 24
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 439,
+          "column": 13
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 433,
+          "column": 7
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 439,
+          "column": 13
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 433,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-037",
+      "suite": "test/billing_request_replay_test.dart",
+      "test_name": "actor switch after server reply preserves unresolved intent",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4566,
+      "failure_evidence": [
+        "  Expected: throws <Instance of 'StateError'>",
+        "    Actual: <Instance of 'Future<AddonOrderResult>'>",
+        "     Which: threw _Exception:<Exception: Please sign in first.>",
+        "            stack package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart 144:24  CloudBillingAttempts._billingAttempt",
+        "                  ===== asynchronous gap ===========================",
+        "                  package:matcher                                                                 expectLater",
+        "                  package:flutter_test/src/widget_tester.dart 507:8                               expectLater",
+        "                  test/billing_request_replay_test.dart 466:11                                    main.<fn>",
+        "            which is not an instance of 'StateError'",
+        "  package:matcher                                    expectLater",
+        "  package:flutter_test/src/widget_tester.dart 507:8  expectLater",
+        "  test/billing_request_replay_test.dart 466:11       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart",
+          "line": 144,
+          "column": 24
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 466,
+          "column": 11
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 466,
+          "column": 11
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-038",
+      "suite": "test/billing_request_replay_test.dart",
+      "test_name": "JOD .001 cash request stays nonzero and validates full receipt",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4592,
+      "failure_evidence": [
+        "  Exception: Please sign in first.",
+        "  package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart 144:24  CloudBillingAttempts._billingAttempt"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart",
+          "line": 144,
+          "column": 24
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-039",
+      "suite": "test/billing_request_replay_test.dart",
+      "test_name": "uncertain request cannot be released by a later no-effect quote rejection",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4606,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                               ListBase.single",
+        "  test/billing_request_replay_test.dart 522:43  main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 522,
+          "column": 43
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-040",
+      "suite": "test/billing_request_replay_test.dart",
+      "test_name": "free plan requires success and subscription binding",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4621,
+      "failure_evidence": [
+        "  Expected: throws <Instance of 'StateError'>",
+        "    Actual: <Instance of 'Future<void>'>",
+        "     Which: threw _Exception:<Exception: Please sign in first.>",
+        "            stack package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart 144:24  CloudBillingAttempts._billingAttempt",
+        "                  ===== asynchronous gap ===========================",
+        "                  package:matcher                                                                 expectLater",
+        "                  package:flutter_test/src/widget_tester.dart 507:8                               expectLater",
+        "                  test/billing_request_replay_test.dart 555:11                                    main.<fn>",
+        "            which is not an instance of 'StateError'",
+        "  package:matcher                                    expectLater",
+        "  package:flutter_test/src/widget_tester.dart 507:8  expectLater",
+        "  test/billing_request_replay_test.dart 555:11       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart",
+          "line": 144,
+          "column": 24
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 555,
+          "column": 11
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 555,
+          "column": 11
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-041",
+      "suite": "test/billing_request_replay_test.dart",
+      "test_name": "Whish unsafe URL never returned and pending survives restart",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4647,
+      "failure_evidence": [
+        "  Expected: throws <Instance of 'StateError'>",
+        "    Actual: <Instance of 'Future<({String collectUrl, String externalId, String status})>'>",
+        "     Which: threw _Exception:<Exception: Please sign in first.>",
+        "            stack package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart 144:24  CloudBillingAttempts._billingAttempt",
+        "                  ===== asynchronous gap ===========================",
+        "                  package:matcher                                                                 expectLater",
+        "                  package:flutter_test/src/widget_tester.dart 507:8                               expectLater",
+        "                  test/billing_request_replay_test.dart 581:13                                    main.<fn>",
+        "            which is not an instance of 'StateError'",
+        "  package:matcher                                    expectLater",
+        "  package:flutter_test/src/widget_tester.dart 507:8  expectLater",
+        "  test/billing_request_replay_test.dart 581:13       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart",
+          "line": 144,
+          "column": 24
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 581,
+          "column": 13
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 581,
+          "column": 13
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-042",
+      "suite": "test/billing_request_replay_test.dart",
+      "test_name": "failed journal clear keeps original request and retry cannot duplicate grant",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4693,
+      "failure_evidence": [
+        "  Expected: an object with length of <1>",
+        "    Actual: []",
+        "     Which: has length of <0>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/billing_request_replay_test.dart 634:7         main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 634,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-043",
+      "suite": "test/billing_request_replay_test.dart",
+      "test_name": "review-required add-on receipt remains unresolved and never claims requested success",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4712,
+      "failure_evidence": [
+        "  Expected: throws <Instance of 'StateError'>",
+        "    Actual: <Instance of 'Future<AddonOrderResult>'>",
+        "     Which: threw _Exception:<Exception: Please sign in first.>",
+        "            stack package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart 144:24  CloudBillingAttempts._billingAttempt",
+        "                  ===== asynchronous gap ===========================",
+        "                  package:matcher                                                                 expectLater",
+        "                  package:flutter_test/src/widget_tester.dart 507:8                               expectLater",
+        "                  test/billing_request_replay_test.dart 647:13                                    main.<fn>",
+        "            which is not an instance of 'StateError'",
+        "  package:matcher                                    expectLater",
+        "  package:flutter_test/src/widget_tester.dart 507:8  expectLater",
+        "  test/billing_request_replay_test.dart 647:13       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "package:cave_restaurants/core/services/cloud_sync_billing_attempts.dart",
+          "line": 144,
+          "column": 24
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 647,
+          "column": 13
+        },
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 507,
+          "column": 8
+        },
+        {
+          "path": "test/billing_request_replay_test.dart",
+          "line": 647,
+          "column": 13
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-044",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "overlapping manual and background sync share a run and progress",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4919,
+      "failure_evidence": [
+        "  TimeoutException after 0:00:30.000000: Test timed out after 30 seconds. See https://pub.dev/packages/test#timeouts",
+        "  dart:isolate  _RawReceivePort._handleMessage"
+      ],
+      "stack_source_locations": [],
+      "specific_stop": "30-second test timeout: test lines492–493 wait for the mocked products query, which is never dispatched."
+    },
+    {
+      "id": "legacy-baseline-045",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "local product edits survive a failed upload followed by a pull",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4934,
+      "failure_evidence": [
+        "  Expected: true",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 525:7          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 525,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-046",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "a recovered upload in the same pass does not leave a false warning",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 4993,
+      "failure_evidence": [
+        "  Expected: true",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 563:7          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 563,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-047",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "a successful retry clears persisted download failures",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 5047,
+      "failure_evidence": [
+        "  Expected: true",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 574:5          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 574,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-048",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "product currencies automatically import from the global catalog",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 5094,
+      "failure_evidence": [
+        "  Expected: true",
+        "    Actual: <false>",
+        "  {shopProfile: Session expired., currencies: Session expired., categories: Session expired., brands: Session expired., products: Session expired. Please re-link your account., customers: Session expired. Please re-link your account., orders: SYNC_INCOMPLETE, expenses: Not signed in., purchases: Not signed in.}",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 600:7          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 600,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-049",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "explicit shop-relative currency records take precedence over common-anchor defaults",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 5113,
+      "failure_evidence": [
+        "  Expected: true",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 637:7          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 637,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-050",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "the catalog imports all currencies but only selected codes appear at the till",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 5132,
+      "failure_evidence": [
+        "  Expected: contains all of ['USD', 'LBP', 'EUR']",
+        "    Actual: MappedListIterable<CurrencyEntity, String>:['USD']",
+        "     Which: has too few elements (1 < 3)",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 672:7          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 672,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-051",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "orders older than the previous sync and beyond 200 still import when missing locally",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 5160,
+      "failure_evidence": [
+        "  Expected: true",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 716:7          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 716,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-052",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "purchases beyond the old 200 row limit all import",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 5178,
+      "failure_evidence": [
+        "  Expected: true",
+        "    Actual: <false>",
+        "  Not signed in.",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 737:5          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 737,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-053",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "customer edits never upload local credit limit as financial balance",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 5197,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 761:7          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 761,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-054",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "customer debt pull never becomes local credit limit",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 5225,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 796:5          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 796,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-055",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "pulled order keeps immutable currency precision",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 5243,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 832:5          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 832,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-056",
+      "suite": "test/cloud_sync_regression_test.dart",
+      "test_name": "legacy offline due without a journal is never embedded or resent",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 5271,
+      "failure_evidence": [
+        "  Expected: 'ORDER_RECONCILIATION_REQUIRED'",
+        "    Actual: <null>",
+        "     Which: not an <Instance of 'String'>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_sync_regression_test.dart 920:7          main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_sync_regression_test.dart",
+          "line": 920,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-057",
+      "suite": "test/api_route_test.dart",
+      "test_name": "through the proxy: each Google service has its own path",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 5368,
+      "failure_evidence": [
+        "  Expected: 'https://disabled.invalid'",
+        "    Actual: 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=K'",
+        "     Which: is different.",
+        "            Expected: https://disabled.i ...",
+        "              Actual: https://identityto ...",
+        "                              ^",
+        "             Differ at offset 8",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/api_route_test.dart 71:5                       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/api_route_test.dart",
+          "line": 71,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-058",
+      "suite": "test/api_route_test.dart",
+      "test_name": "Google answering (even 404) means direct",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 5399,
+      "failure_evidence": [
+        "  Expected: false",
+        "    Actual: <null>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/api_route_test.dart 99:5                       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/api_route_test.dart",
+          "line": 99,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-059",
+      "suite": "test/api_route_test.dart",
+      "test_name": "Google refusing the country (403) or not answering means the proxy, saved for next start",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 5425,
+      "failure_evidence": [
+        "  Expected: true",
+        "    Actual: <null>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/api_route_test.dart 106:7                      main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/api_route_test.dart",
+          "line": 106,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-060",
+      "suite": "test/canonical_profile_binding_test.dart",
+      "test_name": "exact locally bound product session can read without changing staff or data",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 6146,
+      "failure_evidence": [
+        "  Expected: 'Canonical Owner'",
+        "    Actual: <null>",
+        "     Which: not an <Instance of 'String'>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/canonical_profile_binding_test.dart 103:7      main.<fn>",
+        "Warning: At least one test in this suite creates an HttpClient. When running a test suite that uses",
+        "TestWidgetsFlutterBinding, all HTTP requests will return status code 400, and no network request",
+        "will actually be made. Any test expecting a real network connection and status code will fail.",
+        "To test code that needs an HttpClient, provide your own HttpClient implementation to the code under",
+        "test, so that your test can consistently provide a testable response to the code under test."
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/canonical_profile_binding_test.dart",
+          "line": 103,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-061",
+      "suite": "test/canonical_profile_binding_test.dart",
+      "test_name": "near-expiry read neither renews credentials nor extends admission",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 6181,
+      "failure_evidence": [
+        "  Expected: 'Canonical Owner'",
+        "    Actual: <null>",
+        "     Which: not an <Instance of 'String'>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/canonical_profile_binding_test.dart 131:7      main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/canonical_profile_binding_test.dart",
+          "line": 131,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-062",
+      "suite": "test/canonical_profile_binding_test.dart",
+      "test_name": "local account binding changed during response suppresses profile and next request",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 6210,
+      "failure_evidence": [
+        "  Expected: <1>",
+        "    Actual: <0>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/canonical_profile_binding_test.dart 149:7      main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/canonical_profile_binding_test.dart",
+          "line": 149,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-063",
+      "suite": "test/canonical_profile_binding_test.dart",
+      "test_name": "local shop binding changed during response suppresses profile",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 6228,
+      "failure_evidence": [
+        "  Expected: <1>",
+        "    Actual: <0>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/canonical_profile_binding_test.dart 160:7      main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/canonical_profile_binding_test.dart",
+          "line": 160,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-064",
+      "suite": "test/canonical_profile_binding_test.dart",
+      "test_name": "cancelling authentication during response rejects the late projection",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 6246,
+      "failure_evidence": [
+        "  Expected: <1>",
+        "    Actual: <0>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/canonical_profile_binding_test.dart 168:7      main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/canonical_profile_binding_test.dart",
+          "line": 168,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-065",
+      "suite": "test/cloud_shop_discovery_test.dart",
+      "test_name": "shop discovery preserves current and legacy logos when merging account shops",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 10066,
+      "failure_evidence": [
+        "  Expected: true",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/cloud_shop_discovery_test.dart 75:7            main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/cloud_shop_discovery_test.dart",
+          "line": 75,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-066",
+      "suite": "test/pos_account_revocation_continuity_test.dart",
+      "test_name": "expired admission/reconnect preserves local business data and blocks uploads",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 10491,
+      "failure_evidence": [
+        "  Expected: <2>",
+        "    Actual: <0>",
+        "  Both real upload entry points must reach admission guard",
+        "  package:matcher                                          expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18       expect",
+        "  test/pos_account_revocation_continuity_test.dart 212:15  main.<fn>.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/pos_account_revocation_continuity_test.dart",
+          "line": 212,
+          "column": 15
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-067",
+      "suite": "test/pos_account_revocation_continuity_test.dart",
+      "test_name": "denied admission/reconnect preserves local business data and blocks uploads",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 10510,
+      "failure_evidence": [
+        "  Expected: <2>",
+        "    Actual: <0>",
+        "  Both real upload entry points must reach admission guard",
+        "  package:matcher                                          expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18       expect",
+        "  test/pos_account_revocation_continuity_test.dart 212:15  main.<fn>.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/pos_account_revocation_continuity_test.dart",
+          "line": 212,
+          "column": 15
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-068",
+      "suite": "test/till_heartbeat_test.dart",
+      "test_name": "till heartbeat sends only allowed fields with 0 pending",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 10806,
+      "failure_evidence": [
+        "  Expected: an object with length of <1>",
+        "    Actual: []",
+        "     Which: has length of <0>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/till_heartbeat_test.dart 120:9                 main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/till_heartbeat_test.dart",
+          "line": 120,
+          "column": 9
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-069",
+      "suite": "test/till_heartbeat_test.dart",
+      "test_name": "till heartbeat sends only allowed fields with 3 pending",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 10826,
+      "failure_evidence": [
+        "  Expected: an object with length of <1>",
+        "    Actual: []",
+        "     Which: has length of <0>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/till_heartbeat_test.dart 120:9                 main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/till_heartbeat_test.dart",
+          "line": 120,
+          "column": 9
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-070",
+      "suite": "test/till_heartbeat_test.dart",
+      "test_name": "unselected branch keeps the existing empty-string wire values",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 10845,
+      "failure_evidence": [
+        "  Expected: an object with length of <1>",
+        "    Actual: []",
+        "     Which: has length of <0>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/till_heartbeat_test.dart 161:7                 main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/till_heartbeat_test.dart",
+          "line": 161,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-071",
+      "suite": "test/till_heartbeat_test.dart",
+      "test_name": "local diagnostic corruption cannot suppress the heartbeat",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 10867,
+      "failure_evidence": [
+        "  Expected: an object with length of <1>",
+        "    Actual: []",
+        "     Which: has length of <0>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/till_heartbeat_test.dart 171:5                 main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/till_heartbeat_test.dart",
+          "line": 171,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-072",
+      "suite": "test/till_heartbeat_test.dart",
+      "test_name": "HTTP 403 stays best effort and preserves local state",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 10886,
+      "failure_evidence": [
+        "  Expected: an object with length of <1>",
+        "    Actual: []",
+        "     Which: has length of <0>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/till_heartbeat_test.dart 183:9                 main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/till_heartbeat_test.dart",
+          "line": 183,
+          "column": 9
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-073",
+      "suite": "test/till_heartbeat_test.dart",
+      "test_name": "HTTP 503 stays best effort and preserves local state",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 10915,
+      "failure_evidence": [
+        "  Expected: an object with length of <1>",
+        "    Actual: []",
+        "     Which: has length of <0>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/till_heartbeat_test.dart 183:9                 main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/till_heartbeat_test.dart",
+          "line": 183,
+          "column": 9
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-074",
+      "suite": "test/pos_sync_reconciliation_test.dart",
+      "test_name": "a sale from another till is imported",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 10938,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/pos_sync_reconciliation_test.dart 58:9         main.pull.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/pos_sync_reconciliation_test.dart",
+          "line": 58,
+          "column": 9
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-075",
+      "suite": "test/till_heartbeat_test.dart",
+      "test_name": "offline heartbeat stays best effort and preserves local state",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 10956,
+      "failure_evidence": [
+        "  Expected: an object with length of <1>",
+        "    Actual: []",
+        "     Which: has length of <0>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/till_heartbeat_test.dart 193:7                 main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/till_heartbeat_test.dart",
+          "line": 193,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-076",
+      "suite": "test/pos_sync_reconciliation_test.dart",
+      "test_name": "cancelled cloud order stays closed locally",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 10975,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/pos_sync_reconciliation_test.dart 58:9         main.pull.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/pos_sync_reconciliation_test.dart",
+          "line": 58,
+          "column": 9
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-077",
+      "suite": "test/pos_sync_reconciliation_test.dart",
+      "test_name": "remote settlement updates native till sale",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11004,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/pos_sync_reconciliation_test.dart 58:9         main.pull.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/pos_sync_reconciliation_test.dart",
+          "line": 58,
+          "column": 9
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-078",
+      "suite": "test/pos_sync_reconciliation_test.dart",
+      "test_name": "product updates leave existing currency labels untouched",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11022,
+      "failure_evidence": [
+        "  Expected: true",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/pos_sync_reconciliation_test.dart 225:7        main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/pos_sync_reconciliation_test.dart",
+          "line": 225,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-079",
+      "suite": "test/pos_sync_reconciliation_test.dart",
+      "test_name": "catalog edit during upload remains pending",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11040,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/pos_sync_reconciliation_test.dart 276:5        main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/pos_sync_reconciliation_test.dart",
+          "line": 276,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-080",
+      "suite": "test/pos_sync_reconciliation_test.dart",
+      "test_name": "customers acknowledgement cannot clear an edit made during upload",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11058,
+      "failure_evidence": [
+        "  Expected: 'synced'",
+        "    Actual: 'pending'",
+        "     Which: is different.",
+        "            Expected: synced",
+        "              Actual: pending",
+        "                      ^",
+        "             Differ at offset 0",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/pos_sync_reconciliation_test.dart 319:9        main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/pos_sync_reconciliation_test.dart",
+          "line": 319,
+          "column": 9
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-081",
+      "suite": "test/pos_sync_reconciliation_test.dart",
+      "test_name": "categories acknowledgement cannot clear an edit made during upload",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11081,
+      "failure_evidence": [
+        "  Expected: 'synced'",
+        "    Actual: 'pending'",
+        "     Which: is different.",
+        "            Expected: synced",
+        "              Actual: pending",
+        "                      ^",
+        "             Differ at offset 0",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/pos_sync_reconciliation_test.dart 319:9        main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/pos_sync_reconciliation_test.dart",
+          "line": 319,
+          "column": 9
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-082",
+      "suite": "test/pos_sync_reconciliation_test.dart",
+      "test_name": "brands acknowledgement cannot clear an edit made during upload",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11104,
+      "failure_evidence": [
+        "  Expected: 'synced'",
+        "    Actual: 'pending'",
+        "     Which: is different.",
+        "            Expected: synced",
+        "              Actual: pending",
+        "                      ^",
+        "             Differ at offset 0",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/pos_sync_reconciliation_test.dart 319:9        main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/pos_sync_reconciliation_test.dart",
+          "line": 319,
+          "column": 9
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-083",
+      "suite": "test/pos_sync_reconciliation_test.dart",
+      "test_name": "currency acknowledgement preserves an in-flight rate edit",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11127,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/pos_sync_reconciliation_test.dart 361:5        main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/pos_sync_reconciliation_test.dart",
+          "line": 361,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-084",
+      "suite": "test/pos_sync_reconciliation_test.dart",
+      "test_name": "lost catalog create response plus a newer local edit requires a mapped update before acknowledgement",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11145,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/pos_sync_reconciliation_test.dart 438:7        main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/pos_sync_reconciliation_test.dart",
+          "line": 438,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-085",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "returned-sale rejection holds payment and blocks further collection",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11180,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/two_till_reconciliation_test.dart 390:7        main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 390,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-086",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "a legacy success without a matching receipt never acknowledges money",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11198,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-087",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "permission failure during order absence check cannot cause a financial send",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11213,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 559:12  main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 559,
+          "column": 12
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-088",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "bound legacy pending payment without a journal is never resent or acknowledged by pull",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11232,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-089",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "credential revision change after server commit keeps payment pending until verified retry",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11254,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-090",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "legacy order success without a receipt never acknowledges local sale",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11269,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 712:12  main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 712,
+          "column": 12
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-091",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "lost order response survives another sale of the same SKU and an older snapshot shape",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11284,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/two_till_reconciliation_test.dart 767:7        main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 767,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-092",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "lost payment A can retry after collecting B without duplicating either",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11302,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-093",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "frozen payment retry tolerates unrelated fulfillment and timestamp changes",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11317,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-094",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "genuine old frozen payload and old receipt remain held after upgrade",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11351,
+      "failure_evidence": [
+        "  Expected: <1>",
+        "    Actual: <0>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/two_till_reconciliation_test.dart 1005:7       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 1005,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-095",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "separate due payment holds on account switch and retries with original actor",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11369,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-096",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "account switch after due commit leaves the receipt pending for its original actor",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11384,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-097",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "first order upload holds mixed-actor due payments without changing local money",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11399,
+      "failure_evidence": [
+        "  Expected: 'ORDER_ACTOR_RECONCILIATION_REQUIRED'",
+        "    Actual: <null>",
+        "     Which: not an <Instance of 'String'>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/two_till_reconciliation_test.dart 1164:7       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 1164,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-098",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "unbound legacy due is not acknowledged merely because a matching cloud payment exists",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11428,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-099",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "matching amount and ID from a different remote actor cannot acknowledge a due payment",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11443,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-100",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "account switch after order commit retains pending intent for original actor retry",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11458,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/two_till_reconciliation_test.dart 1443:7       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 1443,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-101",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "a due added during upload remains pending while the original order is acknowledged",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11476,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/two_till_reconciliation_test.dart 1512:7       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 1512,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-102",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "post-freeze due handling: lost-response",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11515,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                 ListBase.single",
+        "  test/two_till_reconciliation_test.dart 1622:12  main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 1622,
+          "column": 12
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-103",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "post-freeze due handling: tampered-balance",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11530,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                 ListBase.single",
+        "  test/two_till_reconciliation_test.dart 1622:12  main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 1622,
+          "column": 12
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-104",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "post-freeze due handling: different-actor",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11545,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                 ListBase.single",
+        "  test/two_till_reconciliation_test.dart 1622:12  main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 1622,
+          "column": 12
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-105",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "post-freeze due handling: prior-embedded",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11560,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                 ListBase.single",
+        "  test/two_till_reconciliation_test.dart 1622:12  main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 1622,
+          "column": 12
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-106",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "older order response without changed-state evidence stays pending",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 11575,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/two_till_reconciliation_test.dart 1710:7       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 1710,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-107",
+      "suite": "test/expiry_batch_replay_test.dart",
+      "test_name": "receives canonically, caches the receipt and refreshes stock without applying a local increment",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12172,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/expiry_batch_replay_test.dart 222:7            main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/expiry_batch_replay_test.dart",
+          "line": 222,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-108",
+      "suite": "test/expiry_batch_replay_test.dart",
+      "test_name": "lost reply, restart and background replay retain one exact body and one stock receipt",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12190,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:core                                  List.single",
+        "  test/expiry_batch_replay_test.dart 253:28  main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/expiry_batch_replay_test.dart",
+          "line": 253,
+          "column": 28
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-109",
+      "suite": "test/expiry_batch_replay_test.dart",
+      "test_name": "an uncertain receipt cannot be replaced with changed amount or lot",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12206,
+      "failure_evidence": [
+        "  Expected: an object with length of <1>",
+        "    Actual: []",
+        "     Which: has length of <0>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/expiry_batch_replay_test.dart 278:7            main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/expiry_batch_replay_test.dart",
+          "line": 278,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-110",
+      "suite": "test/expiry_batch_replay_test.dart",
+      "test_name": "completed branch receipt retries its original branch after a till switch",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12225,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:core                                  _Array.single",
+        "  test/expiry_batch_replay_test.dart 293:58  main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/expiry_batch_replay_test.dart",
+          "line": 293,
+          "column": 58
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-111",
+      "suite": "test/expiry_batch_replay_test.dart",
+      "test_name": "identity changes cannot dispatch or acknowledge the old actor receipt",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12250,
+      "failure_evidence": [
+        "  Expected: an object with length of <1>",
+        "    Actual: []",
+        "     Which: has length of <0>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/expiry_batch_replay_test.dart 316:7            main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/expiry_batch_replay_test.dart",
+          "line": 316,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-112",
+      "suite": "test/expiry_batch_replay_test.dart",
+      "test_name": "old backend refuses safely without a raw stock fallback and keeps the original attempt",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12269,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:core                                  _Array.single",
+        "  test/expiry_batch_replay_test.dart 332:55  main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/expiry_batch_replay_test.dart",
+          "line": 332,
+          "column": 55
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-113",
+      "suite": "test/expiry_batch_replay_test.dart",
+      "test_name": "malformed acknowledgement retains the original body for a safe retry",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12284,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:core                                  _Array.single",
+        "  test/expiry_batch_replay_test.dart 346:55  main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/expiry_batch_replay_test.dart",
+          "line": 346,
+          "column": 55
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-114",
+      "suite": "test/expiry_batch_replay_test.dart",
+      "test_name": "read refresh failure keeps a canonical success and durable receipt, not another increment",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12309,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/expiry_batch_replay_test.dart 366:7            main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/expiry_batch_replay_test.dart",
+          "line": 366,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-115",
+      "suite": "test/expiry_batch_replay_test.dart",
+      "test_name": "simultaneous identical retries share one in-flight dispatch",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12364,
+      "failure_evidence": [
+        "  Expected: an object with length of <1>",
+        "    Actual: []",
+        "     Which: has length of <0>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/expiry_batch_replay_test.dart 390:5            main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/expiry_batch_replay_test.dart",
+          "line": 390,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-116",
+      "suite": "test/expiry_batch_replay_test.dart",
+      "test_name": "completed branch receipt remains ackable after mode change or branch closure",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12383,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:core                                  _Array.single",
+        "  test/expiry_batch_replay_test.dart 405:58  main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/expiry_batch_replay_test.dart",
+          "line": 405,
+          "column": 58
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-117",
+      "suite": "test/expiry_batch_replay_test.dart",
+      "test_name": "a new explicit physical batch after success gets a new operation even with identical lot and quantity",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12398,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/expiry_batch_replay_test.dart 417:7            main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/expiry_batch_replay_test.dart",
+          "line": 417,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-118",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "later remote payment acknowledges original but blocks new dues until refreshed",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12838,
+      "failure_evidence": [
+        "  TimeoutException after 0:00:30.000000: Test timed out after 30 seconds. See https://pub.dev/packages/test#timeouts",
+        "  dart:isolate  _RawReceivePort._handleMessage"
+      ],
+      "stack_source_locations": [],
+      "specific_stop": "30-second test timeout: test line1841 bothReturned.future waits for two mocked createCapacityOrder callbacks; fixed-off uploads never enter them."
+    },
+    {
+      "id": "legacy-baseline-119",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "cloud deletion tombstone retains the pending local order for reconciliation",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12852,
+      "failure_evidence": [
+        "  Expected: 'ORDER_DELETED_RECONCILIATION_REQUIRED'",
+        "    Actual: <null>",
+        "     Which: not an <Instance of 'String'>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/two_till_reconciliation_test.dart 1999:7       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 1999,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-120",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "two tills sharing invoice labels import distinct immutable receipts exactly once",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12879,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/two_till_reconciliation_test.dart 2021:9       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 2021,
+          "column": 9
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-121",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "two-till settlement overlays only missing local payments and survives lost response plus restart",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12897,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/two_till_reconciliation_test.dart 2048:7       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 2048,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-122",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "remote settlement conflicting with offline money stays pending and blocks further collection",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12915,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-123",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "cancelled remains closed on import and rejects local collection",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12930,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-124",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "canceled remains closed on import and rejects local collection",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12945,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-125",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "refunded remains closed on import and rejects local collection",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12960,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-126",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "voided remains closed on import and rejects local collection",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12975,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-127",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "void remains closed on import and rejects local collection",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 12990,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-128",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "transaction failure cannot leave partial imported receipt history",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 13013,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/two_till_reconciliation_test.dart 2163:7       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 2163,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-129",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "remote deletion quarantines history and pending money instead of deleting it",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 13031,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-130",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "fully paid named sale must map its customer before upload and quota failure retains it",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 13046,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/two_till_reconciliation_test.dart 2246:7       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 2246,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-131",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "missing product snapshot stays immutable through reimport and in-memory receipt rendering",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 13064,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-132",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "stale remote revision cannot undo a settlement and mismatched payment identity stays pending",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 13079,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-133",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "JOD initial-zero checkout keeps its later due ID and three-decimal history",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 13094,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/two_till_reconciliation_test.dart 2403:7       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 2403,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-134",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "cancelled fulfillment closes unpaid collection and retains an offline payment conflict",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 13112,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-135",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "a returned paid receipt retains its financial sale when shipment fulfillment is later cancelled",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 13127,
+      "failure_evidence": [
+        "  Expected: <true>",
+        "    Actual: <false>",
+        "  package:matcher                                     expect",
+        "  package:flutter_test/src/widget_tester.dart 473:18  expect",
+        "  test/two_till_reconciliation_test.dart 2460:7       main.<fn>"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/src/widget_tester.dart",
+          "line": 473,
+          "column": 18
+        },
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 2460,
+          "column": 7
+        }
+      ]
+    },
+    {
+      "id": "legacy-baseline-136",
+      "suite": "test/two_till_reconciliation_test.dart",
+      "test_name": "known base currency change blocks new collection and retains already collected money",
+      "status": "failed-unresolved",
+      "applicability": "legacy-protocol assertions blocked or stale at current fixed-off product boundary; not a demonstrated native/offline defect",
+      "normalized_log_line_1based": 13145,
+      "failure_evidence": [
+        "  Bad state: No element",
+        "  dart:collection                                ListBase.single",
+        "  test/two_till_reconciliation_test.dart 367:10  main.order"
+      ],
+      "stack_source_locations": [
+        {
+          "path": "test/two_till_reconciliation_test.dart",
+          "line": 367,
+          "column": 10
+        }
+      ]
+    }
+  ],
+  "focused_verification": {
+    "command": "flutter test --no-pub test/standalone_boundary_test.dart",
+    "observed_output": "4 tests passed, including the new boundary case",
+    "test_log_filename": "restaurants-standalone-boundary-20261118.log",
+    "scope_limit": "Focused coverage only. Analyzer and final aggregate are the coordinator verification gates. The post-test shell wrapper used the reserved zsh variable status and failed after Flutter had written its complete passing output; do not describe the wrapper exit as a successful command exit."
+  }
+}
