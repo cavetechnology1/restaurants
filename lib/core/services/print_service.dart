@@ -10,6 +10,7 @@ import 'package:cave_restaurants/core/services/branch_settings.dart';
 import 'package:cave_restaurants/core/services/currency_service.dart';
 import 'package:cave_restaurants/core/services/receipt_settings_service.dart';
 import 'package:cave_restaurants/core/utils/currency_utils.dart';
+import 'package:cave_restaurants/core/utils/saved_receipt_money.dart';
 import 'package:cave_restaurants/core/utils/script_runs.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -22,17 +23,23 @@ class ReceiptOutputResult {
     this.reason,
     this.pdfPath,
     this.imagePath,
+    this.invalidRecordedAmounts = false,
   });
   final ReceiptPhysicalOutcome physical;
+  final bool invalidRecordedAmounts;
   final String? reason, pdfPath, imagePath;
   bool get submitted => physical == ReceiptPhysicalOutcome.submitted;
   bool get hasExport => pdfPath != null || imagePath != null;
-  String messageFor(bool arabic) => !arabic ? message : switch(physical) {
+  String messageFor(bool arabic) => invalidRecordedAmounts
+      ? (arabic ? 'لا يمكن طباعة مبالغ مسجّلة غير صالحة. راجع البيع المحفوظ.' : 'Cannot print invalid recorded amounts. Review the saved sale.')
+      : !arabic ? message : switch(physical) {
     ReceiptPhysicalOutcome.submitted => 'أرسلت المهمة إلى الطابعة؛ خروج الورق غير مؤكد.',
     ReceiptPhysicalOutcome.unknown => 'نتيجة الطباعة غير معروفة. افحص الطابعة قبل إعادة الطباعة يدوياً.',
     ReceiptPhysicalOutcome.notAttempted => 'لم ترسل مهمة للطابعة. تحقق من الطابعة المحددة.',
   };
-  String get message => switch (physical) {
+  String get message => invalidRecordedAmounts
+      ? 'Cannot print invalid recorded amounts. Review the saved sale.'
+      : switch (physical) {
     ReceiptPhysicalOutcome.submitted =>
       'Submitted to printer; paper is not confirmed.',
     ReceiptPhysicalOutcome.unknown =>
@@ -107,6 +114,10 @@ class ReceiptTexts {
 
   /// Label per stored payment method ('cash', 'card', 'whish', 'due', 'mixed').
   final Map<String, String> paymentMethods;
+  final String missingCurrencyLabel;
+  final String rawAmountsNotice;
+  final String missingCurrencyNotice;
+  final String unqualifiedTenderNotice;
 
   const ReceiptTexts({
     this.tel = 'Tel',
@@ -129,6 +140,10 @@ class ReceiptTexts {
     this.change = 'Change',
     this.thankYou = 'Thank you!',
     this.isRtl = false,
+    this.missingCurrencyLabel = 'Currency not recorded',
+    this.rawAmountsNotice = 'Raw recorded amounts shown. Review saved currency or precision.',
+    this.missingCurrencyNotice = 'Currency not recorded. Amounts use the saved precision.',
+    this.unqualifiedTenderNotice = 'Tender amounts without saved currency precision are shown as recorded.',
     this.paymentMethods = const {
       'cash': 'CASH',
       'card': 'CARD',
@@ -471,20 +486,25 @@ class PrintService {
     lastFallbackPdfPath = null;
     lastFallbackImagePath = null;
 
+    final recorded = SavedReceiptMoney(sale: sale, items: items, tenders: tenders);
+    if (!recorded.valid) {
+      return const ReceiptOutputResult(ReceiptPhysicalOutcome.notAttempted,
+        reason: 'Invalid recorded receipt amounts', invalidRecordedAmounts: true);
+    }
     final rSettings = receiptSettings ?? await ReceiptSettingsService().load();
     final fonts = await _loadPdfFonts();
     final logo = await _loadThermalBrandingLogo();
     final doc = _buildReceiptPdf(
       sale: sale,
-      items: items,
+      items: recorded.items,
       shop: shop,
-      tenders: tenders,
+      tenders: recorded.tenders,
       customerName: customerName,
       rs: rSettings,
       fonts: fonts,
       texts: receiptTexts ?? const ReceiptTexts(),
       brandingLogo: logo,
-      currencies: await _loadCurrencies(),
+      recorded: recorded,
       branch: _receiptBranch(sale),
     );
     final pdfBytes = await doc.save();
@@ -618,20 +638,22 @@ class PrintService {
     ReceiptSettings? receiptSettings,
     ReceiptTexts? receiptTexts,
   }) async {
+    final recorded = SavedReceiptMoney(sale: sale, items: items, tenders: tenders);
+    if (!recorded.valid) throw ArgumentError('Invalid recorded receipt amounts');
     final rSettings = receiptSettings ?? await ReceiptSettingsService().load();
     final fonts = await _loadPdfFonts();
     final logo = await _loadThermalBrandingLogo();
     final doc = _buildReceiptPdf(
       sale: sale,
-      items: items,
+      items: recorded.items,
       shop: shop,
-      tenders: tenders,
+      tenders: recorded.tenders,
       customerName: customerName,
       rs: rSettings,
       fonts: fonts,
       texts: receiptTexts ?? const ReceiptTexts(),
       brandingLogo: logo,
-      currencies: await _loadCurrencies(),
+      recorded: recorded,
       branch: _receiptBranch(sale),
     );
     return doc.save();
@@ -825,7 +847,7 @@ class PrintService {
     required (pw.Font, pw.Font, pw.Font, pw.Font) fonts,
     required ReceiptTexts texts,
     pw.MemoryImage? brandingLogo,
-    List<CurrencyEntity> currencies = const [],
+    required SavedReceiptMoney recorded,
     ShopBranch? branch,
   }) {
     final (arabicRegular, arabicBold, latinRegular, latinBold) = fonts;
@@ -836,15 +858,15 @@ class PrintService {
         (branch?.phone.isNotEmpty ?? false) ? branch!.phone : shop.phone;
     final doc = pw.Document();
     final fs = rs.fontSize;
-    String money(double amount, String code, {bool symbol = true}) =>
-        formatMoney(
-          amount,
-          currencyByCode(currencies, code),
-          code: code,
-          withSymbol: symbol,
-          decimalPlaces:
-              code == sale.currencyCode ? sale.currencyDecimalPlaces : null,
-        );
+    String money(double amount, String code, {bool symbol = true, bool tender = false}) =>
+        recorded.format(amount, code, withCode: symbol, tender: tender,
+          missingCurrencyLabel: texts.missingCurrencyLabel);
+    final moneyNotices = [
+      if (!recorded.precision.usable) texts.rawAmountsNotice,
+      if (recorded.missingCurrency && recorded.precision.usable)
+        texts.missingCurrencyNotice,
+      if (recorded.hasUnqualifiedTenders) texts.unqualifiedTenderNotice,
+    ];
     pw.Widget line(String label, String value, {bool bold = false}) =>
         _keyValueLine(
           label: label,
@@ -1023,7 +1045,14 @@ class PrintService {
                   for (final tender in tenders)
                     line(
                       tender.kind == 'change' ? texts.change : texts.tendered,
-                      money(tender.amount, tender.currencyCode),
+                      money(tender.amount, tender.currencyCode, tender: true),
+                    ),
+                  for (final notice in moneyNotices)
+                    _scriptText(
+                      text: notice,
+                      arabicRegular: arabicRegular, arabicBold: arabicBold,
+                      latinRegular: latinRegular, latinBold: latinBold,
+                      fontSize: fs - 1, isRtl: texts.isRtl,
                     ),
                   pw.SizedBox(height: 8),
                   _scriptText(

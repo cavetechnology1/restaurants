@@ -30,6 +30,12 @@ ReceiptTexts localizedReceiptTexts(BuildContext context) {
     change: t.tr('receiptChange'),
     thankYou: t.tr('receiptThankYou'),
     isRtl: t.isRtl,
+    missingCurrencyLabel: t.tr('historyCurrencyMissing'),
+    rawAmountsNotice: t.tr('historyRawAmounts'),
+    missingCurrencyNotice: t.tr('historyCurrencyMissingNotice'),
+    unqualifiedTenderNotice: t.isRtl
+        ? 'تظهر مبالغ الدفع التي لم تُحفظ دقة عملتها كما سُجّلت.'
+        : 'Tender amounts without saved currency precision are shown as recorded.',
     paymentMethods: {
       'cash': t.tr('cash'),
       'card': t.tr('card'),
