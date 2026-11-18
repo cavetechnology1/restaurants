@@ -517,9 +517,10 @@ void main() {
     picker.pending = Completer<String?>();
     tester.widget<OutlinedButton>(exportButton('Sales (1)')).onPressed!();
     await tester.pump();
+    expect(enabled(tester, 'Sales (1)'), isFalse);
     final target = File('${temp.path}/jod-credit.csv');
     picker.pending!.complete(target.path);
-    await _settle(tester);
+    await _untilExportReady(tester, 'Sales (1)');
     final csv = await tester.runAsync(() => target.readAsString());
     expect(
       csv,
@@ -579,9 +580,10 @@ void main() {
           )
           .onPressed!();
       await tester.pump();
+      expect(enabled(tester, '${t.tr('accountingExportSales')} (6)'), isFalse);
       final target = File('${temp.path}/vat-$lang.csv');
       picker.pending!.complete(target.path);
-      await _settle(tester);
+      await _untilExportReady(tester, '${t.tr('accountingExportSales')} (6)');
       final csv = (await tester.runAsync(() => target.readAsString()))!;
       final lines = csv.trim().split('\r\n');
       expect(lines, hasLength(7));

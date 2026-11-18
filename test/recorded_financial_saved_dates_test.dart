@@ -486,4 +486,140 @@ void main() {
       expect(await snapshot(), after);
     });
   }
+  for (final status in ['cancelled', 'voided', 'future-financial-status']) {
+    test(
+      'combined saved-date status $status never leaks fee or quantity',
+      () async {
+        final id = await sale(status: status);
+        final db = AppDatabase.instance.db;
+        await db.update(
+          'orders',
+          {'service_charge': 1, 'total_amount': 11, 'paid_amount': 11},
+          where: 'id=?',
+          whereArgs: [id],
+        );
+        await credit(id, amount: 11, service: 1);
+        final before = await snapshot();
+        final selected = [
+          await reports.recordedSavedDateProfit(null),
+          await reports.recordedSavedDateProfit(range('2026-01-31')),
+          await reports.recordedSavedDateProfit(range('2026-02-01')),
+        ];
+        for (var i = 0; i < selected.length; i++) {
+          final result = selected[i], report = result.report;
+          expect(report.saleCount, i == 2 ? 0 : 1);
+          expect(report.returnCount, i == 1 ? 0 : 1);
+          expect(result.unassignedDateCount, 0);
+          expect(result.complete, false);
+          expect(report.unavailableSourceCount, greaterThan(0));
+          final currency = report.currencies.single;
+          expect(currency.sales, isNull);
+          expect(currency.estimatedCostCount, 0);
+          expect(currency.estimatedNetProfit, isNull);
+          for (final row in [
+            ...currency.byProduct,
+            ...currency.byCategory,
+            ...currency.byDay,
+          ]) {
+            expect(row.quantity, isNull);
+            expect(row.sales, isNull);
+            expect(row.estimatedCostCount, 0);
+          }
+        }
+        expect(await snapshot(), before);
+      },
+    );
+  }
+  for (final status in ['completed', 'due', 'paid']) {
+    test(
+      'combined saved-date supported $status ignores fulfillment cancellation',
+      () async {
+        final id = await sale(status: status, savedCost: 0);
+        await AppDatabase.instance.db.update(
+          'orders',
+          {'fulfillment_status': 'cancelled'},
+          where: 'id=?',
+          whereArgs: [id],
+        );
+        await credit(id, amount: 5, qty: .5, restock: 0);
+        final before = await snapshot();
+        final all = await reports.recordedSavedDateProfit(null);
+        final original = await reports.recordedSavedDateProfit(
+          range('2026-01-31'),
+        );
+        final returned = await reports.recordedSavedDateProfit(
+          range('2026-02-01'),
+        );
+        expect(all.report.saleCount, 1);
+        expect(all.report.returnCount, 1);
+        expect(original.report.saleCount, 1);
+        expect(original.report.returnCount, 0);
+        expect(returned.report.saleCount, 0);
+        expect(returned.report.returnCount, 1);
+        expect(all.report.currencies.single.sales, '5.00');
+        expect(original.report.currencies.single.sales, '10.00');
+        expect(returned.report.currencies.single.sales, '-5.00');
+        for (final result in [all, original, returned]) {
+          expect(result.report.unavailableSourceCount, 0);
+          expect(result.unassignedDateCount, 0);
+        }
+        expect(original.report.currencies.single.estimatedNetProfit, '8.00');
+        expect(await snapshot(), before);
+      },
+    );
+  }
+  test(
+    'combined saved-date refunded proof spans original and credit periods',
+    () async {
+      final id = await sale(status: 'refunded');
+      await credit(id);
+      final before = await snapshot();
+      final all = await reports.recordedSavedDateProfit(null);
+      final original = await reports.recordedSavedDateProfit(
+        range('2026-01-31'),
+      );
+      final returned = await reports.recordedSavedDateProfit(
+        range('2026-02-01'),
+      );
+      expect(all.report.currencies.single.sales, '0.00');
+      expect(original.report.currencies.single.sales, '10.00');
+      expect(returned.report.currencies.single.sales, '-10.00');
+      for (final result in [all, original, returned]) {
+        expect(result.report.unavailableSourceCount, 0);
+        expect(result.unassignedDateCount, 0);
+      }
+      expect(await snapshot(), before);
+    },
+  );
+  test(
+    'combined saved-date malformed imported status evidence remains unavailable',
+    () async {
+      final id = await sale(status: 'cancelled');
+      final db = AppDatabase.instance.db;
+      await db.update(
+        'orders',
+        {'source': 'web'},
+        where: 'id=?',
+        whereArgs: [id],
+      );
+      await db.insert('cloud_order_state', {
+        'cloud_id': 'combined-malformed',
+        'order_id': id,
+        'snapshot_json': '{}',
+        'receipt_json': '{broken',
+      });
+      final before = await snapshot();
+      for (final result in [
+        await reports.recordedSavedDateProfit(null),
+        await reports.recordedSavedDateProfit(range('2026-01-31')),
+      ]) {
+        expect(result.report.saleCount, 1);
+        expect(result.report.unavailableSourceCount, greaterThan(0));
+        expect(result.complete, false);
+        expect(result.report.currencies.single.sales, isNull);
+        expect(result.report.currencies.single.estimatedCostCount, 0);
+      }
+      expect(await snapshot(), before);
+    },
+  );
 }

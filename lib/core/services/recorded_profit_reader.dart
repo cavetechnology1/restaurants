@@ -27,6 +27,16 @@ class _ProfitInput {
   final bool estimated, qualified;
 }
 
+// Financial status is distinct from fulfillment status. Retained cancelled,
+// voided, or unknown rows are evidence to review, not zero-value sales/refunds.
+// `paid` is the legacy financial alias still recognized by SaleReturnService.
+// `refunded` is eligible only with the additional all-history proof below.
+bool _supportedFinancialStatus(Object? status) =>
+    status == 'completed' ||
+    status == 'due' ||
+    status == 'paid' ||
+    status == 'refunded';
+
 /// Read-only report. Saved costs have no currency/provenance marker; they are
 /// not promoted to verified historical cost. Current-product fallback is an
 /// explicitly separate estimate, only when its own currency matches.
@@ -110,6 +120,7 @@ Future<RecordedProfitReport> readRecordedProfit(
                 },
             ];
     var qualified =
+        _supportedFinancialStatus(order['status']) &&
         (imported == null || imported.qualified) &&
         lines.isNotEmpty &&
         order['day'] is String;
@@ -204,13 +215,13 @@ Future<RecordedProfitReport> readRecordedProfit(
           code,
           places,
           product,
-          row['product_name'] as String? ?? '',
+          row['product_name'] is String ? row['product_name'] as String : '',
           '${row['category_id'] ?? 'none'}',
           order['day'] as String? ?? '',
           valid ? qty : null,
           valid ? total * keep : null,
           valid && canEstimate ? currentCost * qty : null,
-          canEstimate,
+          valid && canEstimate,
           valid,
         ),
       );
@@ -227,7 +238,7 @@ Future<RecordedProfitReport> readRecordedProfit(
             key,
             'fees',
             order['day'] as String? ?? '',
-            0,
+            qualified ? 0 : null,
             amount,
             0,
             false,
@@ -277,7 +288,7 @@ Future<RecordedProfitReport> readRecordedProfit(
             originalImport?.qualified == true) &&
         lines.isNotEmpty &&
         credit['day'] is String &&
-        credit['original_status'] != null &&
+        _supportedFinancialStatus(credit['original_status']) &&
         (credit['original_status'] != 'refunded' ||
             (originalOrder != null &&
                 await _coherentFullRefund(tx, originalOrder))) &&
