@@ -1,5 +1,6 @@
 import 'package:cave_restaurants/features/shared/setting_help.dart';
 import 'dart:io';
+import 'package:uuid/uuid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
@@ -37,6 +38,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   String? _imagePath;
   bool _loading = true;
   bool _isGenerating = false;
+  bool _saving = false, _saveUnconfirmed = false;
+  String? _generatedSku;
   bool _soldByWeight = false;
   String _unit = 'kg';
 
@@ -114,11 +117,12 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
-    final shopProfile = await ref.read(shopServiceProvider).getProfile();
-    final baseCurrency = shopProfile.baseCurrency;
-
-    final product = ProductEntity(
+    if (_saving || _saveUnconfirmed || !_formKey.currentState!.validate()) {
+      return;
+    }
+    final actor = ref.read(currentUserProvider);
+    final t = AppLocalizations.of(context);
+    final draft = ProductEntity(
       id: widget.productId ?? 0,
       name: _nameCtrl.text.trim(),
       sku: _skuCtrl.text.trim(),
@@ -131,7 +135,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
               : double.tryParse(_discountPriceCtrl.text),
       stockQty: double.tryParse(_stockCtrl.text) ?? 0,
       lowStockThreshold: double.tryParse(_lowStockCtrl.text) ?? 5,
-      currencyCode: baseCurrency,
+      // Only the qualified current profile fills currency before persistence.
+      currencyCode: '',
       categoryId: _categoryId,
       brandId: _brandId,
       imagePath: _imagePath,
@@ -142,46 +147,67 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       pricingMethod: _soldByWeight ? 'weight' : 'fixed',
       unit: _soldByWeight ? _unit : null,
     );
-
-    final svc = ref.read(productServiceProvider);
+    FocusScope.of(context).unfocus();
+    setState(() => _saving = true);
+    var completed = false, writeAttempted = false;
     try {
+      final shopProfile = await ref.read(shopServiceProvider).getProfile();
+      final baseCurrency = shopProfile.baseCurrency;
+      final codeMode = await ref.read(productCodeModeProvider.future);
+      if (!mounted || !identical(ref.read(currentUserProvider), actor)) return;
+      final manualSku = draft.sku;
+      if (!{'required', 'optional', 'hidden'}.contains(codeMode)) return;
+      if (!_isEdit &&
+          manualSku.isEmpty &&
+          !{'optional', 'hidden'}.contains(codeMode)) {
+        return;
+      }
+      // Preserve every existing/manual identifier, including historical blanks.
+      // Only a new product in optional/hidden mode gets a generated import SKU.
+      final sku =
+          !_isEdit &&
+                  manualSku.isEmpty &&
+                  {'optional', 'hidden'}.contains(codeMode)
+              ? (_generatedSku ??= 'IMP-${const Uuid().v4()}')
+              : manualSku;
+
+      final product = draft.copyWith(sku: sku, currencyCode: baseCurrency);
+      final svc = ref.read(productServiceProvider);
+      await svc.assertCatalogPricing(product);
+      if (!mounted || !identical(ref.read(currentUserProvider), actor)) return;
+      writeAttempted = true;
       if (_isEdit) {
-        await svc.update(product, actorId: ref.read(currentUserProvider)?.id);
+        await svc.update(product, actorId: actor?.id);
       } else {
-        final result = await svc.create(
-          product,
-          actorId: ref.read(currentUserProvider)?.id,
-        );
+        final result = await svc.create(product, actorId: actor?.id);
         if (result.cloudPending && mounted) {
-          CaveToast.show(
-            context,
-            AppLocalizations.of(context).tr('localSavedPendingCloud'),
-          );
+          CaveToast.show(context, t.tr('localSavedPendingCloud'));
         }
         if (result.limitReached) {
-          if (mounted) {
-            CaveToast.show(
-              context,
-              AppLocalizations.of(context).tr('productLimitReached'),
-            );
-          }
+          if (mounted) CaveToast.show(context, t.tr('productLimitReached'));
           return;
         }
       }
-    } on StateError {
+      completed = true;
+    } on StateError catch (error) {
       if (mounted) {
-        CaveToast.show(
-          context,
-          AppLocalizations.of(context).tr('catalogCurrencyReview'),
-        );
+        if (!writeAttempted && '$error'.contains('CATALOG_CURRENCY')) {
+          CaveToast.show(context, t.tr('catalogCurrencyReview'));
+        } else {
+          setState(() => _saveUnconfirmed = true);
+        }
       }
-      return;
+    } catch (_) {
+      // A local commit may precede a failed optional cloud response. Require
+      // an explicit Products review; do not generate another key or retry.
+      if (mounted) setState(() => _saveUnconfirmed = true);
+    } finally {
+      if (mounted) {
+        ref.invalidate(productListProvider);
+        setState(() => _saving = false);
+      }
     }
-    if (mounted) {
-      // Dashboard, menu and table checkout share this catalog provider.
-      ref.invalidate(productListProvider);
-      Navigator.of(context).pop();
-    }
+    if (mounted && completed) Navigator.of(context).pop();
   }
 
   @override
@@ -220,6 +246,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         padding: const EdgeInsets.all(24),
         child: Form(
           key: _formKey,
+          canPop: !_saving,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -255,7 +282,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                   ),
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
-                    onPressed: _pickImage,
+                    onPressed: _saving || _saveUnconfirmed ? null : _pickImage,
                     icon: const Icon(Icons.upload),
                     label: Text(t.tr('pickImage')),
                   ),
@@ -268,6 +295,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                 child: Column(
                   children: [
                     TextFormField(
+                      enabled: !_saving && !_saveUnconfirmed,
                       controller: _nameCtrl,
                       decoration: InputDecoration(
                         labelText: t.tr('productName'),
@@ -278,6 +306,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                     if (!skuHidden) ...[
                       const SizedBox(height: 12),
                       TextFormField(
+                        enabled: !_saving && !_saveUnconfirmed,
                         controller: _skuCtrl,
                         textDirection: TextDirection.ltr,
                         textAlign: ltrValueAlign(context),
@@ -289,7 +318,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         validator:
                             skuRequired
                                 ? (v) =>
-                                    (v == null || v.isEmpty)
+                                    (v == null || v.trim().isEmpty)
                                         ? t.tr('requiredField')
                                         : null
                                 : null,
@@ -297,6 +326,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                     ],
                     const SizedBox(height: 12),
                     TextFormField(
+                      enabled: !_saving && !_saveUnconfirmed,
                       controller: _barcodeCtrl,
                       textDirection: TextDirection.ltr,
                       textAlign: ltrValueAlign(context),
@@ -323,7 +353,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                                     size: 18,
                                   ),
                                   tooltip: t.tr('generateBarcode'),
-                                  onPressed: _generateBarcode,
+                                  onPressed:
+                                      _saving || _saveUnconfirmed
+                                          ? null
+                                          : _generateBarcode,
                                 ),
                           ],
                         ),
@@ -334,30 +367,46 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       Align(
                         alignment: AlignmentDirectional.centerStart,
                         child: OutlinedButton.icon(
-                          onPressed: () async {
-                            final tmp = ProductEntity(
-                              id: widget.productId ?? 0,
-                              name:
-                                  _nameCtrl.text.trim().isNotEmpty
-                                      ? _nameCtrl.text.trim()
-                                      : '—',
-                              sku: _skuCtrl.text.trim(),
-                              barcode: _barcodeCtrl.text.trim(),
-                              costPrice:
-                                  double.tryParse(_costPriceCtrl.text) ?? 0,
-                              sellPrice:
-                                  double.tryParse(_sellPriceCtrl.text) ?? 0,
-                              stockQty: double.tryParse(_stockCtrl.text) ?? 0,
-                              lowStockThreshold:
-                                  double.tryParse(_lowStockCtrl.text) ?? 5,
-                              currencyCode: '',
-                              categoryId: _categoryId,
-                              imagePath: _imagePath,
-                              pricingMethod: _soldByWeight ? 'weight' : 'fixed',
-                              unit: _soldByWeight ? _unit : null,
-                            );
-                            await showLabelPrintDialog(context, ref, tmp);
-                          },
+                          onPressed:
+                              _saving || _saveUnconfirmed
+                                  ? null
+                                  : () async {
+                                    final tmp = ProductEntity(
+                                      id: widget.productId ?? 0,
+                                      name:
+                                          _nameCtrl.text.trim().isNotEmpty
+                                              ? _nameCtrl.text.trim()
+                                              : '—',
+                                      sku: _skuCtrl.text.trim(),
+                                      barcode: _barcodeCtrl.text.trim(),
+                                      costPrice:
+                                          double.tryParse(
+                                            _costPriceCtrl.text,
+                                          ) ??
+                                          0,
+                                      sellPrice:
+                                          double.tryParse(
+                                            _sellPriceCtrl.text,
+                                          ) ??
+                                          0,
+                                      stockQty:
+                                          double.tryParse(_stockCtrl.text) ?? 0,
+                                      lowStockThreshold:
+                                          double.tryParse(_lowStockCtrl.text) ??
+                                          5,
+                                      currencyCode: '',
+                                      categoryId: _categoryId,
+                                      imagePath: _imagePath,
+                                      pricingMethod:
+                                          _soldByWeight ? 'weight' : 'fixed',
+                                      unit: _soldByWeight ? _unit : null,
+                                    );
+                                    await showLabelPrintDialog(
+                                      context,
+                                      ref,
+                                      tmp,
+                                    );
+                                  },
                           icon: const Icon(Icons.label_outline, size: 16),
                           label: Text(t.tr('printLabels')),
                         ),
@@ -368,6 +417,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       children: [
                         Expanded(
                           child: TextFormField(
+                            enabled: !_saving && !_saveUnconfirmed,
                             controller: _costPriceCtrl,
                             decoration: InputDecoration(
                               labelText: t.tr('costPrice'),
@@ -381,6 +431,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: TextFormField(
+                            enabled: !_saving && !_saveUnconfirmed,
                             controller: _sellPriceCtrl,
                             decoration: InputDecoration(
                               labelText:
@@ -408,9 +459,11 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       subtitle: Text(t.tr('soldByWeightDesc')),
                       value: _soldByWeight,
                       onChanged:
-                          (v) => setState(() {
-                            _soldByWeight = v;
-                          }),
+                          _saving || _saveUnconfirmed
+                              ? null
+                              : (v) => setState(() {
+                                _soldByWeight = v;
+                              }),
                     ),
                     if (_soldByWeight) ...[
                       const SizedBox(height: 4),
@@ -431,11 +484,15 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                             child: Text(t.tr('unitLb')),
                           ),
                         ],
-                        onChanged: (v) => setState(() => _unit = v ?? 'kg'),
+                        onChanged:
+                            _saving || _saveUnconfirmed
+                                ? null
+                                : (v) => setState(() => _unit = v ?? 'kg'),
                       ),
                       const SizedBox(height: 12),
                     ],
                     TextFormField(
+                      enabled: !_saving && !_saveUnconfirmed,
                       controller: _discountPriceCtrl,
                       decoration: InputDecoration(
                         labelText: t.tr('discountPrice'),
@@ -448,6 +505,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       children: [
                         Expanded(
                           child: TextFormField(
+                            enabled: !_saving && !_saveUnconfirmed,
                             controller: _stockCtrl,
                             readOnly: _isEdit,
                             decoration: InputDecoration(
@@ -463,6 +521,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: TextFormField(
+                            enabled: !_saving && !_saveUnconfirmed,
                             controller: _lowStockCtrl,
                             decoration: InputDecoration(
                               labelText: t.tr('lowStockThreshold'),
@@ -479,6 +538,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
+                      enabled: !_saving && !_saveUnconfirmed,
                       controller: _descriptionCtrl,
                       decoration: InputDecoration(
                         labelText: t.tr('description'),
@@ -506,7 +566,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                                 ),
                               ),
                             ],
-                            onChanged: (v) => setState(() => _categoryId = v),
+                            onChanged:
+                                _saving || _saveUnconfirmed
+                                    ? null
+                                    : (v) => setState(() => _categoryId = v),
                           ),
                       loading: () => const SizedBox.shrink(),
                       error: (_, __) => const SizedBox.shrink(),
@@ -531,17 +594,32 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                                 ),
                               ),
                             ],
-                            onChanged: (v) => setState(() => _brandId = v),
+                            onChanged:
+                                _saving || _saveUnconfirmed
+                                    ? null
+                                    : (v) => setState(() => _brandId = v),
                           ),
                       loading: () => const SizedBox.shrink(),
                       error: (_, __) => const SizedBox.shrink(),
                     ),
                     const SizedBox(height: 24),
+                    if (_saveUnconfirmed) ...[
+                      Text(
+                        t.tr('productSaveUnconfirmed'),
+                        key: const Key('product-save-unconfirmed'),
+                      ),
+                      TextButton(
+                        key: const Key('product-save-review-close'),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: Text(t.tr('close')),
+                      ),
+                    ],
+                    if (_saving) const LinearProgressIndicator(),
                     SizedBox(
                       width: double.infinity,
                       height: 48,
                       child: FilledButton(
-                        onPressed: _save,
+                        onPressed: _saving || _saveUnconfirmed ? null : _save,
                         child: Text(_isEdit ? t.tr('save') : t.tr('save')),
                       ),
                     ),

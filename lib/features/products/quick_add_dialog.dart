@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:uuid/uuid.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -33,6 +34,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   List<QuickImportRow>? _rows;
   bool _reading = false;
   int? _saving;
+  int _savingTotal = 0;
   String? _error;
   String? _result;
 
@@ -100,58 +102,93 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
           .toList();
 
   Future<void> _save() async {
+    if (_saving != null || _result != null) return;
     final t = AppLocalizations.of(context);
     final service = ref.read(productServiceProvider);
-    final toAdd = _selected;
-    setState(() => _saving = 0);
-    final categoryIds = {
-      for (final c in await service.listCategories())
-        c.name.trim().toLowerCase(): c.id,
-    };
+    final toAdd = [
+      for (final row in _selected)
+        QuickImportRow(
+          name: row.name.trim(),
+          price: row.price,
+          currency: row.currency,
+          category: row.category.trim(),
+        ),
+    ];
+    if (toAdd.isEmpty) return;
+    final actor = ref.read(currentUserProvider);
+    setState(() {
+      _saving = 0;
+      _savingTotal = toAdd.length;
+    });
     var created = 0;
     var limitReached = false;
-    for (var i = 0; i < toAdd.length; i++) {
-      final row = toAdd[i];
-      int? categoryId;
-      final cat = row.category.trim();
-      if (cat.isNotEmpty) {
-        categoryId =
-            categoryIds[cat.toLowerCase()] ??= await service.createCategory(
-              cat,
-            );
+    var unconfirmed = false;
+    try {
+      final categoryIds = {
+        for (final c in await service.listCategories())
+          c.name.trim().toLowerCase(): c.id,
+      };
+      for (final row in toAdd) {
+        if (!mounted) return;
+        if (!identical(ref.read(currentUserProvider), actor)) {
+          unconfirmed = true;
+          break;
+        }
+        int? categoryId;
+        if (row.category.isNotEmpty) {
+          categoryId =
+              categoryIds[row.category.toLowerCase()] ??= await service
+                  .createCategory(row.category);
+        }
+        if (!mounted) return;
+        if (!identical(ref.read(currentUserProvider), actor)) {
+          unconfirmed = true;
+          break;
+        }
+        final result = await service.create(
+          ProductEntity(
+            id: 0,
+            name: row.name,
+            // Like CSV import, absent identifiers receive an import SKU.
+            // UUIDs avoid reusing a clock-derived value in another batch.
+            sku: 'IMP-${const Uuid().v4()}',
+            barcode: '',
+            costPrice: 0,
+            sellPrice: row.price,
+            stockQty: 0,
+            lowStockThreshold: 5,
+            currencyCode: row.currency,
+            categoryId: categoryId,
+          ),
+          actorId: actor?.id,
+        );
+        if (result.limitReached) {
+          limitReached = true;
+          break;
+        }
+        created++;
+        if (mounted) setState(() => _saving = created);
       }
-      final result = await service.create(
-        ProductEntity(
-          id: 0,
-          name: row.name.trim(),
-          sku: '',
-          barcode: '',
-          costPrice: 0,
-          sellPrice: row.price,
-          stockQty: 0,
-          lowStockThreshold: 5,
-          currencyCode: row.currency,
-          categoryId: categoryId,
-        ),
-        actorId: ref.read(currentUserProvider)?.id,
-      );
-      if (result.limitReached) {
-        limitReached = true;
-        break;
+    } catch (_) {
+      // create() can commit locally before an optional cloud response fails.
+      // Stop here: never infer rollback or replay the current/earlier rows.
+      unconfirmed = true;
+    } finally {
+      if (mounted) {
+        ref.invalidate(productListProvider);
+        ref.invalidate(categoryListProvider);
+        setState(() {
+          _saving = null;
+          _result = [
+            t
+                .tr(unconfirmed ? 'quickAddConfirmed' : 'quickAddAdded')
+                .replaceAll('{count}', '$created'),
+            if (limitReached) t.tr('quickAddLimit'),
+            if (unconfirmed) t.tr('productSaveUnconfirmed'),
+          ].join('\n\n');
+        });
       }
-      created++;
-      if (mounted) setState(() => _saving = i + 1);
     }
-    ref.invalidate(productListProvider);
-    ref.invalidate(categoryListProvider);
-    if (!mounted) return;
-    setState(() {
-      _saving = null;
-      _result = [
-        t.tr('quickAddAdded').replaceAll('{count}', '$created'),
-        if (limitReached) t.tr('quickAddLimit'),
-      ].join('\n\n');
-    });
   }
 
   @override
@@ -259,13 +296,14 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                       Checkbox(
                         value: r.include,
                         onChanged:
-                            r.currencyConflict
+                            r.currencyConflict || _saving != null
                                 ? null
                                 : (v) => setState(() => r.include = v ?? false),
                       ),
                       Expanded(
                         flex: 3,
                         child: TextFormField(
+                          enabled: _saving == null,
                           initialValue: r.name,
                           decoration: InputDecoration(
                             labelText: t.tr('quickAddName'),
@@ -278,6 +316,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                       SizedBox(
                         width: 110,
                         child: TextFormField(
+                          enabled: _saving == null,
                           initialValue:
                               r.price == r.price.roundToDouble()
                                   ? r.price.toStringAsFixed(0)
@@ -304,6 +343,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                       Expanded(
                         flex: 2,
                         child: TextFormField(
+                          enabled: _saving == null,
                           initialValue: r.category,
                           decoration: InputDecoration(
                             labelText: t.tr('quickAddCategory'),
@@ -320,9 +360,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
           ),
           if (_saving != null) ...[
             const SizedBox(height: 8),
-            LinearProgressIndicator(
-              value: _saving! / (_selected.isEmpty ? 1 : _selected.length),
-            ),
+            LinearProgressIndicator(value: _saving! / _savingTotal),
           ],
         ],
       );
@@ -341,10 +379,13 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       ];
     }
 
-    return AlertDialog(
-      title: Text(t.tr('quickAddTitle')),
-      content: SizedBox(width: 760, child: body),
-      actions: actions,
+    return PopScope(
+      canPop: _saving == null,
+      child: AlertDialog(
+        title: Text(t.tr('quickAddTitle')),
+        content: SizedBox(width: 760, child: body),
+        actions: actions,
+      ),
     );
   }
 }

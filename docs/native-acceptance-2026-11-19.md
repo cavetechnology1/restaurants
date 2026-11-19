@@ -1,5 +1,48 @@
 # Restaurants native acceptance — 2026-11-19
 
+## Offline product creation and partial-save correction — 2026-11-19
+
+Actual POS `396be83` first-use testing found a blocking Quick Add failure: a
+two-product offline list stopped at 50%, leaving only the first product with an
+empty SKU. The schema correctly requires unique non-null SKUs; both Quick Add
+producers supplied the same empty value and lacked save-error cleanup. Real
+widget-to-ProductService/temporary-SQLite tests reproduced that exact constraint
+failure in both products, plus the same optional/hidden ProductForm defect.
+Default required/manual identifiers and historical rows remain distinct contracts.
+
+The correction generates an IMP-prefixed UUID only for new missing identifiers
+in the supported flows. It preserves required/manual and edited identifiers,
+including historical blanks, without changing ProductService, schema, uniqueness,
+payment, license or existing financial behavior. Saves freeze validated input and
+actor before awaits, disable busy edits/duplicate dispatch and hold Escape/back.
+Only explicit read-only pricing preflight errors remain editable. Every error
+after entering persistence holds for Close/review, even if its text resembles a
+validation failure. Quick Add reports confirmed rows honestly, preserves category
+and product side effects, refreshes both consumers and never automatically
+retries an uncertain row or restarts a partly completed batch.
+
+Both focused cohorts passed 38 cases with zero skips: 21 new actual-widget/SQLite
+and lifecycle cases plus 17 unchanged adjacent regressions. Owned analyzers and
+diff checks are clean. Final source/test checkpoint
+`/private/tmp/cave-quick-add-product-form-final-checkpoint-20261119.json` has
+SHA-256 `4317c9c62271cce58aaff55b75a34c263e4b4fdd4fb2167d18a46dff3c2c60f0`;
+independent peer review `8e8fde6ba8ae7cef5ab1784cfe975240da5198c9aa26e42dbe892bf175c3b3dc`.
+Original causal red assertions/logs and the pre-fix source snapshot are preserved.
+New committed-source whole qualification, fresh exact artifacts and actual native
+catalog/financial/staff/backup acceptance remain required.
+
+The actual failed native report is
+`/private/tmp/cave-native-396-ff4-acceptance-20261119/pos-396be83-native-quick-add-blocker.json`,
+SHA-256 `bf28709a8e7d19c2e073a966ba09fc41f8f816c1afb64d92b29f51c62d74d4a8`.
+Root quit with verified backup, preserved the failed fictional fresh profile and
+restored the complete original profile byte-identically; restoration proof
+`178711ce642fd893692aba8bf25dba1bca0bedbd7933d5be868843e025370a3b`.
+Original seven sales/three returns, stock and history were retained. The old
+396/ff4 source and physical passes retain their exact scope; neither artifact is
+relabeled fully native accepted. No credentials/recovery key, live payment,
+customer signing/custody, public deployment or real customer data was used.
+
+
 ## Plain-Dart configuration regression and correction — 2026-11-19
 
 The complete POS `1aa85163` run stopped naturally after its retail phase with

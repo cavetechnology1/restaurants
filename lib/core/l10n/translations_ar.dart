@@ -1903,6 +1903,8 @@ const translationsAr = <String, String>{
   'quickAddCategory': 'الفئة',
   'quickAddAdd': 'أضف {count}',
   'quickAddAdded': 'أُضيف {count} منتج.',
+  'quickAddConfirmed': 'تأكدت إضافة {count} منتج.',
+  'productSaveUnconfirmed': 'تعذّر تأكيد الحفظ بالكامل. قد تكون منتجات أو فئات قد حُفظت بالفعل. لا تُعاد محاولة أي صف تلقائياً. أغلق وراجع المنتجات قبل إضافة أي شيء آخر.',
   'quickAddLimit': 'توقفت الإضافة عند حد المنتجات في خطتك.',
 
   // Own domain

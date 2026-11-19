@@ -1914,6 +1914,8 @@ const translationsEn = <String, String>{
   'quickAddCategory': 'Category',
   'quickAddAdd': 'Add {count}',
   'quickAddAdded': '{count} products added.',
+  'quickAddConfirmed': 'Products confirmed added: {count}.',
+  'productSaveUnconfirmed': 'This save could not be fully confirmed. Products or categories may already have been saved. Nothing is retried automatically. Close and review Products before adding anything else.',
   'quickAddLimit': 'Stopped at your plan\'s product limit.',
 
   // Own domain
