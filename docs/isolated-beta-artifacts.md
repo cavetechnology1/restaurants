@@ -60,7 +60,7 @@ whose only accepted assignments are the product-specific name and ID variables
 and the separately authorized beta-only CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO.
 Canonical project/configuration and explicit entitlement files remain unchanged.
 The normal lib/main.dart entrypoint uses explicit isolated-beta intent, source
-version/build, CAVE_ISOLATED_BETA=true and all nine incompatible flags=false.
+version/build, CAVE_ISOLATED_BETA=true and all ten incompatible flags=false.
 No old acceptance digest is embedded or reused.
 
 ## Preparation and inspection

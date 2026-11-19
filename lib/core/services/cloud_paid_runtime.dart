@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:convert';
+import 'cloud_paid_configuration.dart';
 import 'package:flutter/foundation.dart';
 import 'cloud_native_profile.dart';
 import 'cloud_native_runtime.dart';
@@ -10,15 +10,9 @@ import 'cloud_paid_lease_v3.dart';
 /// An additional closed source lane. A profile/provenance digest identifies
 /// reviewed public configuration, never an entitlement or deployment approval.
 abstract final class CloudPaidBuildPolicy {
-  static const requested = bool.fromEnvironment(
-    'CAVE_NATIVE_PAID_DELIVERY_ENABLED',
-  );
-  static const manifest = String.fromEnvironment(
-    'CAVE_NATIVE_PAID_TRUST_MANIFEST',
-  );
-  static const acceptanceDigest = String.fromEnvironment(
-    'CAVE_RESTAURANTS_PAID_DELIVERY_ACCEPTANCE_SHA256',
-  );
+  static const requested = CloudPaidConfiguration.requested;
+  static const manifest = CloudPaidConfiguration.manifest;
+  static const acceptanceDigest = CloudPaidConfiguration.acceptanceDigest;
   static bool allowed({
     required bool requested,
     required bool web,
@@ -35,10 +29,10 @@ abstract final class CloudPaidBuildPolicy {
       purpose == 'cloud-customer' &&
       profile.mode == CloudNativeMode.qualifiedRelease &&
       CloudNativeProfile.validDigest(acceptanceDigest);
-  static CloudPaidRuntime compiled() {
-    // Crucially do not evaluate profile/manifest/platform or construct custody
-    // when disabled. Default, beta and offline free operation is zero paid IO.
-    if (!requested) return CloudPaidRuntime.disabled();
+  static CloudPaidConfiguration? _validated() {
+    // Hardware eligibility remains in Flutter composition; pure CLI tools only
+    // inspect public configuration. Disabled returns before platform/profile IO.
+    if (!requested) return null;
     final profile = CloudNativeSetupPolicy.profile;
     if (!allowed(
           requested: requested,
@@ -52,16 +46,26 @@ abstract final class CloudPaidBuildPolicy {
           profile: profile,
           acceptanceDigest: acceptanceDigest,
         ) ||
-        !CloudNativeSetupPolicy.enabled ||
-        utf8.encode(manifest).length > 16384 ||
-        manifest.isEmpty) {
+        !CloudNativeSetupPolicy.enabled) {
       throw const FormatException(
         'Paid delivery requires a qualified macOS Cloud profile',
       );
     }
+    return CloudPaidConfiguration.validatePublic(profile: profile);
+  }
+
+  /// Normal Flutter main calls this before binding/locale/SQLite startup. It
+  /// validates eligibility without constructing a store or authority instance.
+  static void verifyEntrypoint() {
+    _validated();
+  }
+
+  static CloudPaidRuntime compiled() {
+    final configuration = _validated();
+    if (configuration == null) return CloudPaidRuntime.disabled();
     return CloudPaidRuntime.configured(
-      profile: profile,
-      trust: CloudPaidTrust.parse(jsonDecode(manifest)),
+      profile: configuration.profile,
+      trust: configuration.trust,
       store: MethodChannelCloudPaidDeviceStore(product: 'restaurants'),
       product: 'restaurants',
     );

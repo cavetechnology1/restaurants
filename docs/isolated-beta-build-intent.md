@@ -6,7 +6,7 @@ Validation-purpose POS binaries remain non-distributable.
 
 A release-mode beta must set `CAVE_RESTAURANTS_BUILD_PURPOSE=isolated-beta` and
 `CAVE_ISOLATED_BETA=true`. Explicit beta purpose without the beta channel fails.
-All nine online/QA flags rejected by IsolatedBetaRuntime must be false. Both
+All ten online/QA flags rejected by IsolatedBetaRuntime must be false. Both
 `CAVE_POS_RELEASE_ACCEPTANCE_SHA256` and
 `CAVE_POS_OFFLINE_ACCEPTANCE_SHA256` must be empty; they cannot be repurposed.
 Debug beta fixtures may omit release purpose. Other canonical behavior is unchanged.

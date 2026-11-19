@@ -1,5 +1,37 @@
 # Restaurants native acceptance — 2026-11-19
 
+## Plain-Dart configuration regression and correction — 2026-11-19
+
+The complete POS `1aa85163` run stopped naturally after its retail phase with
+2,490 passed, three explicit skips and 16 failures. All failures were retained
+plain-Dart identity/configuration probes: public intent validation had imported
+Flutter-only runtime dependencies, and copied-source CLI fixtures lacked the
+new transitive modules. Source, tracked inputs/assets, HEAD and tree were unchanged
+throughout the run. Both actual Cloud commercial and signed-management pairings
+ran and passed in that phase; those scoped results do not make the whole run green.
+The preserved failure report is
+`/private/tmp/cave-native-final-pos-1aa85163b786-20261119/result.json`, SHA-256
+`92bef090e0346e637ffc5a5c57fb04cec7dd6fec17f76c9833e2c1e7a785e9d4`.
+
+The shared correction extracts pure public flags/profile/trust validation from
+Flutter composition. Normal main explicitly checks runtime/platform eligibility
+before bindings, locale and SQLite startup; that validation constructs no device
+store or authority. Disabled/default paths return before configuration parsing or
+paid IO. Existing positive and negative CLI assertions are unchanged; the copied
+fixture now includes the actual required pure modules. The bounded corrected
+cohorts passed 106 POS and 84 Restaurants cases, including new actual plain-Dart
+and pre-binding checks. These counts overlap earlier focused cohorts.
+
+Current source freeze SHA-256
+`5335cbb72e93a6ebbbaffe8787b560bb4dc5d8f2dbb05a4f9d9496201b94f7ec`
+binds the 15 corrected source/test paths. A fresh complete qualification against
+the corrected committed source is required before a new candidate build. The
+failed run, older physical artifacts and their accepted workflow scopes remain
+unchanged. Current generic beta instructions now describe ten OFF flags; historical
+nine-flag physical evidence retains its original source binding. No production
+activation, signing/entitlement, live provider or real customer-data change occurs.
+
+
 ## Reviewed signed-management source milestone — 2026-11-19
 
 This source milestone implements target/product/installation-bound signed employee

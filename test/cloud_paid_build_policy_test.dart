@@ -81,6 +81,7 @@ void main() {
       final container = ProviderContainer();
       addTearDown(container.dispose);
       if (!CloudPaidBuildPolicy.requested) {
+        CloudPaidBuildPolicy.verifyEntrypoint();
         final runtime = container.read(cloudPaidRuntimeProvider);
         expect(runtime.store, isNull);
         expect(runtime.trust, isNull);

@@ -1,3 +1,4 @@
+import 'package:cave_restaurants/core/services/cloud_paid_runtime.dart';
 import 'dart:async';
 import 'core/services/isolated_beta_build_policy.dart';
 import 'core/services/isolated_beta_runtime.dart';
@@ -33,6 +34,7 @@ import 'package:cave_restaurants/core/services/platform_theme.dart';
 
 Future<void> main() async {
   IsolatedBetaBuildPolicy.verifyEntrypoint();
+  CloudPaidBuildPolicy.verifyEntrypoint();
   if (const bool.fromEnvironment('CAVE_NATIVE_INGREDIENT_RESTART_QA') ||
       const bool.fromEnvironment('CAVE_QA_INGREDIENT_ACTIVATION')) {
     throw StateError('Ingredient QA flags require the isolated QA entrypoint');
