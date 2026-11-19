@@ -41,6 +41,8 @@ import 'package:cave_restaurants/core/utils/currency_utils.dart';
 import 'package:cave_restaurants/features/shared/app_shell.dart';
 import 'package:cave_restaurants/features/shared/receipt_print_helpers.dart';
 import 'cash_tender_dialog.dart';
+import 'card_payment_dialog.dart';
+import 'package:cave_restaurants/core/utils/payment_entry.dart';
 import 'package:cave_restaurants/features/shared/cloud_error.dart';
 import 'package:cave_restaurants/features/sales/whish_till_dialog.dart';
 import 'package:cave_restaurants/core/services/loyalty_cache.dart';
@@ -437,8 +439,14 @@ class _PosScreenState extends ConsumerState<PosScreen>
                 throw StateError('Receipt session changed');
               }
               final printer = ref.read(printServiceProvider);
-              final selection = await ref.read(receiptPrinterSelectionProvider.future);
-              if (!mounted || !identical(actor, ref.read(currentUserProvider)) || _paymentJournal?.entry.requestKey != key) throw StateError('Receipt session changed');
+              final selection = await ref.read(
+                receiptPrinterSelectionProvider.future,
+              );
+              if (!mounted ||
+                  !identical(actor, ref.read(currentUserProvider)) ||
+                  _paymentJournal?.entry.requestKey != key) {
+                throw StateError('Receipt session changed');
+              }
               final printResult = await printer.printReceiptResult(
                 allowOsPrintFallback: false,
                 authorizeOutput:
@@ -2237,11 +2245,23 @@ class _PosScreenState extends ConsumerState<PosScreen>
     if (cart.isEmpty) return;
 
     final user = ref.read(currentUserProvider);
-    if (user == null) return;
+    if (user == null || !roleCan(user.role, Permission.sell)) return;
+    final checkoutCustomerId = _selectedCustomerId;
+    final checkoutDiscountAmount = _discountAmount;
+    final checkoutTaxAmount = _taxAmount;
+    bool checkoutContextCurrent() =>
+        mounted &&
+        identical(user, ref.read(currentUserProvider)) &&
+        roleCan(user.role, Permission.sell) &&
+        _paymentMethod == checkoutMethod &&
+        _selectedCustomerId == checkoutCustomerId &&
+        _discountAmount == checkoutDiscountAmount &&
+        _taxAmount == checkoutTaxAmount &&
+        identical(cart, ref.read(cartProvider));
     if (widget.table != null && !await _kitchenBeforePayment()) return;
     cart = ref.read(cartProvider);
     if (cart.isEmpty) return;
-    if (!mounted || !identical(user, ref.read(currentUserProvider))) return;
+    if (!checkoutContextCurrent()) return;
 
     if (shiftEnabled) {
       final activeShift = ref.read(activeShiftProvider).value;
@@ -2271,13 +2291,37 @@ class _PosScreenState extends ConsumerState<PosScreen>
         }
         return;
       }
-      if (!mounted || !identical(user, ref.read(currentUserProvider))) return;
+      if (!checkoutContextCurrent()) return;
     }
 
-    if (checkoutMethod == 'due' && _selectedCustomerId == null) {
+    if (checkoutMethod == 'due' && checkoutCustomerId == null) {
       CaveToast.showOn(messenger, t.tr('guestDueNotAllowed'));
       return;
     }
+
+    late final List<CurrencyEntity> currencies;
+    late final ShopProfile shopProfile;
+    String? selectedDisplayCurrency;
+    try {
+      // Pricing and payment share one fully loaded immutable currency context.
+      currencies = List<CurrencyEntity>.unmodifiable(
+        await ref.read(currencyListProvider.future),
+      );
+      if (!checkoutContextCurrent()) return;
+      shopProfile = await ref.read(shopProfileProvider.future);
+      if (!checkoutContextCurrent()) return;
+      if (checkoutMethod != 'due') {
+        selectedDisplayCurrency = await ref.read(
+          posDisplayCurrencyProvider.future,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        CaveToast.showOn(messenger, t.tr('cashTenderCurrencyUnavailable'));
+      }
+      return;
+    }
+    if (!checkoutContextCurrent()) return;
 
     final subtotal = ref.read(cartProvider.notifier).subtotal;
     final serviceCharge = _serviceChargeFor(subtotal);
@@ -2289,12 +2333,6 @@ class _PosScreenState extends ConsumerState<PosScreen>
           tax: _taxAmount,
           serviceCharge: serviceCharge,
         );
-    final currencies =
-        ref.read(currencyListProvider).valueOrNull ?? const <CurrencyEntity>[];
-    final selectedDisplayCurrency =
-        ref.read(posDisplayCurrencyProvider).valueOrNull;
-    final activeCurrencies = await ref.read(activeCurrencyListProvider.future);
-    final shopProfile = await ref.read(shopServiceProvider).getProfile();
     if (!mounted) return;
     if (_ingredientEnabled &&
         (!['cash', 'card', 'due', 'whish'].contains(checkoutMethod) ||
@@ -2310,21 +2348,72 @@ class _PosScreenState extends ConsumerState<PosScreen>
       return;
     }
     final baseCurrency = shopProfile.baseCurrency;
-    final paymentCurrency =
-        (selectedDisplayCurrency == null ||
-                selectedDisplayCurrency == baseCurrency)
-            ? baseCurrency
-            : activeCurrencies.any(
-              (currency) => currency.code == selectedDisplayCurrency,
-            )
-            ? selectedDisplayCurrency
-            : baseCurrency;
-    var totalInPaymentCurrency = convertAmount(
-      amount: total,
-      fromCode: baseCurrency,
-      toCode: paymentCurrency,
-      currencies: currencies,
-    );
+    late final List<CurrencyEntity> activeCurrencies;
+    late final String paymentCurrency;
+    String? whishAmountText;
+    try {
+      if (checkoutMethod == 'due') {
+        // No physical collection or optional display-FX dependency for credit.
+        activeCurrencies = const [];
+        paymentCurrency = baseCurrency;
+        final base =
+            currencies
+                .where((currency) => currency.code == baseCurrency)
+                .toList();
+        if (base.length != 1 ||
+            base.single.decimalPlaces < 0 ||
+            base.single.decimalPlaces > 4) {
+          throw ArgumentError('Credit currency unavailable');
+        }
+      } else {
+        final rawActive = await ref
+            .read(preferencesServiceProvider)
+            .getString('cloud_active_currency_codes');
+        if (!checkoutContextCurrent()) return;
+        activeCurrencies = List<CurrencyEntity>.unmodifiable(
+          activeCurrenciesFromSettings(currencies, rawActive),
+        );
+        if (selectedDisplayCurrency != null) {
+          paymentCurrency = selectedDisplayCurrency;
+          if (!activeCurrencies.any(
+            (currency) => currency.code == paymentCurrency,
+          )) {
+            throw ArgumentError('Selected physical currency is not available');
+          }
+        } else {
+          // Choose an actual offered currency when no effective preference exists.
+          // An inactive base remains accounting metadata, never a picker option.
+          final preferred =
+              activeCurrencies
+                  .where((currency) => currency.code == baseCurrency)
+                  .firstOrNull ??
+              activeCurrencies.firstOrNull;
+          if (preferred == null) {
+            throw ArgumentError('No offered physical currency');
+          }
+          paymentCurrency = preferred.code;
+        }
+
+        final quote = physicalPaymentQuote(
+          totalInBase: total,
+          baseCurrency: baseCurrency,
+          paymentCurrency: paymentCurrency,
+          currencies: currencies,
+        );
+        if (checkoutMethod == 'whish') {
+          whishAmountText = formatMoney(
+            quote,
+            requireCashCurrency(paymentCurrency, currencies),
+          );
+        }
+      }
+    } on ArgumentError {
+      if (mounted) {
+        CaveToast.showOn(messenger, t.tr('cashTenderCurrencyUnavailable'));
+      }
+      return;
+    }
+    if (!checkoutContextCurrent()) return;
 
     OfferedPaymentSnapshot? offeredPayment;
     if (_ingredientEnabled) {
@@ -2365,12 +2454,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
         }
         return;
       }
-      if (!mounted || !identical(user, ref.read(currentUserProvider))) return;
+      if (!checkoutContextCurrent()) return;
     }
 
-    if (offeredPayment != null) {
-      totalInPaymentCurrency = offeredPayment.offeredTotal;
-    }
     double paidAmount = total;
     if (checkoutMethod == 'due') paidAmount = 0;
 
@@ -2386,7 +2472,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
             ? null
             : List<CartItem>.unmodifiable(_splitRest ?? const []);
     // Freeze all mutable screen fields before asking for payment.
-    final frozenCustomer = _selectedCustomerId,
+    final frozenCustomer = checkoutCustomerId,
         frozenDiscount = _discountAmount,
         frozenTax = _taxAmount;
     final frozenReward = _useReward && _rewardReady;
@@ -2438,7 +2524,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
         }
         return;
       }
-      if (!mounted || !identical(user, ref.read(currentUserProvider))) return;
+      if (!checkoutContextCurrent()) return;
       final pinned = {
         for (final e in ingredientSources.entries)
           if (e.value.source == OrderStockSource.recipe)
@@ -2447,6 +2533,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       if (pinned.isEmpty) {
         ingredientRecipes = <int, String>{};
       } else {
+        if (!mounted) return;
         ingredientRecipes = await showDialog<Map<int, String>>(
           context: context,
           builder:
@@ -2508,7 +2595,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
             .read(ingredientCashierAdapterProvider)
             .beginTender(basis);
         ingredientJournalKey = entry.requestKey;
-        if (!mounted || !identical(user, ref.read(currentUserProvider))) return;
+        if (!checkoutContextCurrent()) return;
         setState(() => _ingredientBlocked = true);
       } catch (_) {
         if (mounted) await _checkIngredientRecovery(allowDuringCheckout: true);
@@ -2545,7 +2632,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
               customerName: _cdCustomerName(),
             );
     final displayWhish = checkoutWhish;
-    if (!mounted) return;
+    if (!checkoutContextCurrent()) return;
     DisplaySnapshot paying({String? tendered, String? change}) =>
         displayBuilder!.paying(
           displayBill!,
@@ -2589,12 +2676,17 @@ class _PosScreenState extends ConsumerState<PosScreen>
     if (checkoutMethod == 'cash') {
       // Mixed-currency tender only makes sense for cash - a card charges
       // one currency and there's no "change" to hand back.
+      if (!mounted) return;
       final tenderResult = await showCashTenderDialog(
         context: context,
         totalInBase: total,
         baseCurrency: baseCurrency,
         defaultCurrency: paymentCurrency,
-        currencies: offeredPayment?.currencies ?? activeCurrencies,
+        currencies: activeCurrencies,
+        baseCurrencyDefinition: requireCashCurrency(
+          baseCurrency,
+          offeredPayment?.currencies ?? currencies,
+        ),
         onPreview:
             displayFlow == null
                 ? null
@@ -2616,7 +2708,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       // session/table guard or disposal prevents the subsequent durable prepare.
       // Capture the notifier before the dialog so a disposed route cannot lose it.
       ingredientUncertainty?.state = true;
-      if (!mounted) return;
+      if (!checkoutContextCurrent()) return;
       paidAmount = tenderResult.paidAmountInBase;
       tenderLines = tenderResult.tenders;
       changeLines = tenderResult.change;
@@ -2624,6 +2716,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
         effectivePaymentMethod = 'mixed';
       }
     } else if (_ingredientEnabled && checkoutMethod == 'due') {
+      if (!mounted) return;
       final confirmed = await showDialog<bool>(
         context: context,
         builder:
@@ -2688,12 +2781,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
             offeredPayment?.whishQrBase64 == null
                 ? null
                 : base64Decode(offeredPayment!.whishQrBase64!),
-        amountText: displayMoney(
-          amount: total,
-          baseCode: baseCurrency,
-          displayCode: paymentCurrency,
-          currencies: offeredPayment?.currencies ?? currencies,
-        ),
+        amountText: whishAmountText!,
       );
       if (!received || !mounted) {
         if (mounted && ingredientJournalKey != null) {
@@ -2709,124 +2797,32 @@ class _PosScreenState extends ConsumerState<PosScreen>
         return;
       }
       paidAmount = total;
+    } else if (checkoutMethod == 'due') {
+      paidAmount = 0;
     } else {
-      // card - the existing single-amount confirmation (no change concept).
-      double? originalCardAmount;
-      final result = await showDialog<double?>(
+      if (!mounted) return;
+      final result = await showCardPaymentDialog(
         context: context,
-        builder: (ctx) {
-          final t = AppLocalizations.of(ctx);
-          final paidCtrl = TextEditingController(
-            text: formatAmount(
-              totalInPaymentCurrency,
-              currency: currencyByCode(currencies, paymentCurrency),
-            ),
-          );
-          String? amountError;
-          return StatefulBuilder(
-            builder:
-                (ctx, setDialog) => AlertDialog(
-                  title: Text(
-                    _ingredientEnabled
-                        ? ingredientText(
-                          ctx,
-                          'Record confirmed card payment',
-                          'تسجيل دفع بطاقة مؤكد',
-                        )
-                        : t.tr('completeOrder'),
-                  ),
-                  content: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (_ingredientEnabled)
-                        Text(
-                          ingredientText(
-                            ctx,
-                            'Confirm only after checking the original terminal transaction. This app does not charge the card. Cancel leaves the outcome unresolved.',
-                            'أكد بعد مراجعة العملية الأصلية على الجهاز. التطبيق لا يخصم من البطاقة. الإلغاء يبقي النتيجة غير محسومة.',
-                          ),
-                        ),
-                      Text(
-                        '${t.tr('total')}: ${displayMoney(amount: total, baseCode: baseCurrency, displayCode: paymentCurrency, currencies: currencies)}',
-                        style: Theme.of(ctx).textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '${t.tr('displayCurrency')}: $paymentCurrency',
-                        style: Theme.of(ctx).textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: paidCtrl,
-                        decoration: InputDecoration(
-                          labelText: '${t.tr('amountPaid')} ($paymentCurrency)',
-                          errorText: amountError,
-                        ),
-                        keyboardType: TextInputType.number,
-                      ),
-                    ],
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: Text(t.tr('cancel')),
-                    ),
-                    FilledButton(
-                      onPressed: () {
-                        final observed = double.tryParse(paidCtrl.text.trim());
-                        final converted = convertAmount(
-                          amount: observed ?? 0,
-                          fromCode: paymentCurrency,
-                          toCode: baseCurrency,
-                          currencies: offeredPayment?.currencies ?? currencies,
-                        );
-                        if (_ingredientEnabled &&
-                            (observed == null ||
-                                !observed.isFinite ||
-                                observed < 0 ||
-                                !converted.isFinite ||
-                                converted < 0 ||
-                                converted *
-                                        MoneyPrecision(frozenPrecision).factor >
-                                    9007199254740991 ||
-                                observed *
-                                        MoneyPrecision(
-                                          currencyByCode(
-                                                offeredPayment?.currencies ??
-                                                    currencies,
-                                                paymentCurrency,
-                                              )?.decimalPlaces ??
-                                              frozenPrecision,
-                                        ).factor >
-                                    9007199254740991 ||
-                                MoneyPrecision(
-                                      currencyByCode(
-                                            offeredPayment?.currencies ??
-                                                currencies,
-                                            paymentCurrency,
-                                          )?.decimalPlaces ??
-                                          frozenPrecision,
-                                    ).round(observed) !=
-                                    observed)) {
-                          setDialog(
-                            () =>
-                                amountError = ingredientText(
-                                  ctx,
-                                  'Enter a valid nonnegative amount at currency precision.',
-                                  'أدخل مبلغاً صالحاً غير سالب بدقة العملة.',
-                                ),
-                          );
-                          return;
-                        }
-                        originalCardAmount = observed;
-                        Navigator.pop(ctx, converted);
-                      },
-                      child: Text(t.tr('confirm')),
-                    ),
-                  ],
-                ),
-          );
-        },
+        totalInBase: total,
+        baseCurrency: baseCurrency,
+        paymentCurrency: paymentCurrency,
+        currencies: offeredPayment?.currencies ?? currencies,
+        title:
+            _ingredientEnabled
+                ? ingredientText(
+                  context,
+                  'Record confirmed card payment',
+                  'تسجيل دفع بطاقة مؤكد',
+                )
+                : null,
+        guidance:
+            _ingredientEnabled
+                ? ingredientText(
+                  context,
+                  'Confirm only after checking the original terminal transaction. This app does not charge the card. Cancel leaves the outcome unresolved.',
+                  'أكد بعد مراجعة العملية الأصلية على الجهاز. التطبيق لا يخصم من البطاقة. الإلغاء يبقي النتيجة غير محسومة.',
+                )
+                : null,
       );
       if (result == null) {
         backToBill();
@@ -2836,15 +2832,19 @@ class _PosScreenState extends ConsumerState<PosScreen>
         return;
       }
       ingredientUncertainty?.state = true;
-      if (!mounted) return;
-      paidAmount = result;
+      if (!checkoutContextCurrent()) return;
+      paidAmount = result.paidAmountInBase;
       if (offeredPayment != null) {
         tenderLines = [
-          MoneyLine(currencyCode: paymentCurrency, amount: originalCardAmount!),
+          MoneyLine(
+            currencyCode: paymentCurrency,
+            amount: result.originalAmount,
+          ),
         ];
       }
     }
 
+    if (!checkoutContextCurrent()) return;
     late final OrderEntity sale;
     final table = widget.table;
     final settlementGeneration =
@@ -2869,6 +2869,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
     _settlingTable = table != null;
     try {
       Future<OrderEntity> commitSale() async {
+        if (!checkoutContextCurrent()) {
+          throw StateError('CHECKOUT_CONTEXT_CHANGED');
+        }
         if (table != null && _tabs.generation(table) != settlementGeneration) {
           throw TableSettlementConflict();
         }
@@ -2975,20 +2978,24 @@ class _PosScreenState extends ConsumerState<PosScreen>
                 : await orderService.createOrder(
                   items: cart,
                   userId: user.id,
-                  customerId: _selectedCustomerId,
+                  customerId: checkoutCustomerId,
                   discountAmount: _discountAmount,
                   taxAmount: _taxAmount,
                   paidAmount: paidAmount,
                   paymentMethod: effectivePaymentMethod,
                   currencyCode: baseCurrency,
                   exchangeRate: 1.0,
-                  tenderRows: buildTenderRows(
-                    orderId: 0,
-                    tenders: tenderLines,
-                    change: changeLines,
-                    currencies: offeredPayment?.currencies ?? currencies,
-                    baseCurrencyCode: baseCurrency,
-                  ),
+                  tenderRows:
+                      effectivePaymentMethod == 'due'
+                          ? const []
+                          : buildTenderRows(
+                            orderId: 0,
+                            tenders: tenderLines,
+                            change: changeLines,
+                            currencies:
+                                offeredPayment?.currencies ?? currencies,
+                            baseCurrencyCode: baseCurrency,
+                          ),
                   loyaltyRedeemed: _useReward && _rewardReady,
                   tableNumber: widget.table,
                   expectedTableItems: expectedTable,
@@ -3152,7 +3159,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
     // Print receipt — use the entity returned by createOrder directly,
     // no second DB round-trip needed.
     final receiptActor = user;
-    bool receiptAuthorized() => mounted && receiptActor.id == sale.userId && identical(receiptActor, ref.read(currentUserProvider));
+    bool receiptAuthorized() =>
+        mounted &&
+        receiptActor.id == sale.userId &&
+        identical(receiptActor, ref.read(currentUserProvider));
     final items = await ref.read(orderServiceProvider).getItems(sale.id);
     final saleTenders = await ref
         .read(orderServiceProvider)
@@ -3163,22 +3173,47 @@ class _PosScreenState extends ConsumerState<PosScreen>
       setState(() => _isCheckoutPrinting = true);
       final printService = ref.read(printServiceProvider);
       try {
-        final selection = await ref.read(receiptPrinterSelectionProvider.future);
+        final selection = await ref.read(
+          receiptPrinterSelectionProvider.future,
+        );
         if (mounted && receiptAuthorized()) {
           final result = await printService.printReceiptResult(
-            sale: sale, items: items, shop: shop, tenders: saleTenders,
-            receiptTexts: localizedReceiptTexts(context), preferredPrinterName: selection.name,
-            preferredPrinterId: selection.id, authorizeOutput: receiptAuthorized,
+            sale: sale,
+            items: items,
+            shop: shop,
+            tenders: saleTenders,
+            receiptTexts: localizedReceiptTexts(context),
+            preferredPrinterName: selection.name,
+            preferredPrinterId: selection.id,
+            authorizeOutput: receiptAuthorized,
           );
           if (mounted && receiptAuthorized()) {
-            CaveToast.show(context, result.messageFor(Localizations.localeOf(context).languageCode=='ar'));
+            CaveToast.show(
+              context,
+              result.messageFor(
+                Localizations.localeOf(context).languageCode == 'ar',
+              ),
+            );
             if (result.hasExport) {
-              await showGeneratedReceiptDialog(context, pdfPath: result.pdfPath, imagePath: result.imagePath);
+              await showGeneratedReceiptDialog(
+                context,
+                pdfPath: result.pdfPath,
+                imagePath: result.imagePath,
+              );
             }
           }
         }
       } catch (_) {
-        if (mounted && receiptAuthorized()) CaveToast.show(context, ingredientText(context,'Sale saved. Receipt status unavailable; check the printer before any manual reprint.','حفظ البيع. حالة الإيصال غير متاحة؛ افحص الطابعة قبل أي إعادة طباعة يدوية.'));
+        if (mounted && receiptAuthorized()) {
+          CaveToast.show(
+            context,
+            ingredientText(
+              context,
+              'Sale saved. Receipt status unavailable; check the printer before any manual reprint.',
+              'حفظ البيع. حالة الإيصال غير متاحة؛ افحص الطابعة قبل أي إعادة طباعة يدوية.',
+            ),
+          );
+        }
       } finally {
         if (mounted) {
           setState(() => _isCheckoutPrinting = false);

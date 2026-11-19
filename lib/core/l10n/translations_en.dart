@@ -2305,4 +2305,6 @@ const translationsEn = <String, String>{
   'cashTenderAmountInvalid': 'Enter a valid non-negative {currency} amount. Maximum decimal places: {places}.',
   'cashTenderCurrencyUnavailable': 'Currency details are unavailable. Review Settings → Currencies before confirming.',
   'cashTenderChangeMismatch': 'The selected change does not match the amount owed. Choose another change currency or adjust the tender.',
+  'cardPaymentRecordTitle': 'Record confirmed terminal payment',
+  'cardPaymentRecordBody': 'Check the original terminal transaction before recording it. This app does not charge the card.',
 };

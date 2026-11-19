@@ -183,7 +183,9 @@ final ownerRecoveryKeyProvider = FutureProvider<String>((ref) async {
 });
 
 /// The user-selected preferred printer name. Null means auto-detect.
-final receiptPrinterSelectionProvider = FutureProvider<ReceiptPrinterSelection>((ref) => ReceiptPrinterSelection.read(ref.read(preferencesServiceProvider)));
+final receiptPrinterSelectionProvider = FutureProvider<ReceiptPrinterSelection>(
+  (ref) => ReceiptPrinterSelection.read(ref.read(preferencesServiceProvider)),
+);
 
 final preferredPrinterNameProvider = FutureProvider<String?>((ref) async {
   final v = await ref
@@ -296,16 +298,10 @@ final activeCurrencyListProvider = FutureProvider<List<CurrencyEntity>>((
   ref,
 ) async {
   final currencies = await ref.watch(currencyListProvider.future);
-  final usable =
-      currencies
-          .where((c) => c.rateToBase.isFinite && c.rateToBase > 0)
-          .toList();
   final raw = await ref
       .read(preferencesServiceProvider)
       .getString('cloud_active_currency_codes');
-  if (raw == null || raw.isEmpty) return usable;
-  final selected = (jsonDecode(raw) as List).cast<String>().toSet();
-  return usable.where((currency) => selected.contains(currency.code)).toList();
+  return activeCurrenciesFromSettings(currencies, raw);
 });
 
 // ── Orders ───────────────────────────────────
@@ -668,19 +664,40 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
       if (validateStock && qty > product.stockQty) return false;
       state = [
         ...state,
-        CartItem(product: product, qty: qty, unitPrice: product.sellPrice, kitchenLineId: const Uuid().v4()),
+        CartItem(
+          product: product,
+          qty: qty,
+          unitPrice: product.sellPrice,
+          kitchenLineId: const Uuid().v4(),
+        ),
       ];
     }
     return true;
   }
 
   void removeItem(int productId, {String? kitchenLineId}) {
-    state = state.where((i) => i.product.id != productId || (kitchenLineId != null && i.kitchenLineId != kitchenLineId)).toList();
+    state =
+        state
+            .where(
+              (i) =>
+                  i.product.id != productId ||
+                  (kitchenLineId != null && i.kitchenLineId != kitchenLineId),
+            )
+            .toList();
   }
 
   /// [maxQty] — when non-null, caps the quantity at that value.
-  void updateQty(int productId, double qty, {double? maxQty, String? kitchenLineId}) {
-    final idx = state.indexWhere((i) => i.product.id == productId && (kitchenLineId == null || i.kitchenLineId == kitchenLineId));
+  void updateQty(
+    int productId,
+    double qty, {
+    double? maxQty,
+    String? kitchenLineId,
+  }) {
+    final idx = state.indexWhere(
+      (i) =>
+          i.product.id == productId &&
+          (kitchenLineId == null || i.kitchenLineId == kitchenLineId),
+    );
     if (idx >= 0) {
       if (qty <= 0) {
         removeItem(productId, kitchenLineId: kitchenLineId);
@@ -713,14 +730,18 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
   void setNote(int productId, String note, {String? kitchenLineId}) {
     state = [
       for (final i in state)
-        if (i.product.id == productId && (kitchenLineId == null || i.kitchenLineId == kitchenLineId))
+        if (i.product.id == productId &&
+            (kitchenLineId == null || i.kitchenLineId == kitchenLineId))
           CartItem(
             product: i.product,
             qty: i.qty,
             unitPrice: i.unitPrice,
             discount: i.discount,
             note: note.trim().isEmpty ? null : note.trim(),
-            kitchenLineId: (i.note ?? '') == note.trim() ? i.kitchenLineId : const Uuid().v4(),
+            kitchenLineId:
+                (i.note ?? '') == note.trim()
+                    ? i.kitchenLineId
+                    : const Uuid().v4(),
           )
         else
           i,

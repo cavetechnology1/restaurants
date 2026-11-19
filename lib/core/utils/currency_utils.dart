@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:cave_restaurants/core/models/entities.dart';
 
@@ -54,6 +55,30 @@ double convertAmountStrict({
     toCode: toCode,
     currencies: currencies,
   );
+}
+
+/// Derive offered physical currencies from one captured full snapshot. This
+/// preserves the existing active-code/rate policy without re-reading metadata.
+List<CurrencyEntity> activeCurrenciesFromSettings(
+  List<CurrencyEntity> currencies,
+  String? rawCodes,
+) {
+  final usable =
+      currencies
+          .where((c) => c.rateToBase.isFinite && c.rateToBase > 0)
+          .toList();
+  if (rawCodes == null || rawCodes.isEmpty) return usable;
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(rawCodes);
+  } on FormatException {
+    throw ArgumentError('Invalid active currency settings');
+  }
+  if (decoded is! List || decoded.any((code) => code is! String)) {
+    throw ArgumentError('Invalid active currency settings');
+  }
+  final selected = decoded.cast<String>().toSet();
+  return usable.where((currency) => selected.contains(currency.code)).toList();
 }
 
 /// Active catalogue prices/costs inherit shop currency. Foreign legacy labels

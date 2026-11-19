@@ -2294,4 +2294,6 @@ const translationsAr = <String, String>{
   'cashTenderAmountInvalid': 'أدخل مبلغاً صالحاً غير سالب بعملة {currency}. الحد الأقصى للخانات العشرية: {places}.',
   'cashTenderCurrencyUnavailable': 'تفاصيل العملة غير متاحة. راجع الإعدادات ← العملات قبل التأكيد.',
   'cashTenderChangeMismatch': 'لا يطابق الباقي المحدد المبلغ المستحق. اختر عملة أخرى للباقي أو عدّل المبلغ المستلم.',
+  'cardPaymentRecordTitle': 'تسجيل دفعة مؤكدة على جهاز الدفع',
+  'cardPaymentRecordBody': 'تحقّق من العملية الأصلية على جهاز الدفع قبل تسجيلها. هذا التطبيق لا يخصم من البطاقة.',
 };

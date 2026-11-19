@@ -142,3 +142,41 @@ removed or weakened. The complete committed matrix/recovery, fresh artifact and
 native financial acceptance follow. The source CI workflow now uses pinned
 actions and actual Node/Flutter/Dart/Python/proof/website commands, with only its
 two explicit external prerequisites skipped; hosted success remains unverified.
+
+## Complete payment-producer closure — 2026-11-19
+
+The exact d45c353 POS matrix passed2,283 retail cases (three existing conditionals)
+then stopped in legacy mode at236 pass / one unchanged external Help skip / one
+new-record fixture failure. Later phases were not run or attributed to that
+aggregate. The due/no-journal fixture supplied a stated LBP90000 conversion but
+never installed its currency metadata. The repair adds only that explicit setup
+in both original test files; all original business assertions, names, skips and
+legacy gates remain unchanged. Both files then passed26 cases each.
+
+The producer audit found and closes ordinary partial-card raw base conversion,
+ordinary due falling through to card entry, and manual Whish using display-only
+FX fallback. Card entry now validates original physical currency money, normalizes
+only proven binary source noise, retains the same-source raw FX witness and
+canonicalizes paid base money once. Deliberate partial/overpaid policy is retained;
+Restaurants' frozen quote/snapshot and recipe/table/journal fences are unchanged.
+This records an observed terminal payment and never charges a card.
+
+Ordinary due retains zero paid without a card dialog and preserves required
+customer/permission checks. One awaited immutable full currency/profile snapshot
+precedes pricing/payment instructions; active physical choices derive from the
+existing settings policy. An inactive base can supply calculation metadata
+without becoming an offered tender. With no effective preference, checkout uses
+only an actual active choice; explicit invalid FX stays blocked. Strict Whish
+quote validation happens before paying preview, uncertainty or instructions,
+without changing manual full-total policy or claiming provider settlement.
+Captured actor/session, customer, method, cart and pricing inputs are checked
+again after asynchronous boundaries and before effects.
+
+Actual component-to-service cases passed10 per product; real PosScreen-to-SQLite
+context/debt/Whish cases passed21 per product, including EN/AR, delayed metadata,
+inactive base/no-preference and late customer/method/session changes. Cash/base
+component cohorts passed55 per product. Their final combined producer/financial
+cohorts passed210 POS and267 Restaurants; these overlap the component counts,
+which must not be summed as independent tests. No source guard or retained
+business assertion was weakened to make fixtures pass. Current full matrices,
+new artifacts and native financial acceptance remain separate gates.

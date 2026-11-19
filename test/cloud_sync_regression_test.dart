@@ -864,6 +864,14 @@ void main() {
           whereArgs: [productId],
         )).single,
       );
+      // This NEW fixture sale uses an explicit known physical currency.
+      await db.insert('currencies', {
+        'code': 'LBP',
+        'name': 'Fictional LBP',
+        'symbol': 'LBP',
+        'rate_to_base': 90000.0,
+        'decimal_places': 0,
+      });
       final orders = OrderService();
       final stale = await orders.createOrder(
         items: [CartItem(product: product, qty: 1, unitPrice: 1)],

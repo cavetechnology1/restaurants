@@ -23,6 +23,14 @@ the native blocker resolved: the corrected source still needs a fresh inspected
 artifact and actual invalid-entry/correct cash/change/return/restart/restore
 acceptance. See the commercial qualification record for exact source scope.
 
+
+The subsequent producer audit also corrected card FX canonicalization, ordinary
+due-to-card fallthrough, invalid manual Whish quote fallback and asynchronous
+currency/intent context handling. Actual screen/component-to-database regression
+cohorts now pass in both products. The eventual native pass must exercise zero-paid
+customer debt and valid card/cash recording, in addition to rejecting USD4.505.
+Existing observed app bytes and fictional anomalous history remain preserved.
+
 ## Observed baseline
 
 The existing source `55f3c154459ede3e53f289f528f6c5e0eabe87ae` isolated beta

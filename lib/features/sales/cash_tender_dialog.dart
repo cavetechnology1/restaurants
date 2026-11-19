@@ -27,6 +27,7 @@ Future<CashTenderResult?> showCashTenderDialog({
   required String baseCurrency,
   required String defaultCurrency,
   required List<CurrencyEntity> currencies,
+  CurrencyEntity? baseCurrencyDefinition,
   void Function(List<MoneyLine> tenders, List<MoneyLine> change)? onPreview,
 }) {
   return showDialog<CashTenderResult>(
@@ -37,6 +38,7 @@ Future<CashTenderResult?> showCashTenderDialog({
           baseCurrency: baseCurrency,
           defaultCurrency: defaultCurrency,
           currencies: currencies,
+          baseCurrencyDefinition: baseCurrencyDefinition,
           onPreview: onPreview,
         ),
   );
@@ -71,6 +73,7 @@ class _CashTenderDialog extends StatefulWidget {
     required this.baseCurrency,
     required this.defaultCurrency,
     required this.currencies,
+    this.baseCurrencyDefinition,
     this.onPreview,
   });
 
@@ -78,6 +81,9 @@ class _CashTenderDialog extends StatefulWidget {
   final String baseCurrency;
   final String defaultCurrency;
   final List<CurrencyEntity> currencies;
+
+  /// Explicit base context for calculation only; never a physical picker choice.
+  final CurrencyEntity? baseCurrencyDefinition;
 
   /// Told what is being tendered and the change, as the cashier types (the
   /// customer display shows it).
@@ -99,14 +105,17 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
       amount: widget.totalInBase,
       fromCode: widget.baseCurrency,
       toCode: widget.defaultCurrency,
-      currencies: widget.currencies,
+      currencies: _calculationCurrencies,
     );
     _tenderRows = [
       _TenderRow(
         widget.defaultCurrency,
         formatAmount(
           totalInDefault,
-          currency: currencyByCode(widget.currencies, widget.defaultCurrency),
+          currency: currencyByCode(
+            _calculationCurrencies,
+            widget.defaultCurrency,
+          ),
         ),
       ),
     ];
@@ -126,6 +135,21 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
 
   void _onChanged() => setState(() {});
 
+  // An inactive base still defines the unit of account. Only the caller's exact
+  // matching definition can supply that context; active tender choices stay
+  // separate and retain all their original uniqueness/precision checks.
+  List<CurrencyEntity> get _calculationCurrencies {
+    final base = widget.baseCurrencyDefinition;
+    if (base == null ||
+        base.code != widget.baseCurrency ||
+        widget.currencies.any(
+          (currency) => currency.code == widget.baseCurrency,
+        )) {
+      return widget.currencies;
+    }
+    return [...widget.currencies, base];
+  }
+
   List<MoneyLine> get _tenderLines => [
     for (final row in _tenderRows)
       MoneyLine(currencyCode: row.currencyCode.value, amount: row.amount!),
@@ -143,7 +167,7 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
       amount: changeDueInBase,
       fromCode: widget.baseCurrency,
       toCode: _changeCurrency,
-      currencies: widget.currencies,
+      currencies: _calculationCurrencies,
     );
     return [
       MoneyLine(
@@ -169,7 +193,7 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
               amount: remainingDueInBase,
               fromCode: widget.baseCurrency,
               toCode: c.code,
-              currencies: widget.currencies,
+              currencies: _calculationCurrencies,
             ),
           ),
     ];
@@ -198,7 +222,7 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
       totalDueInBase: widget.totalInBase,
       tenders: tendered,
       change: const [],
-      currencies: widget.currencies,
+      currencies: _calculationCurrencies,
       baseCurrencyCode: widget.baseCurrency,
     );
     final precision = MoneyPrecision(withoutChange.decimalPlaces);
@@ -211,7 +235,7 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
       totalDueInBase: widget.totalInBase,
       tenders: tendered,
       change: change,
-      currencies: widget.currencies,
+      currencies: _calculationCurrencies,
       baseCurrencyCode: widget.baseCurrency,
     );
     return (calc: calc, change: change, owed: owed);
@@ -270,8 +294,11 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
     });
   }
 
-  String _fmt(double amount, String code) =>
-      formatMoney(amount, currencyByCode(widget.currencies, code), code: code);
+  String _fmt(double amount, String code) => formatMoney(
+    amount,
+    currencyByCode(_calculationCurrencies, code),
+    code: code,
+  );
 
   @override
   Widget build(BuildContext context) {
