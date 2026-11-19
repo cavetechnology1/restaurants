@@ -4,7 +4,7 @@
   "targetProduct": "restaurants",
   "sourceBaseCommit": "1aa85163b786ef19bd1077b82681eddd03a38544",
   "targetBaseCommit": "ab2c4488752520b5ed131ff11c67ccb7d683024e",
-  "sourceState": "At this capture: committed paid-management milestones POS 1aa85163 / Restaurants ab2c4488, plus the narrow uncommitted pure public-configuration/runtime dependency correction. The original 380/3ff authoring baseline and 29-file history remain distinct below. Exact current per-file hashes bind every mapping; no future commit SHA is fabricated.",
+  "sourceState": "At this capture: the committed pure-configuration correction is POS e65ae8b8 / Restaurants 6a4462ce. The only new mapped source follow-up removes an analyzer-confirmed unused dart:async import from the orchestration test in both products. The original authoring and paid-management milestones remain distinct in historical checkpoints; exact per-file hashes bind the current mappings.",
   "sourceReviewSnapshotSha256": "f5db2c3acae738ffba1483502a374bea0d61e2b857478b712effebdd8f4eda46",
   "review": "The original core, clock/nonce, management, Cloud-edition isolation and latest 15-path pure-configuration reviews are separate historical checkpoints. Current mappings preserve product boundaries and incorporate only their reviewed follow-ups. No actual custody/deployment claim follows from public configuration or source tests.",
   "productionActivation": false,
@@ -301,11 +301,11 @@
     {
       "source": "test/cloud_paid_account_orchestration_test.dart",
       "target": "test/cloud_paid_account_orchestration_test.dart",
-      "adaptation": "Product/package adaptation only; Accounts sign-out and native pause durability remain separate.",
-      "sourceSha256": "5badff73ef534658b26f2fde1433c140c8872c50a67e16ba767f5004085d7a09",
-      "targetSha256": "b2c0b1acf1ccd7551b70cadb13cabc2dca725a94121ea04897576cd463a79915",
-      "sourceMatchesCommittedMilestone": true,
-      "targetMatchesCommittedMilestone": true
+      "adaptation": "Product/package adaptation; Accounts sign-out and native pause durability remain separate. Follow-up removes only an analyzer-confirmed unused dart:async test import; assertions and skip behavior are unchanged.",
+      "sourceSha256": "23d590c39d85e5d3948caf7bfce816579d59a5435b7e9111e165e22c38eb2a0d",
+      "targetSha256": "6c4e3e22be8903adc946db820c300cbe0fadbcacfbd3fac24a8f280d5e5e6d8e",
+      "sourceMatchesCommittedMilestone": false,
+      "targetMatchesCommittedMilestone": false
     },
     {
       "source": "test/cloud_paid_capability_test.dart",
@@ -652,6 +652,12 @@
       "sourceSnapshotSha256": "5335cbb72e93a6ebbbaffe8787b560bb4dc5d8f2dbb05a4f9d9496201b94f7ec",
       "peerReviewSha256": "bca9864ea006442fb590fc61a4433dd46357f7a363bcd2ecbc8046dbe6d62824",
       "checks": "106 POS / 84 Restaurants bounded cases, explicit public paid fixture9each, narrow analyzers clean; failed1aa whole baseline preserved"
+    },
+    {
+      "stage": "orchestration-test unused import correction",
+      "sourceParentCommit": "e65ae8b87c25b388016a69a36b7cc5770089b25b",
+      "targetParentCommit": "6a4462ce95976e8c97c3a85ef1f5b0f031dc1f72",
+      "checks": "Affected orchestration tests 4/4 per product and whole analyzers clean; prior e65 complete matrix passed 2,777 visible Flutter cases with 4 scoped skips, Node 98/98, both actual Cloud19d pairs and two owned recovery boundaries. That whole run remains analyzer-stopped evidence and is not relabeled a complete green qualification."
     }
   ],
   "currentFollowups": [
@@ -663,7 +669,8 @@
     "Current actual qualified Cloud19d pairing covers lost-device replacement and later paid period without duplicate payment",
     "Three disclosed source brace-only cleanup after exact independent management review",
     "Explicit Cloud-requested/cloud-customer authority remains free-only when v3 paid delivery OFF; pure legacy verification and non-Cloud behavior/cache bytes preserved",
-    "Pure public configuration separated from Flutter runtime; original CLI assertions and before-binding runtime denial retained, no constructor/authority in entry validation"
+    "Pure public configuration separated from Flutter runtime; original CLI assertions and before-binding runtime denial retained, no constructor/authority in entry validation",
+    "Analyzer-only orchestration-test import cleanup after the preserved e65 whole matrix PASS / analyzer info; no implementation, UI, assertion or skip changes"
   ],
   "initialAuthoringBaseline": {
     "sourceCommit": "3809212362b5e73a59a9667542fab52967fd9a7f",
