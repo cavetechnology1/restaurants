@@ -5,6 +5,24 @@ rendered fixtures, an inspected app bundle and an accepted native workflow are
 separate evidence. Use only the isolated beta and its disposable fictional shop;
 the normal installed application and canonical data remain untouched.
 
+## New shared cash precision follow-up
+
+Before the first updated Restaurant build, actual POS native testing found that
+new USD input4.505 could be accepted for a4.50 sale, retaining a raw tender4.505
+while paid money rounded to4.51. The fictional POS record is preserved; no
+Restaurant payment or customer data was used to diagnose it. Both products need
+the entry/persistence correction and new qualification before native acceptance.
+The complete6b682c7 source/recovery baseline passed separately; it does not resolve
+this later finding. The checklist below remains pending against eventual corrected
+bytes.
+
+
+Source correction now passed its focused financial cohort and clean analyzer,
+with independent review. This does not change the inspected old app bytes or mark
+the native blocker resolved: the corrected source still needs a fresh inspected
+artifact and actual invalid-entry/correct cash/change/return/restart/restore
+acceptance. See the commercial qualification record for exact source scope.
+
 ## Observed baseline
 
 The existing source `55f3c154459ede3e53f289f528f6c5e0eabe87ae` isolated beta

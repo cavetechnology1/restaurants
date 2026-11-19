@@ -85,3 +85,60 @@ directory-fsync, multi-isolate, native installer or hardware acceptance. Native
 55f3c15 acceptance, eventual newly built bytes and publication are separate.
 
 Exact-artifact native acceptance is tracked in [the native record](native-acceptance-2026-11-19.md).
+
+## Whole 6b682c7 baseline and owned process recovery
+
+Exact clean 6b682c7343def4af488098724da193579ee8bd8b / Cloud
+aef9b04adf6a386eddd38ebd1743baabddfe387e passed all274 test files: 2,888
+cases, zero failures and one unchanged missing external Shops prerequisite.
+Actual qualified Cloud pairing executed with digest
+434fa04a41b46b20d77eed9a95d419569158d401031eba79de76e33f8282bfeb;
+analyzer reported no issues. All36 marker-qualified owned test-process SIGKILL
+and separate SQLite-process reopen boundaries passed across ten modes. All666
+source/test/tool/asset inputs, including34 production assets, and both HEAD/clean
+guards remained unchanged before/after every step. Result SHA-256:
+f52f8c46215e94ddf89e89cac1ceeede54f0fd2f9e9c8b91d63b6a5e98712adc;
+evidence index:73e089ace309646d354df96270ef149c8ed1e3882e46542f17f075ea3937469a.
+
+Later actual POS native testing found a shared new cash-entry precision gap;
+three-decimal USD input could be retained raw while paid money rounded differently.
+This baseline remains scoped to6b682c7. Both products need the reviewed financial
+correction, subsequent qualification and fresh native artifacts/acceptance. No
+historical ledger is rewritten and no real payment/provider was used.
+
+## Cash precision source correction — 2026-11-19
+
+New physical tender values and paid amounts must fit the declared currency grid
+(0–4 places), allowing only binary representation noise. Invalid/unknown currency,
+negative/nonfinite/malformed values and the observed USD4.505 input are rejected.
+The dialog gives localized EN/AR feedback, safely presents missing/duplicate
+currency definitions, selects prefilled input and rechecks current text on click.
+Change now uses the selected currency precision instead of a fixed0.005 cutoff;
+unrepresentable change holds confirmation. Deliberate partial/due flows remain.
+
+Persistence validates inside the transaction after existing exact replay/fences
+and before financial/stock effects. Current base identity/precision must remain
+coherent; source currency grids and aggregate converted net must agree with paid
+money. Foreign converted fractions retain the existing aggregate rounding policy.
+Historical rows are never repaired and completed exact replay precedes new-entry
+validation. No item-price, weighted-quantity or overpayment policy was changed.
+
+Restaurants additionally preserves the existing immutable offered-payment
+contract: original FOREIGN grids may come from the validated frozen offer, while
+current DB BASE context remains mandatory. Only a validated full Whish quote may
+use its promised paid-base amount instead of generic converted net. For example,
+a fictional USD2.01 quote at EUR0.3 accepts the offered EUR0.60 while retaining raw
+converted USD2.00. Exact offer/context/physical settlement is revalidated; cash,
+card and unquoted Whish remain strict. This is local till quotation policy, never
+Cloud provider settlement or paid entitlement authority.
+
+Final combined financial cohort:225 passed; final analyzer has no issues. The41
+new service cases include that coarse quote and six counterfactual denials; all
+nine original FX regression assertions remain unchanged. The44-case UI/helper
+cohort and existing table/ingredient/journal/stock/free-offline cases passed.
+Independent financial and frozen-offer reviews are clear. Earlier fixture and
+compatibility failures remain separate historical logs; no business assertion was
+removed or weakened. The complete committed matrix/recovery, fresh artifact and
+native financial acceptance follow. The source CI workflow now uses pinned
+actions and actual Node/Flutter/Dart/Python/proof/website commands, with only its
+two explicit external prerequisites skipped; hosted success remains unverified.

@@ -2302,4 +2302,7 @@ const translationsEn = <String, String>{
   'summaryLocalTitle': 'Daily Summary is not available here',
   'summaryLocalBody': 'This shared online report is not connected in this product. Use Dashboard or Analytics for sales recorded on this computer.',
   'summaryLocalRestricted': 'Local reports are available to the owner or manager.',
+  'cashTenderAmountInvalid': 'Enter a valid non-negative {currency} amount. Maximum decimal places: {places}.',
+  'cashTenderCurrencyUnavailable': 'Currency details are unavailable. Review Settings → Currencies before confirming.',
+  'cashTenderChangeMismatch': 'The selected change does not match the amount owed. Choose another change currency or adjust the tender.',
 };

@@ -1,6 +1,65 @@
 import 'package:cave_restaurants/core/models/entities.dart';
 import 'package:cave_restaurants/core/utils/currency_utils.dart';
 import 'package:cave_restaurants/core/utils/money.dart';
+import 'package:cave_restaurants/core/utils/saved_money.dart'
+    show fitsSavedMoneyPrecision;
+
+/// New physical payments must fit their explicitly selected currency. Only
+/// floating-point representation noise is tolerated; real fractions are rejected.
+/// This validates new input and never repairs a historical saved amount.
+bool fitsCashAmount(double amount, int decimalPlaces) =>
+    amount.isFinite &&
+    amount >= 0 &&
+    decimalPlaces >= 0 &&
+    decimalPlaces <= 4 &&
+    fitsSavedMoneyPrecision(amount, decimalPlaces);
+
+/// Use the provided current currency definition, never an invented precision.
+CurrencyEntity requireCashCurrency(
+  String code,
+  List<CurrencyEntity> currencies,
+) {
+  final matches =
+      currencies.where((currency) => currency.code == code).toList();
+  if (code.trim().isEmpty || matches.length != 1) {
+    throw ArgumentError('Cash currency unavailable');
+  }
+  final currency = matches.single;
+  if (currency.decimalPlaces < 0 ||
+      currency.decimalPlaces > 4 ||
+      !currency.rateToBase.isFinite ||
+      currency.rateToBase <= 0) {
+    throw ArgumentError('Cash currency unavailable');
+  }
+  return currency;
+}
+
+void _validateCashLines(
+  Iterable<MoneyLine> lines,
+  List<CurrencyEntity> currencies,
+) {
+  for (final line in lines) {
+    final currency = requireCashCurrency(line.currencyCode, currencies);
+    if (!fitsCashAmount(line.amount, currency.decimalPlaces)) {
+      throw ArgumentError('Invalid cash amount');
+    }
+  }
+}
+
+double _cashToBase(
+  MoneyLine line,
+  List<CurrencyEntity> currencies,
+  String baseCurrencyCode,
+) {
+  final converted = convertAmountStrict(
+    amount: line.amount,
+    fromCode: line.currencyCode,
+    toCode: baseCurrencyCode,
+    currencies: currencies,
+  );
+  if (!converted.isFinite) throw ArgumentError('Invalid cash conversion');
+  return converted;
+}
 
 /// A currency amount, as entered by the cashier - never negative.
 class MoneyLine {
@@ -61,19 +120,14 @@ TenderCalculation calculateTender({
   required String baseCurrencyCode,
 }) {
   final precision = MoneyPrecision(
-    currencyByCode(currencies, baseCurrencyCode)?.decimalPlaces ??
-        currencyPreset(baseCurrencyCode)?.decimalPlaces ??
-        2,
+    requireCashCurrency(baseCurrencyCode, currencies).decimalPlaces,
   );
+  if (!totalDueInBase.isFinite || totalDueInBase < 0) {
+    throw ArgumentError('Invalid cash total');
+  }
+  _validateCashLines([...tenders, ...change], currencies);
   double toBase(MoneyLine line) =>
-      line.amount == 0
-          ? 0
-          : convertAmountStrict(
-            amount: line.amount,
-            fromCode: line.currencyCode,
-            toCode: baseCurrencyCode,
-            currencies: currencies,
-          );
+      _cashToBase(line, currencies, baseCurrencyCode);
 
   final tenderedInBase = precision.round(
     tenders.fold<double>(0, (sum, l) => sum + toBase(l)),
@@ -104,12 +158,10 @@ List<OrderTenderEntity> buildTenderRows({
   required List<CurrencyEntity> currencies,
   required String baseCurrencyCode,
 }) {
-  double toBase(MoneyLine line) => convertAmountStrict(
-    amount: line.amount,
-    fromCode: line.currencyCode,
-    toCode: baseCurrencyCode,
-    currencies: currencies,
-  );
+  requireCashCurrency(baseCurrencyCode, currencies);
+  _validateCashLines([...tenders, ...change], currencies);
+  double toBase(MoneyLine line) =>
+      _cashToBase(line, currencies, baseCurrencyCode);
 
   final rows = <OrderTenderEntity>[];
   for (final line in tenders) {

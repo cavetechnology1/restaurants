@@ -1,3 +1,4 @@
+import 'order_tender_validation.dart';
 import 'local_kitchen_fulfillment.dart';
 import 'local_kitchen_cashier.dart';
 import 'ingredient_checkout_mode.dart';
@@ -211,8 +212,9 @@ class OrderService {
       where: 'code = ?',
       whereArgs: [baseCurrency],
     );
+    final rawPlaces = currencies.firstOrNull?['decimal_places'];
     final places =
-        (currencies.firstOrNull?['decimal_places'] as int?) ??
+        (rawPlaces is int ? rawPlaces : null) ??
         currencyPreset(baseCurrency)?.decimalPlaces ??
         2;
     final precision = MoneyPrecision(places);
@@ -423,6 +425,16 @@ class OrderService {
           throw StateError('INGREDIENT_MODE_REQUIRES_FINISHED_STOCK_OFF');
         }
       }
+      await OrderTenderValidation.validate(
+        txn,
+        baseCurrency: baseCurrency,
+        decimalPlaces: places,
+        paidAmount: paidAmount,
+        rows: tenderRows,
+        totalAmount: precision.value(totalUnits),
+        paymentMethod: paymentMethod,
+        offeredPayment: offeredPayment,
+      );
       final managedBalances =
           managedStock
               ? await OrderStockProvenance.validateFinishedBalances(

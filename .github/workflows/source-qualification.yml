@@ -1,0 +1,82 @@
+name: Source qualification
+
+# Source/tests only. No native packaging, secrets, live Cloud/Accounts/Whish,
+# deployment, public invocation, customer data or feature activation.
+"on":
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: source-qualification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Retained-protocol proof reads exact historical55f3c15 blobs.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.14.0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          cache: false
+      - name: Install locked Flutter dependencies
+        run: |
+          flutter pub get
+          git diff --exit-code -- pubspec.lock
+      - name: Analyze source
+        run: flutter analyze --no-pub
+      - name: Check server contracts
+        run: node --test server/saas/test/*.test.cjs
+      - name: Prove retained legacy extraction and unchanged assertions
+        run: python3 tool/verify_legacy_protocol_extraction.py --report "$RUNNER_TEMP/restaurants-legacy-proof.json"
+      - name: Check complete default-off application suite
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter test --no-pub --reporter json | tee "$RUNNER_TEMP/restaurants-flutter.jsonl"
+      - name: Require explicit known prerequisite skips only
+        run: |
+          python3 - <<'PYCODE'
+          import json, os
+          from pathlib import Path
+          names, skipped = {}, []
+          for line in (Path(os.environ['RUNNER_TEMP'])/'restaurants-flutter.jsonl').read_text().splitlines():
+              try:
+                  event = json.loads(line)
+              except json.JSONDecodeError:
+                  continue
+              if event.get('type') == 'testStart':
+                  names[event['test']['id']] = event['test']['name']
+              if event.get('type') == 'testDone' and event.get('skipped'):
+                  skipped.append(names[event['testID']])
+          expected = [
+              'actual Cloud native commercial source pairs with Dart gateways, durable recovery and installation isolation',
+              'POS sends embedded and separate dues through real v2 callable after lost responses',
+          ]
+          assert sorted(skipped) == sorted(expected), ('Unexpected skip set', skipped)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('## Source qualification scope\n\nThe complete default-off suite ran. Two exact prerequisite-dependent cases did not run here:\n\n')
+              for name in skipped:
+                  summary.write('- '+name+'\n')
+              summary.write('\nQualified Cloud SDK/emulator pairing, Shops wire pairing, owned process-restart cohorts, native artifact inspection/acceptance and live qualification remain separate explicit gates. No skipped case is counted as passed.\n')
+          PYCODE
+      - name: Check native commercial DTO fixtures
+        run: dart tool/cloud_commercial_contract_test.dart
+      - name: Check packaging and native-QA guard logic with fake processes
+        run: python3 -m unittest discover -s tool -p 'test_*.py'
+      - name: Check bilingual website
+        run: python3 website/check.py
