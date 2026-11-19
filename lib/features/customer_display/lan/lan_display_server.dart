@@ -351,7 +351,7 @@ class LanDisplayServer {
   Future<void> _image(HttpResponse response, String id) async {
     if (id == '_app') {
       final data = await rootBundle.load(
-        'assets/images/cave_logo.png',
+        'assets/images/cave_restaurants_logo.png',
       );
       response
         ..statusCode = 200

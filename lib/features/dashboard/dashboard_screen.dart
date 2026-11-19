@@ -130,9 +130,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: Image.asset(
-                    'assets/images/cave_logo.png',
+                    'assets/images/cave_restaurants_logo.png',
                     width: 36,
                     height: 36,
+fit: BoxFit.contain,
                     errorBuilder:
                         (_, __, ___) =>
                             Icon(Icons.storefront, size: 36, color: cs.primary),

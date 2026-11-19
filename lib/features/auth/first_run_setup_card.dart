@@ -140,9 +140,10 @@ class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(16),
                   child: Image.asset(
-                    'assets/images/cave_logo.png',
+                    'assets/images/cave_restaurants_logo.png',
                     width: 80,
                     height: 80,
+fit: BoxFit.contain,
                     errorBuilder:
                         (_, __, ___) =>
                             Icon(Icons.storefront, size: 64, color: cs.primary),

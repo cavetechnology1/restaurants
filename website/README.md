@@ -12,7 +12,7 @@ App capability descriptions were checked against docs/restaurant-floor-plan.md, 
 Beta is not released. Current platform qualification is macOS single-PC; physical hardware, other platforms, multi-register and live SaaS are explicitly not claimed. Automatic ingredient deduction is disclosed as not enabled for release. Payments are external records, not payment processing. No made-up pricing, downloads, testimonials or numbers.
 
 ## Publication gates
-- Root confirmed Firebase project/site `cave-restaurants`. `firebase.landing.json` targets only that Hosting site and the static `website` folder, excluding validation/source notes. It does not change app, database, auth, billing or functions. Deployment remains pending review. Domain is unconfirmed; all internal links are relative.
+- The committed `firebase.landing.json` targets the `cave-restaurants` Hosting site and static `website` folder, excluding validation/source notes. This is configuration source, not verification of live project access or deployed behavior. It does not change app, database, auth, billing or functions. Deployment remains pending review. Domain is unconfirmed; all internal links are relative.
 - Restaurants logo concept is owner-approved; clean vector reconstruction is used with a tighter display viewBox, without altering its paths.
 - Review current beta qualification/capabilities, pricing and intended availability. Add real download links only once artifacts have been qualified.
 - Pages and robots currently disallow indexing. Remove both noindex metas and robots disallow only when public publication is approved.
@@ -35,3 +35,26 @@ Generation prompt: photorealistic contemporary neighborhood restaurant, warm woo
 The owner-requested polish pass uses a quieter centered headline, a larger scene-backed interface showcase, clearer CTA hierarchy, spacious feature cards, a contrasting offline section and a lighter contact panel. Both English and Arabic retain the same content and real preview provenance. The generated restaurant setting remains separate from the original interface image. No application features or release claims were changed by this styling pass.
 
 Browser QA covers exact 320, 390, 768 and 1440 CSS-pixel viewports in both languages, image/font loading, horizontal-overflow checks and native FAQ open/close behavior. Desktop and Arabic phone pixel previews are reviewed separately from the static checker.
+
+## Independent offline landing refresh — 2026-11-19
+
+The bilingual pages now explain six concrete workflows: tables, local kitchen
+tickets, split-item checkout review, menu/stock, payment history and local ZIP
+backups. The free offline workspace includes the owner and one employee without
+online registration. Optional Cloud commercial services remain in preparation;
+Accounts is the only online identity. No paid plan, public installer, networked
+kitchen or automatic ingredient deduction is offered by the page.
+
+The exact existing cloche SVG is the product mark in the header, favicon and
+footer. The separate Cave symbol belongs to Powered by Cave. Neither source SVG,
+fonts nor the actual earlier fixture screenshot is changed by this refresh.
+Numbered decorative card badges were removed. All page copy remains useful in
+English and Arabic without JavaScript.
+
+Run `python3 -B website/check.py` for the retained static guard. The local browser
+review uses its own disposable headless profile and loopback server: both
+languages at 320, 390, 768 and 1440 pixels, real FAQ open/close, local resources,
+fragment links, horizontal overflow and separate product/parent marks. Browser
+screenshots/evidence stay in private temporary storage. Source and browser checks
+do not qualify a new native binary, physical hardware, paid activation or live
+hosting. Publication still requires separate owner approval.

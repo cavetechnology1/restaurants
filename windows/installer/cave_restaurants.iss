@@ -1,7 +1,7 @@
 ; Inno Setup script for the Cave Restaurants Windows installer.
 ; Build: flutter build windows --release, then
 ;   ISCC.exe /DAppVersion=1.2.0 windows\installer\cave_restaurants.iss
-; Output: build\installer\CavePOS-<version>-windows-x64-setup.exe
+; Output: build\installer\CaveRestaurants-<version>-windows-x64-setup.exe
 
 #ifndef AppVersion
   #define AppVersion "1.2.0"
@@ -24,7 +24,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\..\build\installer
-OutputBaseFilename=CavePOS-{#AppVersion}-windows-x64-setup
+OutputBaseFilename=CaveRestaurants-{#AppVersion}-windows-x64-setup
 SetupIconFile=cave_restaurants_setup.ico
 UninstallDisplayIcon={app}\cave_restaurants.exe
 Compression=lzma2

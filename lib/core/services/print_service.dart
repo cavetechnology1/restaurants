@@ -308,7 +308,7 @@ class PrintService {
 
   Future<pw.MemoryImage?> _loadThermalBrandingLogo() async {
     try {
-      final data = await rootBundle.load('assets/images/cave_logo_thermal.png');
+      final data = await rootBundle.load('assets/images/cave_restaurants_thermal.png');
       return pw.MemoryImage(data.buffer.asUint8List());
     } catch (_) {
       return null;

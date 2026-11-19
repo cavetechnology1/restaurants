@@ -158,13 +158,16 @@ flutter:
           weight: 700
 
 flutter_launcher_icons:
-  image_path: assets/images/cave_logo_app_icon.png
+  image_path: assets/images/cave_restaurants_app_icon.png
   android: true
   ios: true
   remove_alpha_ios: true
   web:
     generate: true
+    background_color: "#FFFFFF"
+    theme_color: "#017283"
   macos:
     generate: true
   windows:
     generate: true
+    icon_size: 256

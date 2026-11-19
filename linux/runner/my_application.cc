@@ -15,9 +15,24 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+// Resolve the bundled product icon without depending on the working directory.
+// This also supplies the product icon to optional secondary GTK windows.
+static void set_product_icon() {
+  g_autofree gchar* executable = g_file_read_link("/proc/self/exe", nullptr);
+  if (executable == nullptr) {
+    return;
+  }
+  g_autofree gchar* directory = g_path_get_dirname(executable);
+  g_autofree gchar* icon = g_build_filename(
+      directory, "data", "flutter_assets", "assets", "images",
+      "cave_restaurants_app_icon.png", nullptr);
+  gtk_window_set_default_icon_from_file(icon, nullptr);
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+  set_product_icon();
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 

@@ -190,9 +190,10 @@ class PosStartupSplash extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Image.asset(
-                            'assets/images/cave_logo.png',
+                            'assets/images/cave_restaurants_logo.png',
                             width: logoSize,
                             height: logoSize,
+fit: BoxFit.contain,
                             excludeFromSemantics: true,
                           ),
                           ShaderMask(

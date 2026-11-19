@@ -90,7 +90,7 @@ class _Logo extends StatelessWidget {
   Widget build(BuildContext context) {
     final path = config.logoPath;
     final fallback = Image.asset(
-      'assets/images/cave_logo.png',
+      'assets/images/cave_restaurants_logo.png',
       width: size,
       height: size,
       fit: BoxFit.contain,

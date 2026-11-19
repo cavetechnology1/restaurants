@@ -124,7 +124,7 @@ class _CentralBrowserSignInState extends ConsumerState<CentralBrowserSignIn> {
           children: [
             Center(
               child: Image.asset(
-                'assets/images/cave_logo.png',
+                'assets/images/cave_restaurants_logo.png',
                 width: 80,
                 height: 80,
                 fit: BoxFit.contain,
