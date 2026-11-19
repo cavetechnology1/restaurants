@@ -1,3 +1,11 @@
+import 'cloud_paid_management_card.dart';
+import '../../../core/services/cloud_paid_management.dart';
+import '../../../core/services/cloud_paid_runtime.dart'
+    show CloudPaidCapability;
+import 'dart:async';
+import '../../../core/services/cloud_paid_authority.dart';
+import '../../../core/services/cloud_paid_delivery.dart';
+import 'cloud_paid_benefits_card.dart';
 import 'package:flutter/material.dart';
 import '../../../core/services/cloud_workspace_access.dart';
 import 'cloud_plan_journey_card.dart';
@@ -9,9 +17,25 @@ class CloudWorkspaceCard extends StatefulWidget {
     super.key,
     required this.access,
     this.openCheckout,
+    this.cancelOnDispose = true,
+    this.paidAuthority,
+    this.paidDelivery,
+    this.employeeCount,
+    this.paidContextCurrent,
+    this.paidContextKey,
+    this.employeeActivationSupport,
+    this.paidManagement,
   });
   final CloudWorkspaceAccess access;
   final Future<bool> Function(Uri)? openCheckout;
+  final bool cancelOnDispose;
+  final CloudPaidAuthority? paidAuthority;
+  final CloudPaidDelivery? paidDelivery;
+  final Future<int> Function()? employeeCount;
+  final bool Function()? paidContextCurrent;
+  final Object? paidContextKey;
+  final Future<CloudPaidCapability> Function()? employeeActivationSupport;
+  final CloudPaidManagement? paidManagement;
   @override
   State<CloudWorkspaceCard> createState() => _CloudWorkspaceCardState();
 }
@@ -23,12 +47,30 @@ class _CloudWorkspaceCardState extends State<CloudWorkspaceCard> {
       confirming = false;
   String? selected;
   int generation = 0;
+  StreamSubscription<bool>? paidPauseSubscription;
+  void observePaidPause() {
+    unawaited(paidPauseSubscription?.cancel());
+    final observed = widget.access;
+    paidPauseSubscription = observed.paidPausePersistenceChanges.listen((_) {
+      if (mounted && identical(observed, widget.access)) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    observePaidPause();
+  }
+
   String t(String en, String ar) =>
       Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
   @override
   void didUpdateWidget(covariant CloudWorkspaceCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.access != widget.access) {
+      observePaidPause();
       oldWidget.access.cancelConnect();
       generation++;
       busy = false;
@@ -40,7 +82,8 @@ class _CloudWorkspaceCardState extends State<CloudWorkspaceCard> {
   @override
   void dispose() {
     generation++;
-    widget.access.cancelConnect();
+    unawaited(paidPauseSubscription?.cancel());
+    if (widget.cancelOnDispose) widget.access.cancelConnect();
     super.dispose();
   }
 
@@ -317,6 +360,20 @@ class _CloudWorkspaceCardState extends State<CloudWorkspaceCard> {
                       'تعذر إكمال الخطوة. إعادة المحاولة تحتفظ بطلب التثبيت نفسه ويمكن المتابعة دون اتصال.',
                     ),
                   ),
+                if (access.paidPausePersistenceFailed)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      t(
+                        'Paid employee additions are paused in this app. Saving that pause on this computer is unconfirmed. Cached offline access may remain usable after restart until its expiry. Reconnect to review or retry; free offline work remains available.',
+                        'إضافة الموظفين ضمن الخطة المدفوعة متوقفة في هذا التطبيق. لم يُؤكّد حفظ هذا الإيقاف على الكمبيوتر. قد تبقى الصلاحية المحفوظة دون اتصال قابلة للاستخدام بعد إعادة التشغيل حتى انتهاء مدتها. أعد الاتصال للمراجعة أو إعادة المحاولة؛ يبقى العمل المجاني دون اتصال متاحاً.',
+                      ),
+                      key: const Key('workspace-paid-pause-warning'),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
                 if (revocationUnknown)
                   Text(
                     t(
@@ -454,28 +511,74 @@ class _CloudWorkspaceCardState extends State<CloudWorkspaceCard> {
             ),
           ),
         ),
-        if (access.currentWorkspace && access.plans != null)
+        if (widget.paidManagement != null &&
+            (selected ?? access.boundOrganization) != null &&
+            access.currentWorkspace)
+          CloudPaidManagementCard(
+            manager: widget.paidManagement!,
+            access: access,
+            organization: (selected ?? access.boundOrganization)!,
+            organizationName:
+                access.organizations
+                        .where(
+                          (row) =>
+                              row['organization'] ==
+                              (selected ?? access.boundOrganization),
+                        )
+                        .firstOrNull?['name']
+                    as String?,
+            localContextCurrent: widget.paidContextCurrent,
+            localContextKey: widget.paidContextKey,
+            onScopeChanged: () {
+              if (mounted) {
+                setState(() {
+                  generation++;
+                  selected = access.boundOrganization;
+                  failed = false;
+                });
+              }
+            },
+          ),
+        if (access.currentWorkspace &&
+            (access.plans != null || access.commercial != null))
           Text('${access.boundOrganizationName} (${access.boundOrganization})'),
-        CloudPlanJourneyCard(
-          onNewRequest:
-              access.rotateCanceledIntent == null
-                  ? null
-                  : () => run(() async {
-                    if (!await access.startNewRequest(acknowledged: true)) {
-                      throw StateError('Fresh request unavailable');
-                    }
-                  }),
-          journey: access.currentWorkspace ? access.plans : null,
-          sessionGeneration: access.sessions.currentSessionKey,
-          readOnly: access.boundRole == 'viewer',
-        ),
+        if (access.plans != null || access.commercial == null)
+          CloudPlanJourneyCard(
+            onNewRequest:
+                access.rotateCanceledIntent == null
+                    ? null
+                    : () => run(() async {
+                      if (!await access.startNewRequest(acknowledged: true)) {
+                        throw StateError('Fresh request unavailable');
+                      }
+                    }),
+            journey: access.currentWorkspace ? access.plans : null,
+            sessionGeneration: access.sessions.currentSessionKey,
+            readOnly: access.boundRole == 'viewer',
+          ),
         if (access.commercialIntents != null)
           CloudCommercialJourneyCard(
+            cancelOnDispose: widget.cancelOnDispose,
+            employeeActivationSupport: widget.employeeActivationSupport,
+            localContextCurrent: widget.paidContextCurrent,
+            localContextKey: widget.paidContextKey,
             journey: access.currentWorkspace ? access.commercial : null,
             sessionGeneration: access.sessions.currentSessionKey,
             organizationName:
                 access.currentWorkspace ? access.boundOrganizationName : null,
             openCheckout: widget.openCheckout,
+          ),
+        if (widget.paidAuthority != null)
+          CloudPaidBenefitsCard(
+            authority: widget.paidAuthority!,
+            delivery: widget.paidDelivery,
+            journey: access.currentWorkspace ? access.commercial : null,
+            sessionGeneration: access.sessions.currentSessionKey,
+            organizationName:
+                access.currentWorkspace ? access.boundOrganizationName : null,
+            employeeCount: widget.employeeCount,
+            localContextCurrent: widget.paidContextCurrent,
+            localContextKey: widget.paidContextKey,
           ),
       ],
     );

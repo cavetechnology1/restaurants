@@ -1,3 +1,5 @@
+import 'package:cave_restaurants/core/accounts/identity_build_policy.dart';
+import 'cloud_paid_authority.dart';
 import 'cloud_typed_entitlement.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -156,6 +158,13 @@ LicenseStatus evaluateLicense(
 /// the inherited POS signing key or accept legacy unscoped POS proofs. Optional
 /// native Cloud entitlements use their separate typed authority.
 class LicenseService {
+  /// The selected Cloud edition never inherits Shops registration/RSA authority,
+  /// including when v3 paid delivery is disabled. Pure token verification and
+  /// retained cached bytes remain available to explicit legacy tooling.
+  static const cloudLane =
+      IdentityBuildPolicy.cloudCustomer ||
+      bool.fromEnvironment('CAVE_NATIVE_CLOUD_SETUP_ENABLED');
+
   /// The local catalog works without an account, shop link or activation.
   /// Existing employee allowances are retained until partner policy is settled.
   static const Map<String, int?> freeTierLimits = {
@@ -183,12 +192,15 @@ class LicenseService {
     TrustedClock? clock,
     String? verificationKey,
     CloudTypedEntitlement? cloudEntitlement,
-  }) : _cloudEntitlement = cloudEntitlement,
+    CloudEmployeeAllowance? paidAllowance,
+  }) : _paidAllowance = paidAllowance,
+       _cloudEntitlement = cloudEntitlement,
        _clock = clock ?? TrustedClock.instance,
        _verificationKey = verificationKey;
 
   final String? _verificationKey;
   final CloudTypedEntitlement? _cloudEntitlement;
+  final CloudEmployeeAllowance? _paidAllowance;
 
   final TrustedClock _clock;
   final _prefs = PreferencesService();
@@ -261,6 +273,7 @@ class LicenseService {
   }
 
   Future<LicensePayload?> getCachedLicense() async {
+    if (cloudLane) return null;
     final token = await _prefs.getString(_kCachedToken);
     if (token == null || token.isEmpty) return null;
     return verifyAndParse(token);
@@ -269,6 +282,11 @@ class LicenseService {
   /// The license's state judged against the trusted clock, not the raw OS
   /// date (see [TrustedClock]).
   Future<LicenseStatus> status() async {
+    if (cloudLane) {
+      // No legacy cache/TrustedClock IO. This empty presentation value cannot
+      // grant a Cloud allowance; v3 has its own verified native clock/status.
+      return evaluateLicense(null, ClockHealth.ok(DateTime.now()));
+    }
     final license = await getCachedLicense();
     final clock = await _clock.observe();
     return evaluateLicense(license, clock);
@@ -333,6 +351,7 @@ class LicenseService {
   }
 
   Future<bool> isRegistered() async {
+    if (cloudLane) return false;
     final token = await _prefs.getString(_kRegistrationToken);
     final installation = await _prefs.getString(_kInstallationId);
     return token != null &&
@@ -344,7 +363,9 @@ class LicenseService {
   /// Expired paid features fall back to Free; selling is never limited.
   Future<Map<String, int?>> localLimits() async {
     // Typed Cloud quantities never enter legacy sentinel-based display limits.
-    if (_cloudEntitlement != null) return Map.unmodifiable(freeTierLimits);
+    if (cloudLane || _cloudEntitlement != null || _paidAllowance != null) {
+      return Map.unmodifiable(freeTierLimits);
+    }
     final current = await status();
     return effectiveLocalLimits(current, registered: await isRegistered());
   }
@@ -355,6 +376,27 @@ class LicenseService {
   Future<Future<bool> Function(int)> prepareCreationCheck(
     String resource,
   ) async {
+    final paid = _paidAllowance;
+    if (paid != null) {
+      return (count) async {
+        if (count < 0 ||
+            count > 9007199254740991 ||
+            !freeTierLimits.containsKey(resource)) {
+          return false;
+        }
+        if ({
+              'products',
+              'customers',
+              'categories',
+              'brands',
+            }.contains(resource) ||
+            (resource == 'cashiers' && count < 1)) {
+          return true;
+        }
+        return resource == 'cashiers' &&
+            await paid.allowsEmployeeAddition(count);
+      };
+    }
     final cloud = _cloudEntitlement;
     if (cloud == null) {
       final limit = (await localLimits())[resource];
@@ -403,6 +445,9 @@ Map<String, int?> effectiveLocalLimits(
   LicenseStatus status, {
   required bool registered,
 }) {
+  if (LicenseService.cloudLane) {
+    return Map.unmodifiable(LicenseService.freeTierLimits);
+  }
   // A signed paid token also proves a previous registered purchase.
   final baseline =
       registered || status.license != null

@@ -38,7 +38,11 @@ class _Sale {
     this.old = false,
     this.archived = false,
     this.otherUser = false,
+    this.customerId,
+    this.snapshotName,
   });
+  final int? customerId;
+  final String? snapshotName;
   final String code;
   final int? places;
   final double total, paid, due;
@@ -152,6 +156,7 @@ void main() {
     String locale = 'en',
     Size size = const Size(2400, 1200),
     double scale = 1,
+    bool customerReadFailure = false,
   }) async {
     await tester.runAsync(() async {
       ids = [];
@@ -166,16 +171,20 @@ void main() {
         final receipt = s.receipt ?? 'SAVED-$i';
         final user = s.otherUser ? otherActor : actor;
         final date =
-            DateTime(today.year, today.month, today.day - (s.old ? 5 : 0), 12)
-                .subtract(Duration(minutes: i))
-                .toUtc()
-                .toIso8601String();
+            DateTime(
+              today.year,
+              today.month,
+              today.day - (s.old ? 5 : 0),
+              12,
+            ).subtract(Duration(minutes: i)).toUtc().toIso8601String();
         // Nonfinite values are injected only into the read-model seam. SQLite
         // NaN becomes NULL, so no invalid/real customer record is fabricated.
         final id = await AppDatabase.instance.db.insert('orders', {
           'receipt_number': receipt,
           'user_id': user.id,
-          'customer_name': 'Synthetic customer $i',
+          'customer_id': s.customerId,
+          'customer_name':
+              s.customerId == null ? 'Synthetic customer $i' : s.snapshotName,
           'subtotal': s.total.isFinite ? s.total : 0.0,
           'total_amount': s.total.isFinite ? s.total : 0.0,
           'paid_amount': s.paid.isFinite ? s.paid : 0.0,
@@ -212,6 +221,11 @@ void main() {
       container = ProviderContainer(
         overrides: [
           currentUserProvider.overrideWith((_) => actor),
+          if (customerReadFailure)
+            customerListProvider.overrideWith(
+              (_) async =>
+                  throw StateError('Synthetic customer read unavailable'),
+            ),
           if (corrupt) orderListProvider.overrideWith((_) async => injected),
           cloudSyncEnabledProvider.overrideWith((_) async => false),
           restaurantModeProvider.overrideWith((_) async => false),
@@ -709,4 +723,98 @@ void main() {
     expect(notice, 'Currency not recorded. Amounts use the saved precision.');
     expect(notice, isNot(contains('Raw')));
   });
+  for (final locale in ['en', 'ar']) {
+    testWidgets(
+      '$locale history preserves snapshot names and clearly labels the current customer fallback without rewriting orders',
+      (tester) async {
+        final customer = await tester.runAsync(
+          () => AppDatabase.instance.db.insert('customers', {
+            'name': 'Renamed local customer',
+          }),
+        );
+        await open(tester, [
+          _Sale(customerId: customer),
+          _Sale(customerId: customer, snapshotName: 'Name saved at sale'),
+        ], locale: locale);
+        await _until(
+          tester,
+          () => find.text('Renamed local customer').evaluate().isNotEmpty,
+        );
+        final before = await tester.runAsync(_rows);
+        expect(
+          _text(tester, 'history-customer-${ids[0]}'),
+          'Renamed local customer',
+        );
+        expect(
+          _text(tester, 'history-customer-${ids[1]}'),
+          'Name saved at sale',
+        );
+        expect(
+          find.text(
+            AppLocalizations(Locale(locale)).tr('historyCustomerCurrentName'),
+          ),
+          findsOneWidget,
+        );
+        await tester.enterText(
+          find.byType(TextField),
+          'Renamed local customer',
+        );
+        await tester.pump();
+        expect(
+          find.byKey(ValueKey('history-customer-${ids[0]}')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(ValueKey('history-customer-${ids[1]}')),
+          findsNothing,
+        );
+        await tester.runAsync(
+          () => AppDatabase.instance.db.update(
+            'customers',
+            {'name': 'Current edited name'},
+            where: 'id = ?',
+            whereArgs: [customer],
+          ),
+        );
+        container.invalidate(customerListProvider);
+        await tester.enterText(find.byType(TextField), '');
+        await _until(
+          tester,
+          () => find.text('Current edited name').evaluate().isNotEmpty,
+        );
+        expect(
+          _text(tester, 'history-customer-${ids[1]}'),
+          'Name saved at sale',
+        );
+        expect(await tester.runAsync(_rows), before);
+        expect(tester.takeException(), isNull);
+      },
+    );
+    testWidgets(
+      '$locale unavailable current customer lookup shows an honest stable reference and preserves financial history',
+      (tester) async {
+        final customer = await tester.runAsync(
+          () => AppDatabase.instance.db.insert('customers', {
+            'name': 'Unloaded current customer',
+          }),
+        );
+        await open(
+          tester,
+          [_Sale(customerId: customer)],
+          locale: locale,
+          customerReadFailure: true,
+        );
+        final before = await tester.runAsync(_rows);
+        expect(
+          _text(tester, 'history-customer-${ids.single}'),
+          AppLocalizations(
+            Locale(locale),
+          ).tr('historyCustomerReference').replaceAll('{id}', '$customer'),
+        );
+        expect(find.text('Unloaded current customer'), findsNothing);
+        expect(await tester.runAsync(_rows), before);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }

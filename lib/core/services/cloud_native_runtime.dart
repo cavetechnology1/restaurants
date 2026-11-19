@@ -1,3 +1,8 @@
+import 'cloud_paid_management.dart';
+import 'cloud_paid_management_journal.dart';
+import 'cloud_paid_delivery.dart';
+import 'cloud_paid_gateway.dart';
+import 'cloud_paid_authority.dart';
 import 'dart:io';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
@@ -72,6 +77,7 @@ class CloudNativeRuntime {
     http.Client? httpClient,
     Future<Directory> Function()? supportDirectory,
     Future<bool> Function(Uri)? openBrowser,
+    CloudPaidAuthority? paidAuthority,
   }) {
     if (!{'pos', 'restaurants'}.contains(product)) {
       throw ArgumentError('Unsupported product');
@@ -113,6 +119,8 @@ class CloudNativeRuntime {
     );
     access = CloudWorkspaceAccess(
       product: product,
+      pausePaidAuthority:
+          paidAuthority?.enabled == true ? paidAuthority!.pause : null,
       profile: profile,
       httpClient: _client,
       broker: NativeCloudAccountsBroker(
@@ -174,7 +182,55 @@ class CloudNativeRuntime {
             targetBinding: targetBinding,
           ).prepare(name),
     );
+    if (paidAuthority?.enabled == true &&
+        target != null &&
+        targetBinding != null) {
+      final authority = paidAuthority!;
+      final paidGateway = HttpCloudPaidGateway(
+        origin: Uri.parse(target.publicOrigin),
+        accountsOrigin: target.accountsOrigin,
+        clientId: 'cave-$product-native',
+        targetBinding: targetBinding,
+        sessions: access.sessions,
+        client: _client,
+      );
+      paidDelivery = CloudPaidDelivery(
+        trust: authority.trust!,
+        store: authority.store!,
+        authority: authority,
+        gateway: paidGateway,
+      );
+      paidManagement = CloudPaidManagement(
+        targetBinding: targetBinding,
+        product: product,
+        access: access,
+        gateway: paidGateway,
+        store: authority.store!,
+        journal: (scope) async {
+          final id =
+              sha256
+                  .convert(
+                    utf8.encode(
+                      jsonEncode({
+                        'actor': scope.actor,
+                        'targetBinding': targetBinding,
+                        'product': product,
+                      }),
+                    ),
+                  )
+                  .toString();
+          return FileCloudPaidManagementJournal(
+            await intentFile('paid-management-$id'),
+            actor: scope.actor,
+            targetBinding: targetBinding,
+            product: product,
+          );
+        },
+      );
+    }
   }
+  CloudPaidDelivery? paidDelivery;
+  CloudPaidManagement? paidManagement;
   late final http.Client _client;
   late final CloudWorkspaceAccess access;
   late final Future<bool> Function(Uri) openCheckout;

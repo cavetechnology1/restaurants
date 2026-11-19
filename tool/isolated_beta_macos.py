@@ -23,7 +23,7 @@ PREFIX = "CAVE_RESTAURANTS"
 FLAGS = (
     "CAVE_ACCOUNTS_ENABLED", "CAVE_POS_CANONICAL_PROFILE_ENABLED",
     "CAVE_RESTAURANTS_CANONICAL_PROFILE_ENABLED", "CAVE_POS_LEGACY_SHOPS_ENABLED",
-    "CAVE_NATIVE_CLOUD_SETUP_ENABLED", "CAVE_POS_RESTAURANT_ENABLED",
+    "CAVE_NATIVE_CLOUD_SETUP_ENABLED", "CAVE_NATIVE_PAID_DELIVERY_ENABLED", "CAVE_POS_RESTAURANT_ENABLED",
     "CAVE_POS_QA", "CAVE_NATIVE_INGREDIENT_RESTART_QA", "CAVE_QA_INGREDIENT_ACTIVATION",
 )
 DEFINES = ("CAVE_ISOLATED_BETA=true", PURPOSE + "=isolated-beta") + tuple(f + "=false" for f in FLAGS)
@@ -62,6 +62,22 @@ def no_links(path):
 def ordinary(path):
     no_links(path)
     require(path.is_file() and stat.S_ISREG(path.lstat().st_mode), "Missing regular file: " + str(path))
+
+
+# The offline beta must carry no dormant paid trust or signing namespace.
+# Both product digests are rejected to prevent cross-product profile leakage.
+PAID_METADATA_KEYS = (
+    "CAVE_NATIVE_PAID_TRUST_MANIFEST",
+    "CAVE_POS_PAID_DELIVERY_ACCEPTANCE_SHA256",
+    "CAVE_RESTAURANTS_PAID_DELIVERY_ACCEPTANCE_SHA256",
+    "CAVE_PAID_APPLICATION_IDENTIFIER", "CAVE_PAID_KEYCHAIN_ACCESS_GROUP",
+    "CavePaidApplicationIdentifier", "CavePaidKeychainAccessGroup",
+)
+
+
+def no_paid_metadata(metadata):
+    require(all(metadata.get(key, "") == "" for key in PAID_METADATA_KEYS),
+            "Paid-delivery metadata is forbidden in an isolated beta")
 
 
 ENVIRONMENT_PROFILES = ("strict", "managed-build")
@@ -238,6 +254,7 @@ def inspect_bundle(app, version, number, run, root, env, expected_entitlements):
     plist = app / "Contents/Info.plist"
     ordinary(plist)
     info = plistlib.loads(plist.read_bytes())
+    no_paid_metadata(info)
     for key, value in {"CFBundleIdentifier": APP_ID, "CFBundleName": NAME, "CFBundleExecutable": NAME, "CFBundleShortVersionString": version, "CFBundleVersion": number}.items():
         require(info.get(key) == value, "Unexpected bundle " + key)
     require(not list(app.rglob("InfoPlist.strings")), "Localized InfoPlist overrides require separate review")
@@ -416,6 +433,7 @@ def candidate(root, revision, runner=None, environment=None, environment_profile
             runners = [b for b in blocks if b["target"] == "Runner"]
             require(len(runners) == 1 and runners[0]["action"] == "build", "Missing/ambiguous Runner build settings")
             settings = runners[0]["settings"]
+            no_paid_metadata(settings)
             required_values = {"CONFIGURATION": "Release", "PRODUCT_BUNDLE_IDENTIFIER": APP_ID,
                                "PRODUCT_NAME": NAME, "EXECUTABLE_NAME": NAME,
                                "CODE_SIGN_INJECT_BASE_ENTITLEMENTS": "NO",

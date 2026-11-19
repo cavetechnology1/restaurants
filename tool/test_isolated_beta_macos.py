@@ -74,6 +74,9 @@ class FakeRunner:
                         "CODE_SIGN_INJECT_BASE_ENTITLEMENTS": "NO", "CODE_SIGN_IDENTITY": "-",
                         "CODE_SIGN_ENTITLEMENTS": "Runner/Release.entitlements", "MACOSX_DEPLOYMENT_TARGET": "12.0",
                         "SRCROOT": str(self.root / "macos"), "ENABLE_HARDENED_RUNTIME": "NO"}
+            if f.get("paid_empty_metadata"):
+                settings.update({key: "" for key in tool.PAID_METADATA_KEYS})
+            settings.update(f.get("paid_effective_metadata", {}))
             if f.get("base_injection"): settings["CODE_SIGN_INJECT_BASE_ENTITLEMENTS"] = "YES"
             if f.get("missing_injection"): settings.pop("CODE_SIGN_INJECT_BASE_ENTITLEMENTS")
             if f.get("effective_identity"): settings["PRODUCT_BUNDLE_IDENTIFIER"] = "canonical"
@@ -163,6 +166,9 @@ class FakeRunner:
                 defines.remove("FLUTTER_VERSION=3.47.6")
             if f.get("metadata_unknown"):
                 defines.append("FLUTTER_UNREVIEWED=value")
+            if f.get("paid_flag"):
+                defines[defines.index("CAVE_NATIVE_PAID_DELIVERY_ENABLED=false")] = "CAVE_NATIVE_PAID_DELIVERY_ENABLED=true"
+            defines += [key + "=" + value for key, value in f.get("paid_generated_metadata", {}).items()]
             values = {"FLUTTER_APPLICATION_PATH": str(self.root), "FLUTTER_TARGET": "lib/qa_main.dart" if f.get("target") else "lib/main.dart", "FLUTTER_BUILD_NAME": "1.2.3", "FLUTTER_BUILD_NUMBER": "9", "FLUTTER_BUILD_DIR": "build", "DART_DEFINES": ",".join(base64.b64encode(x.encode()).decode() for x in defines)}
             generated.write_text("\n".join(k + "=" + v for k, v in values.items()))
             if "--config-only" in args:
@@ -187,6 +193,9 @@ class FakeRunner:
             (aot.parent.parent / "Current").symlink_to("A")
             (aot.parents[2] / "App").symlink_to("Versions/Current/App")
             info = {"CFBundleIdentifier": "technology.cave.foreign" if f.get("identity") else tool.APP_ID, "CFBundleName": tool.NAME, "CFBundleExecutable": tool.NAME, "CFBundleShortVersionString": "1.2.3", "CFBundleVersion": "99" if f.get("version") else "9", "LSMinimumSystemVersion": "12.0"}
+            if f.get("paid_empty_metadata"):
+                info.update({key: "" for key in tool.PAID_METADATA_KEYS})
+            info.update(f.get("paid_bundle_metadata", {}))
             (app / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
             if f.get("absolute_internal"):
                 (app / "absolute").symlink_to(native)
@@ -292,6 +301,52 @@ class CandidateTests(unittest.TestCase):
                     self.attempt(env={"CPATH": "private-allowed", key: value}, environment_profile="managed-build")
                 self.assertEqual(self.runner.records, [])
                 self.assertNotIn("private-", str(caught.exception))
+
+    def test_ten_explicit_off_flags_include_paid_delivery(self):
+        result = self.attempt(paid_empty_metadata=True)
+        self.assertEqual(len(tool.FLAGS), 10)
+        self.assertIn("CAVE_NATIVE_PAID_DELIVERY_ENABLED=false", result["defines"])
+        commands = [record["command"] for record in self.runner.records
+                    if [Path(record["command"][0]).name, *record["command"][1:3]] == ["flutter", "build", "macos"]]
+        self.assertEqual(len(commands), 2)
+        for command in commands:
+            self.assertIn("--dart-define=CAVE_NATIVE_PAID_DELIVERY_ENABLED=false", command)
+
+    def test_enabled_paid_flag_refuses_before_compile(self):
+        self.refused(paid_flag=True)
+        self.assertTrue(self.runner.prepared)
+        self.assertFalse(self.runner.built)
+
+    def _paid_metadata_matrix(self, fault, keys, values):
+        import shutil
+        original = self.root
+        for key in keys:
+            for value in values:
+                with self.subTest(key=key, value=value), tempfile.TemporaryDirectory(prefix="paid_beta_guard_") as temporary:
+                    self.root = Path(temporary).resolve() / "candidate"
+                    shutil.copytree(original, self.root)
+                    try:
+                        self.refused(**{fault: {key: value}})
+                        self.assertTrue(self.runner.prepared)
+                        self.assertEqual(self.runner.built, fault == "paid_bundle_metadata")
+                        # Refusal never rewrites a foreign artifact or publishes acceptance.
+                        if self.runner.built:
+                            info = plistlib.loads((self.root / "build/macos/Build/Products/Release" / (tool.NAME + ".app/Contents/Info.plist")).read_bytes())
+                            self.assertEqual(info[key], value)
+                        self.assertEqual((self.root / "sentinel").read_bytes(), b"outside must remain")
+                    finally:
+                        self.root = original
+
+    def test_dormant_paid_trust_or_digest_defines_even_empty_refuse(self):
+        self._paid_metadata_matrix("paid_generated_metadata", (
+            "CAVE_NATIVE_PAID_TRUST_MANIFEST", "CAVE_POS_PAID_DELIVERY_ACCEPTANCE_SHA256",
+            "CAVE_RESTAURANTS_PAID_DELIVERY_ACCEPTANCE_SHA256"), ("", "public-unapproved-value"))
+
+    def test_effective_paid_metadata_refuses_before_native_compile(self):
+        self._paid_metadata_matrix("paid_effective_metadata", tool.PAID_METADATA_KEYS, ("public-unapproved-value",))
+
+    def test_actual_bundle_paid_metadata_refuses_without_overwriting_it(self):
+        self._paid_metadata_matrix("paid_bundle_metadata", tool.PAID_METADATA_KEYS, ("public-unapproved-value",))
 
     def test_default_profile_provenance(self):
         self.assertEqual(self.attempt()["environmentPolicy"], {"profile": "strict", "discardedKeyNames": []})

@@ -14,3 +14,9 @@ PRODUCT_BUNDLE_IDENTIFIER = $(CAVE_RESTAURANTS_APP_ID)
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 Cave. All rights reserved.
+
+// Public expected signing identity for the separately qualified paid lane.
+// Empty defaults never open custody. These are NOT signing credentials and do
+// not add entitlements; a reviewed customer signing profile must supply both.
+CAVE_PAID_APPLICATION_IDENTIFIER =
+CAVE_PAID_KEYCHAIN_ACCESS_GROUP =

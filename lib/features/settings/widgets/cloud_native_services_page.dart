@@ -1,37 +1,40 @@
+import '../../../core/auth/permissions.dart';
+import 'cloud_paid_benefits_card.dart';
 import 'package:flutter/material.dart';
-import '../../../core/services/cloud_native_runtime.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/providers/providers.dart';
 import 'pos_services_page.dart';
 
-/// Actual settings route, with a default-off explicit Cloud composition.
-class CloudNativeServicesPage extends StatefulWidget {
+/// Optional Cloud session belongs to the application, not a Settings route.
+/// Default builds still construct no runtime and perform no Cloud/custody IO.
+class CloudNativeServicesPage extends ConsumerWidget {
   const CloudNativeServicesPage({super.key});
   @override
-  State<CloudNativeServicesPage> createState() =>
-      _CloudNativeServicesPageState();
-}
-
-class _CloudNativeServicesPageState extends State<CloudNativeServicesPage> {
-  CloudNativeRuntime? runtime;
-  @override
-  void initState() {
-    super.initState();
-    if (CloudNativeSetupPolicy.enabled) {
-      runtime = CloudNativeRuntime(
-        product: 'restaurants',
-        profile: CloudNativeSetupPolicy.profile,
-      );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final runtime = ref.read(cloudNativeRuntimeProvider);
+    final paid = ref.read(cloudPaidRuntimeProvider);
+    final auth = ref.read(authServiceProvider);
+    final local = ref.watch(currentUserProvider);
+    bool localCurrent() {
+      try {
+        return identical(local, ref.read(currentUserProvider)) &&
+            roleCan(local?.role, Permission.manageAccountAndCloud);
+      } catch (_) {
+        return false;
+      }
     }
-  }
 
-  @override
-  void dispose() {
-    runtime?.dispose();
-    super.dispose();
+    return PosServicesPage(
+      cloudWorkspace: runtime?.access,
+      openCloudCheckout: runtime?.openCheckout,
+      preserveCloudSession: true,
+      paidAuthority: paid.authority,
+      paidDelivery: runtime?.paidDelivery,
+      employeeCount: () => countActiveLocalEmployees(auth),
+      paidContextCurrent: localCurrent,
+      paidContextKey: local,
+      employeeActivationSupport: paid.support,
+      paidManagement: runtime?.paidManagement,
+    );
   }
-
-  @override
-  Widget build(BuildContext context) => PosServicesPage(
-    cloudWorkspace: runtime?.access,
-    openCloudCheckout: runtime?.openCheckout,
-  );
 }

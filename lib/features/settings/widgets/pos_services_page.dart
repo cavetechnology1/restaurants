@@ -1,3 +1,8 @@
+import '../../../core/services/cloud_paid_management.dart';
+import '../../../core/services/cloud_paid_runtime.dart'
+    show CloudPaidCapability;
+import '../../../core/services/cloud_paid_authority.dart';
+import '../../../core/services/cloud_paid_delivery.dart';
 import 'package:flutter/material.dart';
 import 'package:cave_restaurants/core/l10n/app_localizations.dart';
 import 'settings_shared.dart';
@@ -25,12 +30,28 @@ class PosServicesPage extends ConsumerWidget {
     this.openCloudCheckout,
     this.cloudJourney,
     this.cloudSessionGeneration,
+    this.preserveCloudSession = false,
+    this.paidAuthority,
+    this.paidDelivery,
+    this.employeeCount,
+    this.paidContextCurrent,
+    this.paidContextKey,
+    this.employeeActivationSupport,
+    this.paidManagement,
   });
   final CloudProductAccess? cloudAccess;
   final CloudWorkspaceAccess? cloudWorkspace;
   final Future<bool> Function(Uri)? openCloudCheckout;
   final CloudPlanJourney? cloudJourney;
   final Object? cloudSessionGeneration;
+  final bool preserveCloudSession;
+  final CloudPaidAuthority? paidAuthority;
+  final CloudPaidDelivery? paidDelivery;
+  final Future<int> Function()? employeeCount;
+  final bool Function()? paidContextCurrent;
+  final Object? paidContextKey;
+  final Future<CloudPaidCapability> Function()? employeeActivationSupport;
+  final CloudPaidManagement? paidManagement;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -81,6 +102,14 @@ class PosServicesPage extends ConsumerWidget {
             cloudWorkspace != null
                 ? CloudWorkspaceCard(
                   access: cloudWorkspace!,
+                  paidAuthority: paidAuthority,
+                  paidDelivery: paidDelivery,
+                  employeeCount: employeeCount,
+                  paidContextCurrent: paidContextCurrent,
+                  paidContextKey: paidContextKey,
+                  employeeActivationSupport: employeeActivationSupport,
+                  paidManagement: paidManagement,
+                  cancelOnDispose: !preserveCloudSession,
                   openCheckout: openCloudCheckout,
                 )
                 : CloudAccountsConnectionCard(access: cloudAccess)

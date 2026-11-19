@@ -1858,8 +1858,8 @@ const translationsAr = <String, String>{
   'setupStep_type': 'ماذا تبيع؟',
   'setupStep_typeBody': 'اختر نوع عملك وسنضيف لك فئات جاهزة.',
   'setupStep_typeAction': '',
-  'setupStep_shop': 'أضف اسم المتجر ورقم الهاتف',
-  'setupStep_shopBody': 'يُطبعان على كل إيصال.',
+  'setupStep_shop': 'أضف اسم المطعم',
+  'setupStep_shopBody': 'يظهر اسم المطعم على الإيصالات. رقم الهاتف اختياري في الإعدادات.',
   'setupStep_shopAction': 'فتح',
   'setupStep_products': 'أضف {count} منتجات',
   'setupStep_productsBody': 'أو امسح الباركود لإضافتها أثناء البيع.',
@@ -2296,4 +2296,6 @@ const translationsAr = <String, String>{
   'cashTenderChangeMismatch': 'لا يطابق الباقي المحدد المبلغ المستحق. اختر عملة أخرى للباقي أو عدّل المبلغ المستلم.',
   'cardPaymentRecordTitle': 'تسجيل دفعة مؤكدة على جهاز الدفع',
   'cardPaymentRecordBody': 'تحقّق من العملية الأصلية على جهاز الدفع قبل تسجيلها. هذا التطبيق لا يخصم من البطاقة.',
+  'historyCustomerReference': 'العميل رقم {id}',
+  'historyCustomerCurrentName': 'اسم العميل الحالي',
 };

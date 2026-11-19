@@ -111,9 +111,9 @@ class _SetupChecklistState extends ConsumerState<SetupChecklist> {
     final steps = DesktopSetupStep.of(
       hasBusinessType: (_type ?? '').isNotEmpty,
       categories: categories.length,
-      hasShopDetails:
-          (profile?.name ?? '').trim().isNotEmpty &&
-          (profile?.phone ?? '').trim().isNotEmpty,
+      // First-run setup requires a name; receipt contact details stay optional.
+      // Use the same saved-name rule before and after a fresh provider/DB read.
+      hasShopDetails: (profile?.name ?? '').trim().isNotEmpty,
       products: products.length,
       hasPrinter: (printer ?? '').isNotEmpty,
       sales: sales.length,

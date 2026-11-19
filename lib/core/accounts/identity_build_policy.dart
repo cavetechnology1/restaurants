@@ -1,3 +1,4 @@
+import '../services/cloud_paid_runtime.dart';
 import '../services/cloud_native_profile.dart';
 
 /// Optional native Cloud intent only. Preserves the existing non-Cloud product
@@ -12,6 +13,22 @@ abstract final class IdentityBuildPolicy {
     'CAVE_RESTAURANTS_CLOUD_ACCEPTANCE_SHA256',
   );
   static void verifyEntrypoint() {
+    if (CloudPaidBuildPolicy.requested) CloudPaidBuildPolicy.compiled();
+    if ((purpose == 'isolated-beta' ||
+            purpose == 'offline-customer' ||
+            const bool.fromEnvironment('CAVE_ISOLATED_BETA')) &&
+        (CloudPaidBuildPolicy.requested ||
+            CloudPaidBuildPolicy.manifest != '' ||
+            CloudPaidBuildPolicy.acceptanceDigest != '' ||
+            const String.fromEnvironment(
+                  'CAVE_POS_PAID_DELIVERY_ACCEPTANCE_SHA256',
+                ) !=
+                '')) {
+      throw UnsupportedError(
+        'Isolated/offline Restaurants forbids paid delivery configuration.',
+      );
+    }
+
     CloudNativeProfile profile;
     try {
       profile = CloudNativeProfile.compiled;

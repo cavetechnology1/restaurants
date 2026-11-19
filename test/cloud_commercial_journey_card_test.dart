@@ -339,12 +339,30 @@ void main() {
     await settle(tester);
   }
 
+  Future<void> acknowledge(WidgetTester tester) async {
+    await tap(tester, 'commercial-confirm-ack');
+    if (find
+        .byKey(const Key('commercial-confirm-local-ack'))
+        .evaluate()
+        .isNotEmpty) {
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const Key('commercial-confirm-submit')),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tap(tester, 'commercial-confirm-local-ack');
+    }
+  }
+
   Future<void> confirm(WidgetTester tester) async {
     final button = tester.widget<FilledButton>(
       find.byKey(const Key('commercial-confirm-submit')),
     );
     expect(button.onPressed, isNull);
-    await tap(tester, 'commercial-confirm-ack');
+    await acknowledge(tester);
     await tap(tester, 'commercial-confirm-submit');
     await settle(tester);
   }
@@ -460,7 +478,7 @@ void main() {
       gateway.sessionGeneration = 'session_B';
       await mount(tester, session: 'session_B');
       await tester.pumpAndSettle();
-      await tap(tester, 'commercial-confirm-ack');
+      await acknowledge(tester);
       await tap(tester, 'commercial-confirm-submit');
       await settle(tester);
       expect(

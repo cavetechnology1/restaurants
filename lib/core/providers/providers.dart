@@ -1,3 +1,5 @@
+import '../services/cloud_paid_runtime.dart';
+import '../services/cloud_native_runtime.dart';
 import 'package:uuid/uuid.dart';
 import "package:cave_restaurants/core/services/restaurant_product.dart";
 import 'package:cave_restaurants/core/services/pos_product_boundary.dart';
@@ -43,7 +45,33 @@ import 'package:cave_restaurants/core/services/platform_theme.dart';
 
 // ── Service singletons ──────────────────────
 
-final authServiceProvider = Provider((_) => AuthService());
+// These providers are app-scoped (not autoDispose). Merely reading an inert
+// authority does not open Settings, Accounts, custody, SQLite or a connection.
+final cloudPaidRuntimeProvider = Provider<CloudPaidRuntime>((ref) {
+  final runtime = CloudPaidBuildPolicy.compiled();
+  ref.onDispose(runtime.dispose);
+  return runtime;
+});
+final localLicenseServiceProvider = Provider<LicenseService>((ref) {
+  final authority = ref.read(cloudPaidRuntimeProvider).authority;
+  return LicenseService(
+    paidAllowance:
+        authority.enabled || LicenseService.cloudLane ? authority : null,
+  );
+});
+final cloudNativeRuntimeProvider = Provider<CloudNativeRuntime?>((ref) {
+  if (!CloudNativeSetupPolicy.enabled) return null;
+  final runtime = CloudNativeRuntime(
+    product: 'restaurants',
+    profile: CloudNativeSetupPolicy.profile,
+    paidAuthority: ref.read(cloudPaidRuntimeProvider).authority,
+  );
+  ref.onDispose(runtime.dispose);
+  return runtime;
+});
+final authServiceProvider = Provider(
+  (ref) => AuthService(license: ref.read(localLicenseServiceProvider)),
+);
 final productServiceProvider = Provider(
   (ref) => ProductService(ref.read(cloudSyncServiceProvider)),
 );
@@ -772,8 +800,8 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
 
 /// Signed local allowances, including the permanent Free fallback.
 final localCapacityProvider = FutureProvider<Map<String, int?>>((ref) async {
-  ref.watch(posLicenseProvider);
-  return LicenseService().localLimits();
+  if (!LicenseService.cloudLane) ref.watch(posLicenseProvider);
+  return ref.read(localLicenseServiceProvider).localLimits();
 });
 
 final cloudCapacityProvider = FutureProvider<Map<String, dynamic>?>((

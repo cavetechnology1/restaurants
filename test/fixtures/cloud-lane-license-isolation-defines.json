@@ -1,0 +1,8 @@
+{
+  "CAVE_RESTAURANTS_BUILD_PURPOSE": "cloud-customer",
+  "CAVE_RESTAURANTS_CLOUD_ACCEPTANCE_SHA256": "2222222222222222222222222222222222222222222222222222222222222222",
+  "CAVE_NATIVE_CLOUD_SETUP_ENABLED": "true",
+  "CAVE_NATIVE_CLOUD_MODE": "qualified-release",
+  "CAVE_NATIVE_CLOUD_PROFILE": "{\"schema\":1,\"mode\":\"qualified-release\",\"target\":{\"schema\":1,\"project\":\"fictional-cloud\",\"database\":\"(default)\",\"namespace\":\"cloud_tenant_sets/cloud_lane_license_isolation\",\"publicOrigin\":\"https://cloud.example.test\",\"accountsOrigin\":\"https://accounts.example.test\",\"accountsAudience\":\"https://receiver.example.test\",\"protocol\":\"cave-cloud-commercial-v1\"},\"targetBinding\":\"2d9af69070070329ea7f29c4087f5e52ebadb16f3bf80a1f27a5586f031b1e45\",\"qualificationSha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"}",
+  "CAVE_NATIVE_PAID_DELIVERY_ENABLED": "false"
+}

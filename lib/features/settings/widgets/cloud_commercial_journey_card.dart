@@ -1,3 +1,5 @@
+import '../../../core/services/cloud_paid_runtime.dart'
+    show CloudPaidCapability;
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -14,11 +16,19 @@ class CloudCommercialJourneyCard extends StatefulWidget {
     this.sessionGeneration,
     this.organizationName,
     this.openCheckout,
+    this.cancelOnDispose = true,
+    this.employeeActivationSupport,
+    this.localContextCurrent,
+    this.localContextKey,
   });
   final CloudCommercialJourney? journey;
   final Object? sessionGeneration;
   final String? organizationName;
   final Future<bool> Function(Uri)? openCheckout;
+  final bool cancelOnDispose;
+  final Future<CloudPaidCapability> Function()? employeeActivationSupport;
+  final bool Function()? localContextCurrent;
+  final Object? localContextKey;
 
   @override
   State<CloudCommercialJourneyCard> createState() =>
@@ -47,8 +57,17 @@ class _CloudCommercialJourneyCardState
   bool get showing =>
       connected && loaded && displayedSession == journey!.sessionGeneration;
   bool get busy => working || confirming || journey?.busy == true;
+  bool get localCurrent {
+    try {
+      return widget.localContextCurrent?.call() ?? true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   bool get writable =>
       showing &&
+      localCurrent &&
       journey!.canManage &&
       !busy &&
       !snapshotsStale &&
@@ -102,11 +121,18 @@ class _CloudCommercialJourneyCardState
   @override
   void didUpdateWidget(covariant CloudCommercialJourneyCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.journey != widget.journey ||
-        oldWidget.sessionGeneration != widget.sessionGeneration) {
+    final scopeChanged =
+        oldWidget.journey != widget.journey ||
+        oldWidget.sessionGeneration != widget.sessionGeneration;
+    if (scopeChanged ||
+        !identical(oldWidget.localContextKey, widget.localContextKey)) {
       generation++;
       expiry?.cancel();
-      oldWidget.journey?.cancel();
+      if (scopeChanged) {
+        oldWidget.journey?.cancel();
+      } else {
+        oldWidget.journey?.interruptPending();
+      }
       working = confirming = loaded = false;
       displayedSession = null;
       feedback = null;
@@ -118,7 +144,11 @@ class _CloudCommercialJourneyCardState
   void dispose() {
     generation++;
     expiry?.cancel();
-    widget.journey?.cancel();
+    if (widget.cancelOnDispose) {
+      widget.journey?.cancel();
+    } else {
+      widget.journey?.interruptPending();
+    }
     super.dispose();
   }
 
@@ -127,7 +157,8 @@ class _CloudCommercialJourneyCardState
       generation == stamp &&
       identical(j, widget.journey) &&
       connected &&
-      j.sessionGeneration == session;
+      j.sessionGeneration == session &&
+      localCurrent;
 
   Future<void> run(
     Future<void> Function(CloudCommercialJourney) action, {
@@ -284,6 +315,28 @@ class _CloudCommercialJourneyCardState
             label: Text(label),
           );
 
+  String localActivationNotice(CloudPaidCapability capability) {
+    final state = switch (capability) {
+      CloudPaidCapability.disabled => t(
+        'Additional employee activation is disabled in this edition.',
+        'تفعيل الموظفين الإضافيين غير مفعّل في هذا الإصدار.',
+      ),
+      CloudPaidCapability.unsupported => t(
+        'Additional employee activation is unsupported on this computer.',
+        'تفعيل الموظفين الإضافيين غير مدعوم على هذا الكمبيوتر.',
+      ),
+      CloudPaidCapability.unqualified => t(
+        'Local employee activation has not been qualified on this computer.',
+        'لم تُعتمد إمكانية تفعيل الموظفين على هذا الكمبيوتر.',
+      ),
+      CloudPaidCapability.unavailable => t(
+        'Local employee activation could not be checked.',
+        'تعذّر التحقق من إمكانية تفعيل الموظفين على هذا الكمبيوتر.',
+      ),
+    };
+    return '$state ${t('A payment can still collect money, but it does not enable or extend an additional employee allowance here. That requires qualified signed delivery for this exact installation. Existing staff and free offline work remain available.', 'قد يُحصّل الدفع مبلغاً، لكنه لا يفعّل العدد الإضافي للموظفين هنا ولا يمدد مدته. يتطلب ذلك تفعيلًا موثّقًا لهذا التثبيت نفسه. يبقى الموظفون الحاليون والعمل المجاني دون اتصال متاحين.')}';
+  }
+
   Future<void> confirm({
     required String title,
     required List<String> terms,
@@ -292,6 +345,7 @@ class _CloudCommercialJourneyCardState
     required Future<void> Function(CloudCommercialJourney) action,
     required String success,
     bool recovery = false,
+    bool purchase = false,
   }) async {
     final j = journey;
     if (j == null ||
@@ -302,14 +356,25 @@ class _CloudCommercialJourneyCardState
       return;
     }
     final stamp = generation, session = j.sessionGeneration;
-    confirming = true;
+    setState(() => confirming = true);
     bool accepted = false;
+    var capability = CloudPaidCapability.unqualified;
     try {
+      if (purchase) {
+        try {
+          capability = await (widget.employeeActivationSupport?.call() ??
+                  Future.value(CloudPaidCapability.unqualified))
+              .timeout(const Duration(seconds: 4));
+        } catch (_) {
+          capability = CloudPaidCapability.unavailable;
+        }
+        if (!mounted || !current(j, stamp, session) || !sameTarget()) return;
+      }
       accepted =
           await showDialog<bool>(
             context: context,
             builder: (dialog) {
-              bool checked = false;
+              bool checked = false, localAcknowledged = false;
               return StatefulBuilder(
                 builder:
                     (dialog, update) => AlertDialog(
@@ -328,6 +393,34 @@ class _CloudCommercialJourneyCardState
                                 ),
                               const Divider(),
                               Text(explanation),
+                              if (purchase) ...[
+                                const SizedBox(height: 12),
+                                Text(
+                                  localActivationNotice(capability),
+                                  key: const Key(
+                                    'commercial-local-activation-notice',
+                                  ),
+                                ),
+                                CheckboxListTile(
+                                  key: const Key(
+                                    'commercial-confirm-local-ack',
+                                  ),
+                                  contentPadding: EdgeInsets.zero,
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
+                                  value: localAcknowledged,
+                                  onChanged:
+                                      (value) => update(
+                                        () => localAcknowledged = value == true,
+                                      ),
+                                  title: Text(
+                                    t(
+                                      'I understand payment does not activate extra employees on this computer.',
+                                      'أفهم أن الدفع لا يفعّل موظفين إضافيين على هذا الكمبيوتر.',
+                                    ),
+                                  ),
+                                ),
+                              ],
                               CheckboxListTile(
                                 key: const Key('commercial-confirm-ack'),
                                 contentPadding: EdgeInsets.zero,
@@ -356,7 +449,7 @@ class _CloudCommercialJourneyCardState
                         FilledButton(
                           key: const Key('commercial-confirm-submit'),
                           onPressed:
-                              checked
+                              checked && (!purchase || localAcknowledged)
                                   ? () => Navigator.pop(dialog, true)
                                   : null,
                           child: Text(t('Confirm', 'تأكيد')),
@@ -368,7 +461,7 @@ class _CloudCommercialJourneyCardState
           ) ==
           true;
     } finally {
-      confirming = false;
+      if (mounted && generation == stamp) setState(() => confirming = false);
     }
     if (!accepted || !current(j, stamp, session) || !sameTarget()) return;
     await run(action, success: success);
@@ -388,8 +481,10 @@ class _CloudCommercialJourneyCardState
     '${t('Organization', 'المؤسسة')}: ${p.organization}',
     '${t('Subscription', 'الاشتراك')}: ${p.subscription}',
     '${t('Payment request', 'طلب الدفع')}: ${p.order}',
+    '${t('Installation', 'التثبيت')}: ${p.instance}',
   ];
   Future<void> prepare(CloudCommercialSubscription s) => confirm(
+    purchase: true,
     title: t('Prepare payment request?', 'إعداد طلب الدفع؟'),
     terms: subscriptionTerms(s),
     explanation: t(
@@ -423,6 +518,7 @@ class _CloudCommercialJourneyCardState
     success: t('Subscription change recorded.', 'سُجّل تغيير الاشتراك.'),
   );
   Future<void> checkout(CloudCommercialPayment p) => confirm(
+    purchase: true,
     title: t('Request Whish payment link?', 'طلب رابط دفع ويش؟'),
     terms: paymentTerms(p),
     explanation: t(
@@ -437,6 +533,7 @@ class _CloudCommercialJourneyCardState
     ),
   );
   Future<void> renew(CloudCommercialPayment p) => confirm(
+    purchase: true,
     title: t('Prepare the next period?', 'إعداد الفترة التالية؟'),
     terms: paymentTerms(p),
     explanation: t(

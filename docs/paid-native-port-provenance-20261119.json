@@ -1,0 +1,537 @@
+{
+  "schema": 1,
+  "sourceProduct": "pos",
+  "targetProduct": "restaurants",
+  "sourceBaseCommit": "3809212362b5e73a59a9667542fab52967fd9a7f",
+  "targetBaseCommit": "3ffde13f123219b822b156b92d9eb0313ca445ed",
+  "sourceState": "Uncommitted reviewed native paid source and tests. Exact current per-file hashes bind the port; these are not claimed as committed source.",
+  "sourceReviewSnapshotSha256": "f5db2c3acae738ffba1483502a374bea0d61e2b857478b712effebdd8f4eda46",
+  "review": "The initial 27-path core review, later root clock/nonce review and exact 20-file management review are distinct historical checkpoints. Current mappings include their approved follow-ups, read-only capability, nonce/time hardening, account pause durability and management/terminal recovery. Final cross-language19d pairing and source tests are recorded separately.",
+  "productionActivation": false,
+  "persistentCustodyQualified": false,
+  "mappings": [
+    {
+      "source": "lib/core/services/cloud_paid_authority.dart",
+      "sourceSha256": "3071ba329db35e36a98d4d4e74dd5d854ec919094a91b5c6212729529c8f12b5",
+      "target": "lib/core/services/cloud_paid_authority.dart",
+      "targetSha256": "3071ba329db35e36a98d4d4e74dd5d854ec919094a91b5c6212729529c8f12b5",
+      "adaptation": "Byte-identical generic contract."
+    },
+    {
+      "source": "lib/core/services/cloud_paid_delivery.dart",
+      "sourceSha256": "5848d877ef11cfa81a848af2a062c11e861689a3e5ddb98080bbd12fe140c82a",
+      "target": "lib/core/services/cloud_paid_delivery.dart",
+      "targetSha256": "5848d877ef11cfa81a848af2a062c11e861689a3e5ddb98080bbd12fe140c82a",
+      "adaptation": "Byte-identical generic contract."
+    },
+    {
+      "source": "lib/core/services/cloud_paid_device_store.dart",
+      "sourceSha256": "970d90136f93da00e8ff62a2a1201704d6a3d8c00dc66b22b1ad95e367956a1e",
+      "target": "lib/core/services/cloud_paid_device_store.dart",
+      "targetSha256": "970d90136f93da00e8ff62a2a1201704d6a3d8c00dc66b22b1ad95e367956a1e",
+      "adaptation": "Byte-identical generic contract."
+    },
+    {
+      "source": "lib/core/services/cloud_paid_gateway.dart",
+      "sourceSha256": "bb16b72580b19e2eff360831f04856c19c7cadec9e8fd608989aee12735384fa",
+      "target": "lib/core/services/cloud_paid_gateway.dart",
+      "targetSha256": "bb16b72580b19e2eff360831f04856c19c7cadec9e8fd608989aee12735384fa",
+      "adaptation": "Byte-identical generic contract."
+    },
+    {
+      "source": "lib/core/services/cloud_paid_lease_v3.dart",
+      "sourceSha256": "c769879786e2447f79460160db7eaf06c6db300e7f28874a1367ebab3734fcce",
+      "target": "lib/core/services/cloud_paid_lease_v3.dart",
+      "targetSha256": "c769879786e2447f79460160db7eaf06c6db300e7f28874a1367ebab3734fcce",
+      "adaptation": "Byte-identical generic contract."
+    },
+    {
+      "source": "lib/core/services/cloud_paid_runtime.dart",
+      "sourceSha256": "adcde3823ed9eecc0cd56bbcb650ec7b8c1d73a63be9565aa56a99c741df30a9",
+      "target": "lib/core/services/cloud_paid_runtime.dart",
+      "targetSha256": "688b7bd9aa1a1cea60a1dd1e162510ec112977ad261decdb9cd74fe0793cca2b",
+      "adaptation": "Own Restaurants purpose, paid evidence and native product; generic policy/bounds retained."
+    },
+    {
+      "source": "lib/core/services/cloud_native_runtime.dart",
+      "sourceSha256": "e0374cfa631309b1be8311046660cede5d88b4e82aafb1eb8f1ee5b0b592a1f5",
+      "target": "lib/core/services/cloud_native_runtime.dart",
+      "targetSha256": "744c971f4a0896ef33479fd22dc49c4cb45611094887a9bffef879929f8f4073",
+      "adaptation": "Verified baseline matches normalized POS; exact paid hooks applied, own product evidence preserved."
+    },
+    {
+      "source": "lib/core/services/cloud_workspace_access.dart",
+      "sourceSha256": "6519997faea2aaa3e3bcc20a9760202ed685f76fcb3c5cba9de939c0470d6791",
+      "target": "lib/core/services/cloud_workspace_access.dart",
+      "targetSha256": "6519997faea2aaa3e3bcc20a9760202ed685f76fcb3c5cba9de939c0470d6791",
+      "adaptation": "Verified baseline matches normalized POS; exact paid hooks applied, own product evidence preserved."
+    },
+    {
+      "source": "lib/core/providers/providers.dart",
+      "sourceSha256": "04b0c20200951f00c1ed279433769c6bddd51bbb118a855949a48e7239172f51",
+      "target": "lib/core/providers/providers.dart",
+      "targetSha256": "67513b838e15f55ca9f694d4b4bf77e0ddba403ecce0fe5dd4ec6358939a40e4",
+      "adaptation": "Only appwide paid/native/shared AuthService provider block; preserve every Restaurant table/recipe/role provider."
+    },
+    {
+      "source": "lib/core/services/license_service.dart",
+      "sourceSha256": "5807142b3ff28c1b5af96e65182a3b581eebe6c7bcf0f6c5fdd4ade93f0bfb96",
+      "target": "lib/core/services/license_service.dart",
+      "targetSha256": "a225d115ab90a6743b3a3cd5a5cb532ec52ec0eb0bfb43781fa7df3ef202ed0b",
+      "adaptation": "Only optional finite paid allowance injection/free shortcut; preserve Restaurant verification-key defaults and all legacy semantics."
+    },
+    {
+      "source": "lib/core/accounts/identity_build_policy.dart",
+      "sourceSha256": "0003bec706de86af540ce78a33379bb8cee7ab773fdb375849bd1d0598909ef5",
+      "target": "lib/core/accounts/identity_build_policy.dart",
+      "targetSha256": "87aff9ab6e1e5fb90fa4663ea5c10285e939c52c33d4793762b897915837d110",
+      "adaptation": "Preserve existing Restaurant build lanes; own paid configuration validation and explicit beta/offline closed guard only. Standard Dart formatting after product-specific adaptation."
+    },
+    {
+      "source": "lib/core/services/isolated_beta_runtime.dart",
+      "sourceSha256": "2f277808cbb8571cb14b799d1da707a809d07a4b86b256be53d01c176fd44e9a",
+      "target": "lib/core/services/isolated_beta_runtime.dart",
+      "targetSha256": "8f057d3460a22ff88980aafd94f840aa3e7bf93f3f256848ecf5b431002b15c3",
+      "adaptation": "Add paid incompatible material only; retain Restaurant bundle/database/path/secondary-window isolation. Standard Dart formatting after product-specific adaptation."
+    },
+    {
+      "source": "macos/Runner/CloudPaidDeviceStore.swift",
+      "sourceSha256": "d09ee24679d83b54a08bd330eb77947be93412d5c5a90814568322da8defa9a8",
+      "target": "macos/Runner/CloudPaidDeviceStore.swift",
+      "targetSha256": "d09ee24679d83b54a08bd330eb77947be93412d5c5a90814568322da8defa9a8",
+      "adaptation": "Byte-identical generic custody."
+    },
+    {
+      "source": "macos/Runner/CloudPaidDeviceChannel.swift",
+      "sourceSha256": "1d8826a9c35e12e037752f16e3275f54d89a41e7ff659d5cb935bb1d30c9c4b6",
+      "target": "macos/Runner/CloudPaidDeviceChannel.swift",
+      "targetSha256": "6d08ee09a9ae22e10d572f0e06395c1eeb2a56c0eaccf08ecb2cd660aa43a60e",
+      "adaptation": "Channel prefix and plugin product are Restaurants; no secondary-engine mount."
+    },
+    {
+      "source": "macos/Runner/MainFlutterWindow.swift",
+      "sourceSha256": "8e026c0b2a0e2fdc45bf306b4a1e2ab5dda5cdc13fda49094e051bae311c8532",
+      "target": "macos/Runner/MainFlutterWindow.swift",
+      "targetSha256": "95382a38e84ee7990cda6eebff0b2d626d2800b7a73887545386726c54e16835",
+      "adaptation": "One main-engine plugin registration only; preserve Restaurant secondary/kitchen window handling."
+    },
+    {
+      "source": "macos/Runner/Configs/AppInfo.xcconfig",
+      "sourceSha256": "5d32add88c8df27f004663fc0c62aaabfb8b9ec6aa77d111e16a89604b54f5e2",
+      "target": "macos/Runner/Configs/AppInfo.xcconfig",
+      "targetSha256": "d0ccfb261c1bc143e84ec9e79122f937f4c51c0ffed69091c312f15b26cf01c3",
+      "adaptation": "Append only empty public signing expectations; Restaurant name/bundle settings unchanged."
+    },
+    {
+      "source": "macos/Runner/Info.plist",
+      "sourceSha256": "79f13c8198f2a2edb5c0126296e20e7d990e7ee8dfed9a906f4a75907ea03dff",
+      "target": "macos/Runner/Info.plist",
+      "targetSha256": "79f13c8198f2a2edb5c0126296e20e7d990e7ee8dfed9a906f4a75907ea03dff",
+      "adaptation": "Same two empty signed public expectations; preserve product bundle identity and entitlements."
+    },
+    {
+      "source": "macos/Runner.xcodeproj/project.pbxproj",
+      "sourceSha256": "2af593b1db6dd1688656faec45464b0f73e3e790ecf79b9a46b64481c92457f2",
+      "target": "macos/Runner.xcodeproj/project.pbxproj",
+      "targetSha256": "4954bae0a0c49c7597b687e5122af9d070d226b4d892fbc43da83825c4dc5095",
+      "adaptation": "Only native source references/build inputs; no target/signing/entitlement modification."
+    },
+    {
+      "source": "test/cloud_paid_lease_v3_test.dart",
+      "sourceSha256": "2b0d49cdaea885be8fb2f6267d81cf30c69d272e743bdf7711b0ecfe6169a16e",
+      "target": "test/cloud_paid_lease_v3_test.dart",
+      "targetSha256": "261311650855ed0e29590a734e25019bb59816e8afa9471f069861695ba94633",
+      "adaptation": "Package namespace/product framing only; shared contract unchanged."
+    },
+    {
+      "source": "test/cloud_paid_delivery_test.dart",
+      "sourceSha256": "53f5ed2cbc53314884ad27b426ab0e91aa5f0954065ebec19217b219bf06872f",
+      "target": "test/cloud_paid_delivery_test.dart",
+      "targetSha256": "a23096818acb293b3cc57d21c812d0e80f9de288345baadebd5d6451f78a6fd8",
+      "adaptation": "Package namespace/product framing only; shared contract unchanged."
+    },
+    {
+      "source": "test/cloud_paid_employee_service_test.dart",
+      "sourceSha256": "b3fc0bc34f6477eb2b2e34bbd2a95664562830cdd3d0b1d6785af9be52e01588",
+      "target": "test/cloud_paid_employee_service_test.dart",
+      "targetSha256": "c41309472663219ea5a5e40f3d74078203ab8210dc8fdce37622280c62477d43",
+      "adaptation": "Package namespace/product framing only; shared contract unchanged."
+    },
+    {
+      "source": "test/cloud_paid_gateway_test.dart",
+      "sourceSha256": "746afb8fd783dd8d0664bf2b881274322bf01ca84f4a34b8e41c490066d63e9a",
+      "target": "test/cloud_paid_gateway_test.dart",
+      "targetSha256": "7cdf69d60d9089c30a5a0d7a544e8a927cd0d41a94a33e1b5e305b89c57d0634",
+      "adaptation": "Package namespace/product framing only; shared contract unchanged. Standard Dart formatting after product-specific adaptation."
+    },
+    {
+      "source": "test/cloud_paid_device_channel_test.dart",
+      "sourceSha256": "25d11a751f3d41ebd58bf79c5582461f7b9845602570ef79482a88861f30fbbd",
+      "target": "test/cloud_paid_device_channel_test.dart",
+      "targetSha256": "875c871acda15150ce25a9c27642d2f964249a378016872ef1fffce579494a97",
+      "adaptation": "Package namespace/product framing only; shared contract unchanged."
+    },
+    {
+      "source": "test/fixtures/cloud_paid_native_fixture.dart",
+      "sourceSha256": "fa216d8917e19df788609267fc3644558613ac2c3e702ba304941e95e8259797",
+      "target": "test/fixtures/cloud_paid_native_fixture.dart",
+      "targetSha256": "2d9c35cf601419c336f782c2aa180b317ffab5ab15c958ec58fbfa8c0ac70ad4",
+      "adaptation": "Package namespace/product framing only; shared contract unchanged. Standard Dart formatting after product-specific adaptation."
+    },
+    {
+      "source": "test/fixtures/cloud-paid-v3-pos.json",
+      "sourceSha256": "66ee0fdf52906ea83b80287fefc206f586a4606e64f05d9704912a0841eb958e",
+      "target": "test/fixtures/cloud-paid-v3-restaurants.json",
+      "targetSha256": "41c0273bb57592c4f1a37f87b3935b27207bd1f1f40c80a9ca2ae52bacb3c50c",
+      "adaptation": "Independent public-only golden generated by actual Cloud Restaurants retained-payment/enrollment/lease fixture; no private key serialized."
+    },
+    {
+      "source": "tool/cloud_paid_pairing_server.mjs",
+      "sourceSha256": "d7325b37dfa3684cc3f5e0a33d67a20ffe81517e3da6c3dfac8a16556f6b4df2",
+      "target": "tool/cloud_paid_pairing_server.mjs",
+      "targetSha256": "d7325b37dfa3684cc3f5e0a33d67a20ffe81517e3da6c3dfac8a16556f6b4df2",
+      "adaptation": "Fixture-only product framing and package adaptation; no production custody claim."
+    },
+    {
+      "source": "test/cloud_paid_pairing_test.dart",
+      "sourceSha256": "8b482e9cd5184e101a2b857cf24871956a0bc9efafd725cbfb180f504f8f6a24",
+      "target": "test/cloud_paid_pairing_test.dart",
+      "targetSha256": "67720e7f6774086457e24cca8d493ae97a8ea69dc79905f5493649cabdb69563",
+      "adaptation": "Fixture-only product framing and package adaptation; no production custody claim."
+    },
+    {
+      "source": "tool/paid_device_custody_fixture.swift",
+      "sourceSha256": "9a76243f8217c77e1f0c68aa885f6029fa51a4c522973a94eb8eaa792a3213d3",
+      "target": "tool/paid_device_custody_fixture.swift",
+      "targetSha256": "43c173381b55e2dd4dfedb18cb17bfe837b313743d86f0f26bb902af610733da",
+      "adaptation": "Fixture-only product framing and package adaptation; no production custody claim."
+    },
+    {
+      "source": "docs/cloud-paid-native-delivery.md",
+      "sourceSha256": "501df3281fc107ef365fa6c0709b7894d981ab82def2c82370cd0563889c2a8b",
+      "target": "docs/cloud-paid-native-delivery.md",
+      "targetSha256": "425b3509361fc72c3b7d8ad1093c8bf0f9ff89ce5d0f9e2c0bb008bd26595c10",
+      "adaptation": "Restaurant benefit/free core and own evidence key; source/OS history explicitly scoped."
+    },
+    {
+      "source": "lib/core/services/cloud_paid_management.dart",
+      "target": "lib/core/services/cloud_paid_management.dart",
+      "adaptation": "Byte-identical typed non-authority management coordinator; no local key reset or payment authority.",
+      "sourceSha256": "14f3edef76242bc7705263f9f6e5cec51d5090c6ca06b34af17c8bd7656c295e",
+      "targetSha256": "14f3edef76242bc7705263f9f6e5cec51d5090c6ca06b34af17c8bd7656c295e"
+    },
+    {
+      "source": "lib/core/services/cloud_paid_management_journal.dart",
+      "target": "lib/core/services/cloud_paid_management_journal.dart",
+      "adaptation": "Byte-identical actor/target/product-bound advisory navigation and remote exact-operation journal.",
+      "sourceSha256": "58ec175b9e4da8a9b8a755f87513781f3b6090f99e34d3f5090f26ee30afbc79",
+      "targetSha256": "58ec175b9e4da8a9b8a755f87513781f3b6090f99e34d3f5090f26ee30afbc79"
+    },
+    {
+      "source": "lib/core/services/cloud_paid_management_models.dart",
+      "target": "lib/core/services/cloud_paid_management_models.dart",
+      "adaptation": "Root-authored byte-identical strict typed management wire codecs, independently reviewed.",
+      "sourceSha256": "b0e1a5554c3cac3e209818cb362f04c985b08fabd0dbd2ea3df5290f5d675054",
+      "targetSha256": "b0e1a5554c3cac3e209818cb362f04c985b08fabd0dbd2ea3df5290f5d675054"
+    },
+    {
+      "source": "test/cloud_paid_account_orchestration_test.dart",
+      "target": "test/cloud_paid_account_orchestration_test.dart",
+      "adaptation": "Product/package adaptation only; Accounts sign-out and native pause durability remain separate.",
+      "sourceSha256": "5badff73ef534658b26f2fde1433c140c8872c50a67e16ba767f5004085d7a09",
+      "targetSha256": "b2c0b1acf1ccd7551b70cadb13cabc2dca725a94121ea04897576cd463a79915"
+    },
+    {
+      "source": "test/cloud_paid_capability_test.dart",
+      "target": "test/cloud_paid_capability_test.dart",
+      "adaptation": "Own native product/package; readonly prerequisites never imply custody qualification.",
+      "sourceSha256": "7b1c90b93a2eaa3366e73c852ff30187900dec8030635129fcad8156195ef3be",
+      "targetSha256": "4ac5c3803681777b708ca0fb3ca25444eeaeab47b46672b29a6e1d57f587fe9f"
+    },
+    {
+      "source": "test/cloud_paid_management_test.dart",
+      "target": "test/cloud_paid_management_test.dart",
+      "adaptation": "Own product/package, same real-file journal, scope isolation and canonical existing-installation assertions.",
+      "sourceSha256": "2c981c0b3365f3dede91af86eb30eb95cb5a8c0cbebfa94f0d7e16bddcc3bb3a",
+      "targetSha256": "718d42785866a663c9e96b0fd6a5e6663efa9e3f99a503abde111a748cb45979"
+    },
+    {
+      "source": "test/cloud_paid_management_models_test.dart",
+      "target": "test/cloud_paid_management_models_test.dart",
+      "adaptation": "Package namespace only; both products decode the same actual fictional Cloud19d public management bodies.",
+      "sourceSha256": "bc9e61fc88354cbe7f663abb8e4bbee1ce66341e0184361f057f45c0e0ca4882",
+      "targetSha256": "2549d3bd07e592ba139040eb1f87b0a04815e0b0d6db1aad8a92fad89fd8f033"
+    },
+    {
+      "source": "test/cloud_paid_build_policy_test.dart",
+      "target": "test/cloud_paid_build_policy_test.dart",
+      "adaptation": "Own purpose/product/evidence keys; beta/default/offline paid lane remains closed.",
+      "sourceSha256": "fb2f596898aca72f057dd8cc56a2d0fcdc0d722d1062b6685a72c145d04ab28c",
+      "targetSha256": "04999e45275630f313476b0d5a14b644249975606a594b56f8781a9dfde559db"
+    },
+    {
+      "source": "test/fixtures/cloud-paid-management-golden.json",
+      "target": "test/fixtures/cloud-paid-management-golden.json",
+      "adaptation": "Byte-identical public-only actual fictional Cloud19d management bodies for both products; no private material.",
+      "sourceSha256": "015e528362e77ba9753d3a1ef079d50e242ab04449a99ab5432ed383846407ab",
+      "targetSha256": "015e528362e77ba9753d3a1ef079d50e242ab04449a99ab5432ed383846407ab"
+    },
+    {
+      "source": "test/cloud_lane_legacy_isolation_test.dart",
+      "target": "test/cloud_lane_legacy_isolation_test.dart",
+      "adaptation": "Product/package-specific real shared-provider SQLite read trap; Restaurant uses its own valid ephemeral legacy-domain signature and retains rejection of copied POS authority.",
+      "sourceSha256": "646655b0bc267902c8642982c8adb87c632bb05a272b4bfdc40a630665f63447",
+      "targetSha256": "14d921e855c80373511e8063c693ee39fc07cccc9c8aa02ad17f3d348d0b5d3f"
+    },
+    {
+      "source": "test/fixtures/cloud-lane-license-isolation-defines.json",
+      "target": "test/fixtures/cloud-lane-license-isolation-defines.json",
+      "adaptation": "Own product build-purpose/evidence defines; same public fictional qualified target, paid OFF, source tests only.",
+      "sourceSha256": "ffe5fb82ac55e3e0b8872baf4c8d2ca2ebbb265561062cc75f10d06738bd5dbd",
+      "targetSha256": "f2ed9bc43b31f83ad2a8f6d7f76c991aa941247ee30c449bfa5560953304a8f7"
+    },
+    {
+      "source": "docs/cloud-qualified-release.md",
+      "target": "docs/cloud-qualified-release.md",
+      "adaptation": "Own product profile/evidence documentation with explicit Cloud-edition-only legacy-authority isolation; historical legacy rights remain preserved.",
+      "sourceSha256": "6a80d317540b1210b725a5160a7032828cbe56f9901c718e69a34dc011dde35c",
+      "targetSha256": "5b803f742b7959c6a0dea9735d4b504cc00774764cf9c948c69243f856ce25ee"
+    }
+  ],
+  "historicalCheckpoints": [
+    {
+      "stage": "initial reviewed native core port",
+      "snapshotSha256": "32ec9fd64331964fa3e55a5a1211a461b446e94f78509b426bdc7559b319e6d2",
+      "sourceReviewSnapshotSha256": "f5db2c3acae738ffba1483502a374bea0d61e2b857478b712effebdd8f4eda46",
+      "mappings": [
+        {
+          "source": "lib/core/services/cloud_paid_authority.dart",
+          "sourceSha256": "eb50de87b915ec124b5820a5725b401eb60cfc09e7112de55e7123e4515ccbe7",
+          "target": "lib/core/services/cloud_paid_authority.dart",
+          "targetSha256": "eb50de87b915ec124b5820a5725b401eb60cfc09e7112de55e7123e4515ccbe7",
+          "adaptation": "Byte-identical generic contract."
+        },
+        {
+          "source": "lib/core/services/cloud_paid_delivery.dart",
+          "sourceSha256": "7a39b27ecaa59eae39f4f32f7d9912f52731596dec5b587b8d4ceb37253e27fd",
+          "target": "lib/core/services/cloud_paid_delivery.dart",
+          "targetSha256": "7a39b27ecaa59eae39f4f32f7d9912f52731596dec5b587b8d4ceb37253e27fd",
+          "adaptation": "Byte-identical generic contract."
+        },
+        {
+          "source": "lib/core/services/cloud_paid_device_store.dart",
+          "sourceSha256": "243ea654a0f210020da82f77de7b5ded664ddf6a43fbf7fb8d97d52390a0ce91",
+          "target": "lib/core/services/cloud_paid_device_store.dart",
+          "targetSha256": "243ea654a0f210020da82f77de7b5ded664ddf6a43fbf7fb8d97d52390a0ce91",
+          "adaptation": "Byte-identical generic contract."
+        },
+        {
+          "source": "lib/core/services/cloud_paid_gateway.dart",
+          "sourceSha256": "6862588925a16fc410be20b91846af0391a76be851caa30ef891cfecbeea8632",
+          "target": "lib/core/services/cloud_paid_gateway.dart",
+          "targetSha256": "6862588925a16fc410be20b91846af0391a76be851caa30ef891cfecbeea8632",
+          "adaptation": "Byte-identical generic contract."
+        },
+        {
+          "source": "lib/core/services/cloud_paid_lease_v3.dart",
+          "sourceSha256": "78bee2a6d8c66b9a1f40f4811163abf65d8075d63238a85562004247231dafa7",
+          "target": "lib/core/services/cloud_paid_lease_v3.dart",
+          "targetSha256": "78bee2a6d8c66b9a1f40f4811163abf65d8075d63238a85562004247231dafa7",
+          "adaptation": "Byte-identical generic contract."
+        },
+        {
+          "source": "lib/core/services/cloud_paid_runtime.dart",
+          "sourceSha256": "282fd9e784f96c89db2966ca4b5d15d40ba68b54303a05a106dcc702e6e10d83",
+          "target": "lib/core/services/cloud_paid_runtime.dart",
+          "targetSha256": "b97e8eca97ceceb94c840d1da50fac426fe58843bbfa42a7d89848e5531e9bc8",
+          "adaptation": "Own Restaurants purpose, paid evidence and native product; generic policy/bounds retained."
+        },
+        {
+          "source": "lib/core/services/cloud_native_runtime.dart",
+          "sourceSha256": "843cb2d491de79a5b380056689a624380ba569c83d94725e541df7e65fa646ad",
+          "target": "lib/core/services/cloud_native_runtime.dart",
+          "targetSha256": "fae06bb664db23ba534aab800fec0c3f791ff3a99d9a85b04468878e9f57884d",
+          "adaptation": "Verified baseline matches normalized POS; exact paid hooks applied, own product evidence preserved."
+        },
+        {
+          "source": "lib/core/services/cloud_workspace_access.dart",
+          "sourceSha256": "3bc3c00935589891646ada3c7266630a32c54f796d56fc6c1d15ba7d200f4539",
+          "target": "lib/core/services/cloud_workspace_access.dart",
+          "targetSha256": "3bc3c00935589891646ada3c7266630a32c54f796d56fc6c1d15ba7d200f4539",
+          "adaptation": "Verified baseline matches normalized POS; exact paid hooks applied, own product evidence preserved."
+        },
+        {
+          "source": "lib/core/providers/providers.dart",
+          "sourceSha256": "fead9c46837c479742afa98814b78e93ca0a1435af675b5d115e55f75d87918b",
+          "target": "lib/core/providers/providers.dart",
+          "targetSha256": "59160ec0c1ca49045a8387c85c4faf59658ed63106db5fbe23f05624620d3b81",
+          "adaptation": "Only appwide paid/native/shared AuthService provider block; preserve every Restaurant table/recipe/role provider."
+        },
+        {
+          "source": "lib/core/services/license_service.dart",
+          "sourceSha256": "5c8f3befcae522caa48005c80197191e40c3cf7b46b1e68f032550962d4db2eb",
+          "target": "lib/core/services/license_service.dart",
+          "targetSha256": "52fdb834e54376ac75a7b801c708a7de599923c5d0d3be9dfbce2b0e6e38f9cd",
+          "adaptation": "Only optional finite paid allowance injection/free shortcut; preserve Restaurant verification-key defaults and all legacy semantics."
+        },
+        {
+          "source": "lib/core/accounts/identity_build_policy.dart",
+          "sourceSha256": "0003bec706de86af540ce78a33379bb8cee7ab773fdb375849bd1d0598909ef5",
+          "target": "lib/core/accounts/identity_build_policy.dart",
+          "targetSha256": "87aff9ab6e1e5fb90fa4663ea5c10285e939c52c33d4793762b897915837d110",
+          "adaptation": "Preserve existing Restaurant build lanes; own paid configuration validation and explicit beta/offline closed guard only. Standard Dart formatting after product-specific adaptation."
+        },
+        {
+          "source": "lib/core/services/isolated_beta_runtime.dart",
+          "sourceSha256": "2f277808cbb8571cb14b799d1da707a809d07a4b86b256be53d01c176fd44e9a",
+          "target": "lib/core/services/isolated_beta_runtime.dart",
+          "targetSha256": "8f057d3460a22ff88980aafd94f840aa3e7bf93f3f256848ecf5b431002b15c3",
+          "adaptation": "Add paid incompatible material only; retain Restaurant bundle/database/path/secondary-window isolation. Standard Dart formatting after product-specific adaptation."
+        },
+        {
+          "source": "macos/Runner/CloudPaidDeviceStore.swift",
+          "sourceSha256": "203cd762cc3d30e92ac6cad4d8bd37377a0efb0453edafe03521c5b8dcdd3046",
+          "target": "macos/Runner/CloudPaidDeviceStore.swift",
+          "targetSha256": "203cd762cc3d30e92ac6cad4d8bd37377a0efb0453edafe03521c5b8dcdd3046",
+          "adaptation": "Byte-identical generic custody."
+        },
+        {
+          "source": "macos/Runner/CloudPaidDeviceChannel.swift",
+          "sourceSha256": "1d8826a9c35e12e037752f16e3275f54d89a41e7ff659d5cb935bb1d30c9c4b6",
+          "target": "macos/Runner/CloudPaidDeviceChannel.swift",
+          "targetSha256": "6d08ee09a9ae22e10d572f0e06395c1eeb2a56c0eaccf08ecb2cd660aa43a60e",
+          "adaptation": "Channel prefix and plugin product are Restaurants; no secondary-engine mount."
+        },
+        {
+          "source": "macos/Runner/MainFlutterWindow.swift",
+          "sourceSha256": "8e026c0b2a0e2fdc45bf306b4a1e2ab5dda5cdc13fda49094e051bae311c8532",
+          "target": "macos/Runner/MainFlutterWindow.swift",
+          "targetSha256": "95382a38e84ee7990cda6eebff0b2d626d2800b7a73887545386726c54e16835",
+          "adaptation": "One main-engine plugin registration only; preserve Restaurant secondary/kitchen window handling."
+        },
+        {
+          "source": "macos/Runner/Configs/AppInfo.xcconfig",
+          "sourceSha256": "5d32add88c8df27f004663fc0c62aaabfb8b9ec6aa77d111e16a89604b54f5e2",
+          "target": "macos/Runner/Configs/AppInfo.xcconfig",
+          "targetSha256": "d0ccfb261c1bc143e84ec9e79122f937f4c51c0ffed69091c312f15b26cf01c3",
+          "adaptation": "Append only empty public signing expectations; Restaurant name/bundle settings unchanged."
+        },
+        {
+          "source": "macos/Runner/Info.plist",
+          "sourceSha256": "79f13c8198f2a2edb5c0126296e20e7d990e7ee8dfed9a906f4a75907ea03dff",
+          "target": "macos/Runner/Info.plist",
+          "targetSha256": "79f13c8198f2a2edb5c0126296e20e7d990e7ee8dfed9a906f4a75907ea03dff",
+          "adaptation": "Same two empty signed public expectations; preserve product bundle identity and entitlements."
+        },
+        {
+          "source": "macos/Runner.xcodeproj/project.pbxproj",
+          "sourceSha256": "2af593b1db6dd1688656faec45464b0f73e3e790ecf79b9a46b64481c92457f2",
+          "target": "macos/Runner.xcodeproj/project.pbxproj",
+          "targetSha256": "4954bae0a0c49c7597b687e5122af9d070d226b4d892fbc43da83825c4dc5095",
+          "adaptation": "Only native source references/build inputs; no target/signing/entitlement modification."
+        },
+        {
+          "source": "test/cloud_paid_lease_v3_test.dart",
+          "sourceSha256": "50b1800521dc6250e0a129cb549d09554442c054a5ce1df3a9987ee37de0c20a",
+          "target": "test/cloud_paid_lease_v3_test.dart",
+          "targetSha256": "6bb8c861c1e1cea0b1ed010e4004bd4810ebfd2383948c2fcee476b6d6aa2754",
+          "adaptation": "Package namespace/product framing only; shared contract unchanged."
+        },
+        {
+          "source": "test/cloud_paid_delivery_test.dart",
+          "sourceSha256": "edd62299cb9b652e936abdb3275255c2a3bea71d60e8c97170e74ec264c0498d",
+          "target": "test/cloud_paid_delivery_test.dart",
+          "targetSha256": "d36c50562617a8991e6a1f35f33546440f132fd7f99f5cdeac20a26e17254744",
+          "adaptation": "Package namespace/product framing only; shared contract unchanged."
+        },
+        {
+          "source": "test/cloud_paid_employee_service_test.dart",
+          "sourceSha256": "b3fc0bc34f6477eb2b2e34bbd2a95664562830cdd3d0b1d6785af9be52e01588",
+          "target": "test/cloud_paid_employee_service_test.dart",
+          "targetSha256": "c41309472663219ea5a5e40f3d74078203ab8210dc8fdce37622280c62477d43",
+          "adaptation": "Package namespace/product framing only; shared contract unchanged."
+        },
+        {
+          "source": "test/cloud_paid_gateway_test.dart",
+          "sourceSha256": "2cffa0bdda1f35c3a07989e9389f2da758138165087651760b76bec6e9a726b1",
+          "target": "test/cloud_paid_gateway_test.dart",
+          "targetSha256": "8106020e83d0cb6329492a2d81b35f24da5531d8219b8b72cbff57ad05a0a031",
+          "adaptation": "Package namespace/product framing only; shared contract unchanged. Standard Dart formatting after product-specific adaptation."
+        },
+        {
+          "source": "test/cloud_paid_device_channel_test.dart",
+          "sourceSha256": "2f4f63593646dee7b096e6c56f63a015708f31ec6fad85c9d42bec7fdec20ac4",
+          "target": "test/cloud_paid_device_channel_test.dart",
+          "targetSha256": "11b1cc68dfc4652308240ea1ec4ad0541cd4c2330f18c17c6a9f6d4ed393221f",
+          "adaptation": "Package namespace/product framing only; shared contract unchanged."
+        },
+        {
+          "source": "test/fixtures/cloud_paid_native_fixture.dart",
+          "sourceSha256": "27f9b0716b59233dbdefed32bae3162ce187d841d5fa59d9ad11a6b60f5ae533",
+          "target": "test/fixtures/cloud_paid_native_fixture.dart",
+          "targetSha256": "83736b632efea3dabf1e4f217baab250e369099cc901e0d101373382a177adbc",
+          "adaptation": "Package namespace/product framing only; shared contract unchanged. Standard Dart formatting after product-specific adaptation."
+        },
+        {
+          "source": "test/fixtures/cloud-paid-v3-pos.json",
+          "sourceSha256": "8ce42b486ec77e2e4cb6e9be1ccb36e332e3b588f9497360971293d5cfceb554",
+          "target": "test/fixtures/cloud-paid-v3-restaurants.json",
+          "targetSha256": "ebf1804cc665003cde127b931d32f1fe044247f9d408de155ddf4080ae5a0c38",
+          "adaptation": "Independent public-only golden generated by actual Cloud Restaurants retained-payment/enrollment/lease fixture; no private key serialized."
+        },
+        {
+          "source": "tool/cloud_paid_pairing_server.mjs",
+          "sourceSha256": "1319d43a71b301602aad8f7b0a798b57197aed93369367f254ea98ede3405cf0",
+          "target": "tool/cloud_paid_pairing_server.mjs",
+          "targetSha256": "1319d43a71b301602aad8f7b0a798b57197aed93369367f254ea98ede3405cf0",
+          "adaptation": "Fixture-only product framing and package adaptation; no production custody claim."
+        },
+        {
+          "source": "test/cloud_paid_pairing_test.dart",
+          "sourceSha256": "168ce7cdf10acecb707fe4d39efb519417664b03184e34d4d35b7e08ef06b980",
+          "target": "test/cloud_paid_pairing_test.dart",
+          "targetSha256": "700379ebe739b8f7dd777c804a5600d664cd3d2900829c83b3013ff0af842da9",
+          "adaptation": "Fixture-only product framing and package adaptation; no production custody claim."
+        },
+        {
+          "source": "tool/paid_device_custody_fixture.swift",
+          "sourceSha256": "9a76243f8217c77e1f0c68aa885f6029fa51a4c522973a94eb8eaa792a3213d3",
+          "target": "tool/paid_device_custody_fixture.swift",
+          "targetSha256": "43c173381b55e2dd4dfedb18cb17bfe837b313743d86f0f26bb902af610733da",
+          "adaptation": "Fixture-only product framing and package adaptation; no production custody claim."
+        },
+        {
+          "source": "docs/cloud-paid-native-delivery.md",
+          "sourceSha256": "cb2422b92382940e663912d9a0367121ef28e48265cae37cd5132f0a12599663",
+          "target": "docs/cloud-paid-native-delivery.md",
+          "targetSha256": "d5b97f0fee51b526c6566b1cd89c8017def9acca34028e61ed853073fe41505d",
+          "adaptation": "Restaurant benefit/free core and own evidence key; source/OS history explicitly scoped."
+        }
+      ]
+    },
+    {
+      "stage": "root clock/nonce read-only review",
+      "reportSha256": "66487931e223b73b69dc95452f53d42f22dfebe5b844acff34a34cb2073d8968"
+    },
+    {
+      "stage": "management20-source-path review before three disclosed brace-only fixes",
+      "snapshotSha256": "f51ce83ef7890e72225d5accf811c21876947b037cd73f0a6ac85ce68bb14255",
+      "reviewSha256": "81448e98840501e0e3afa9e0e1e23065cde093f80a1d5e7d4373d536030b255e"
+    },
+    {
+      "stage": "Cloud-edition-only legacy authority isolation",
+      "snapshotSha256": "d209d0a6a1af41c6ad489496670c97a3915462d444d25b0189423cf9595fabae",
+      "review": "Independent read-only review of all9paths and10loghashes clear; no source edits or Flutter rerun by reviewer."
+    }
+  ],
+  "currentFollowups": [
+    "Fresh client nonce echoed exactly; conservative signed+RTT/prior same-boot high-water time without rewind",
+    "App-wide account pause durability warning and always-attempted Accounts sign-out",
+    "Readonly support never reports ready/qualified from signing metadata or an admitted read",
+    "Per-paid-order eligibility; exact committed/terminal resolution with scoped-version+root-epoch CAS",
+    "Separate remote-revoke journal and existing logical installation navigation without overwriting bind/enrollment intents",
+    "Current actual qualified Cloud19d pairing covers lost-device replacement and later paid period without duplicate payment",
+    "Three disclosed source brace-only cleanup after exact independent management review",
+    "Explicit Cloud-requested/cloud-customer authority remains free-only when v3 paid delivery OFF; pure legacy verification and non-Cloud behavior/cache bytes preserved"
+  ]
+}

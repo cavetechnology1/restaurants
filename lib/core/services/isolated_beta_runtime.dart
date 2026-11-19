@@ -16,6 +16,14 @@ abstract final class IsolatedBetaRuntime {
       bool.fromEnvironment('CAVE_RESTAURANTS_CANONICAL_PROFILE_ENABLED') ||
       bool.fromEnvironment('CAVE_POS_LEGACY_SHOPS_ENABLED') ||
       bool.fromEnvironment('CAVE_NATIVE_CLOUD_SETUP_ENABLED') ||
+      bool.fromEnvironment('CAVE_NATIVE_PAID_DELIVERY_ENABLED') ||
+      String.fromEnvironment('CAVE_NATIVE_PAID_TRUST_MANIFEST') != '' ||
+      String.fromEnvironment(
+            'CAVE_RESTAURANTS_PAID_DELIVERY_ACCEPTANCE_SHA256',
+          ) !=
+          '' ||
+      String.fromEnvironment('CAVE_POS_PAID_DELIVERY_ACCEPTANCE_SHA256') !=
+          '' ||
       bool.fromEnvironment('CAVE_POS_RESTAURANT_ENABLED') ||
       bool.fromEnvironment('CAVE_POS_QA') ||
       bool.fromEnvironment('CAVE_NATIVE_INGREDIENT_RESTART_QA') ||

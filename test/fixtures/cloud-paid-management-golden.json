@@ -1,0 +1,387 @@
+{
+  "fixtureOnly": true,
+  "source": "19d73c7efc57b1c4047e8ac90eeb9d56628d630f",
+  "scope": "Actual current qualified export response bodies; fictional in-memory SDK/Accounts/provider, no authority or private keys",
+  "cases": [
+    {
+      "product": "pos",
+      "scope": {
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "organization": "org",
+        "product": "pos",
+        "instance": "pos_paid_install"
+      },
+      "actor": "owner",
+      "device": "81TwDi6Dy41iWjTGIoJMYw7S82Nja3Ibmeuv84S6MTc",
+      "order": "paid_pos",
+      "eligibilityAbsent": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "device": "81TwDi6Dy41iWjTGIoJMYw7S82Nja3Ibmeuv84S6MTc",
+        "order": "paid_pos",
+        "deviceRevision": null,
+        "revision": 0,
+        "issuance": null,
+        "decision": "hold",
+        "reason": "device_not_registered",
+        "refreshAt": null
+      },
+      "eligibilityIssue": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "device": "81TwDi6Dy41iWjTGIoJMYw7S82Nja3Ibmeuv84S6MTc",
+        "order": "paid_pos",
+        "deviceRevision": 1,
+        "revision": 0,
+        "issuance": null,
+        "decision": "issue",
+        "reason": "new_paid_period",
+        "refreshAt": null
+      },
+      "eligibilityHold": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "device": "81TwDi6Dy41iWjTGIoJMYw7S82Nja3Ibmeuv84S6MTc",
+        "order": "paid_pos",
+        "deviceRevision": 1,
+        "revision": 1,
+        "issuance": "issue_pos",
+        "decision": "hold",
+        "reason": "refresh_not_due",
+        "refreshAt": 1769853600750
+      },
+      "devicesBefore": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "organization": "org",
+        "product": "pos",
+        "instance": "pos_paid_install",
+        "revision": 1,
+        "coverage": "active_registered_devices_only",
+        "devices": [
+          {
+            "device": "81TwDi6Dy41iWjTGIoJMYw7S82Nja3Ibmeuv84S6MTc",
+            "deviceRevision": 1,
+            "createdAt": 1769853600000,
+            "createdBy": "owner",
+            "revision": 0,
+            "issuance": null,
+            "expiresAt": null,
+            "offlineUntil": null
+          }
+        ]
+      },
+      "devicesAfter": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "organization": "org",
+        "product": "pos",
+        "instance": "pos_paid_install",
+        "revision": 1,
+        "coverage": "active_registered_devices_only",
+        "devices": [
+          {
+            "device": "81TwDi6Dy41iWjTGIoJMYw7S82Nja3Ibmeuv84S6MTc",
+            "deviceRevision": 1,
+            "createdAt": 1769853600000,
+            "createdBy": "owner",
+            "revision": 1,
+            "issuance": "issue_pos",
+            "expiresAt": 1769853601000,
+            "offlineUntil": 1769853602000
+          }
+        ]
+      },
+      "directoryBefore": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "coverage": "known_registered_installations_only",
+        "organization": "org",
+        "product": "pos",
+        "availability": "not_indexed",
+        "installations": [],
+        "revision": null,
+        "next": null
+      },
+      "directoryAfter": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "coverage": "known_registered_installations_only",
+        "organization": "org",
+        "product": "pos",
+        "availability": "indexed",
+        "installations": [
+          {
+            "instance": "pos_paid_install",
+            "state": "bound",
+            "revision": 1,
+            "createdAt": 1769853600000,
+            "activeDeviceCount": 1
+          }
+        ],
+        "revision": 1,
+        "next": null
+      },
+      "closedIntent": {
+        "operation": "license.issue",
+        "request": "closed_first_pos",
+        "device": "81TwDi6Dy41iWjTGIoJMYw7S82Nja3Ibmeuv84S6MTc",
+        "order": "paid_pos",
+        "expectedRevision": 0
+      },
+      "closedResolution": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "request": "closed_first_pos",
+        "device": "81TwDi6Dy41iWjTGIoJMYw7S82Nja3Ibmeuv84S6MTc",
+        "intentDigest": "35436a9c99fcb5269cc0355926d5fe69b514b001aefafa654a2eb2d712ec5182",
+        "status": "closed_without_commit",
+        "response": null,
+        "closedAt": 1769853600000
+      },
+      "issueIntent": {
+        "operation": "license.issue",
+        "request": "issue_pos",
+        "device": "81TwDi6Dy41iWjTGIoJMYw7S82Nja3Ibmeuv84S6MTc",
+        "order": "paid_pos",
+        "expectedRevision": 0
+      },
+      "committedResolution": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "request": "issue_pos",
+        "device": "81TwDi6Dy41iWjTGIoJMYw7S82Nja3Ibmeuv84S6MTc",
+        "intentDigest": "f1e985a814a0c50b41906f502bd38eb5858c45ba9bce793e0452fba7776ff49e",
+        "status": "committed",
+        "response": {
+          "schema": 1,
+          "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+          "device": "81TwDi6Dy41iWjTGIoJMYw7S82Nja3Ibmeuv84S6MTc",
+          "issuance": "issue_pos",
+          "revision": 1,
+          "replayed": false
+        },
+        "closedAt": null
+      },
+      "enrollIntent": {
+        "operation": "license.enroll",
+        "request": "enroll_pos",
+        "device": "81TwDi6Dy41iWjTGIoJMYw7S82Nja3Ibmeuv84S6MTc",
+        "publicKey": {
+          "crv": "P-256",
+          "kty": "EC",
+          "x": "WW2R0NdxLb7LZwL_K8cYVmgr05fCkhkRV1ZqkeOI_l0",
+          "y": "5CuvVw7dHEptNlGJMy1eet0HyjRDUhrd28JzfamH8eM"
+        },
+        "expectedRevision": 0
+      },
+      "enrollResolution": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "request": "enroll_pos",
+        "device": "81TwDi6Dy41iWjTGIoJMYw7S82Nja3Ibmeuv84S6MTc",
+        "intentDigest": "659193c83db8aa5c4fc828ee97046d3876640a1817eb42cb51fa8efeeebdfdcf",
+        "status": "committed",
+        "response": {
+          "schema": 1,
+          "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+          "device": "81TwDi6Dy41iWjTGIoJMYw7S82Nja3Ibmeuv84S6MTc",
+          "deviceRevision": 1,
+          "registration": "registered",
+          "replayed": false
+        },
+        "closedAt": null
+      }
+    },
+    {
+      "product": "restaurants",
+      "scope": {
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "organization": "org",
+        "product": "restaurants",
+        "instance": "restaurants_paid_install"
+      },
+      "actor": "owner",
+      "device": "ReYJ6PLNEMta5S5YFJCK_HYzA1eDhyTEycXWXAm2398",
+      "order": "paid_restaurants",
+      "eligibilityAbsent": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "device": "ReYJ6PLNEMta5S5YFJCK_HYzA1eDhyTEycXWXAm2398",
+        "order": "paid_restaurants",
+        "deviceRevision": null,
+        "revision": 0,
+        "issuance": null,
+        "decision": "hold",
+        "reason": "device_not_registered",
+        "refreshAt": null
+      },
+      "eligibilityIssue": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "device": "ReYJ6PLNEMta5S5YFJCK_HYzA1eDhyTEycXWXAm2398",
+        "order": "paid_restaurants",
+        "deviceRevision": 1,
+        "revision": 0,
+        "issuance": null,
+        "decision": "issue",
+        "reason": "new_paid_period",
+        "refreshAt": null
+      },
+      "eligibilityHold": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "device": "ReYJ6PLNEMta5S5YFJCK_HYzA1eDhyTEycXWXAm2398",
+        "order": "paid_restaurants",
+        "deviceRevision": 1,
+        "revision": 1,
+        "issuance": "issue_restaurants",
+        "decision": "hold",
+        "reason": "refresh_not_due",
+        "refreshAt": 1769853600750
+      },
+      "devicesBefore": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "organization": "org",
+        "product": "restaurants",
+        "instance": "restaurants_paid_install",
+        "revision": 1,
+        "coverage": "active_registered_devices_only",
+        "devices": [
+          {
+            "device": "ReYJ6PLNEMta5S5YFJCK_HYzA1eDhyTEycXWXAm2398",
+            "deviceRevision": 1,
+            "createdAt": 1769853600000,
+            "createdBy": "owner",
+            "revision": 0,
+            "issuance": null,
+            "expiresAt": null,
+            "offlineUntil": null
+          }
+        ]
+      },
+      "devicesAfter": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "organization": "org",
+        "product": "restaurants",
+        "instance": "restaurants_paid_install",
+        "revision": 1,
+        "coverage": "active_registered_devices_only",
+        "devices": [
+          {
+            "device": "ReYJ6PLNEMta5S5YFJCK_HYzA1eDhyTEycXWXAm2398",
+            "deviceRevision": 1,
+            "createdAt": 1769853600000,
+            "createdBy": "owner",
+            "revision": 1,
+            "issuance": "issue_restaurants",
+            "expiresAt": 1769853601000,
+            "offlineUntil": 1769853602000
+          }
+        ]
+      },
+      "directoryBefore": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "coverage": "known_registered_installations_only",
+        "organization": "org",
+        "product": "restaurants",
+        "availability": "not_indexed",
+        "installations": [],
+        "revision": null,
+        "next": null
+      },
+      "directoryAfter": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "coverage": "known_registered_installations_only",
+        "organization": "org",
+        "product": "restaurants",
+        "availability": "indexed",
+        "installations": [
+          {
+            "instance": "restaurants_paid_install",
+            "state": "bound",
+            "revision": 1,
+            "createdAt": 1769853600000,
+            "activeDeviceCount": 1
+          }
+        ],
+        "revision": 1,
+        "next": null
+      },
+      "closedIntent": {
+        "operation": "license.issue",
+        "request": "closed_first_restaurants",
+        "device": "ReYJ6PLNEMta5S5YFJCK_HYzA1eDhyTEycXWXAm2398",
+        "order": "paid_restaurants",
+        "expectedRevision": 0
+      },
+      "closedResolution": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "request": "closed_first_restaurants",
+        "device": "ReYJ6PLNEMta5S5YFJCK_HYzA1eDhyTEycXWXAm2398",
+        "intentDigest": "557a6c1fbc4b84e7b6638bdad0648ab41eefb646f54dbfbae947e709c5301a1c",
+        "status": "closed_without_commit",
+        "response": null,
+        "closedAt": 1769853600000
+      },
+      "issueIntent": {
+        "operation": "license.issue",
+        "request": "issue_restaurants",
+        "device": "ReYJ6PLNEMta5S5YFJCK_HYzA1eDhyTEycXWXAm2398",
+        "order": "paid_restaurants",
+        "expectedRevision": 0
+      },
+      "committedResolution": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "request": "issue_restaurants",
+        "device": "ReYJ6PLNEMta5S5YFJCK_HYzA1eDhyTEycXWXAm2398",
+        "intentDigest": "519dc046b5a975c10c405efbdb64813d4715db9fddd20f73fc67de488055836a",
+        "status": "committed",
+        "response": {
+          "schema": 1,
+          "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+          "device": "ReYJ6PLNEMta5S5YFJCK_HYzA1eDhyTEycXWXAm2398",
+          "issuance": "issue_restaurants",
+          "revision": 1,
+          "replayed": false
+        },
+        "closedAt": null
+      },
+      "enrollIntent": {
+        "operation": "license.enroll",
+        "request": "enroll_restaurants",
+        "device": "ReYJ6PLNEMta5S5YFJCK_HYzA1eDhyTEycXWXAm2398",
+        "publicKey": {
+          "crv": "P-256",
+          "kty": "EC",
+          "x": "0deHwkqRLWGyjDS34K8uA0BtOKFZKbO2h_sNA_C4GnQ",
+          "y": "7UM2ZLkOxZsOWKbUPQhG53DiERiaGaO9e2yHY8Qlkmk"
+        },
+        "expectedRevision": 0
+      },
+      "enrollResolution": {
+        "schema": 1,
+        "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+        "request": "enroll_restaurants",
+        "device": "ReYJ6PLNEMta5S5YFJCK_HYzA1eDhyTEycXWXAm2398",
+        "intentDigest": "ddb6629abeef6403c0c3f972ddb91dd5284bc253cd9df11c3f528325efa07395",
+        "status": "committed",
+        "response": {
+          "schema": 1,
+          "targetBinding": "13db106e627281a573b0eeecd145dc113e0ee69ea91a6072d58b1033830954e7",
+          "device": "ReYJ6PLNEMta5S5YFJCK_HYzA1eDhyTEycXWXAm2398",
+          "deviceRevision": 1,
+          "registration": "registered",
+          "replayed": false
+        },
+        "closedAt": null
+      }
+    }
+  ]
+}

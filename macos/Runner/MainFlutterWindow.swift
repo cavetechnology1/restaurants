@@ -82,6 +82,7 @@ class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     BuildIdentityPlugin.register(with: flutterViewController.registrar(forPlugin: "BuildIdentityPlugin"))
+    CloudPaidDevicePlugin.register(with: flutterViewController.registrar(forPlugin: "CloudPaidDevicePlugin"))
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'cloud_commercial_status.dart';
 import 'cloud_native_profile.dart';
 import 'cloud_commercial_gateway.dart';
@@ -14,6 +15,7 @@ class CloudWorkspaceAccess {
   CloudWorkspaceAccess({
     required this.product,
     this.profile = const CloudNativeProfile.development(),
+    this.pausePaidAuthority,
     required CloudAccountsBroker broker,
     required http.Client httpClient,
     required this.prepareIntent,
@@ -71,6 +73,7 @@ class CloudWorkspaceAccess {
   }
   final String product;
   final CloudNativeProfile profile;
+  final Future<void> Function()? pausePaidAuthority;
   final Future<CloudInstallationIntent> Function(String organization)
   prepareIntent;
   final Future<CloudOrganizationIntent> Function(String name)?
@@ -86,7 +89,7 @@ class CloudWorkspaceAccess {
   late final AccountsCloudSessionProvider sessions;
   late final HttpCloudPlanGateway gateway;
   CloudPlanJourney? plans;
-  String? boundOrganization, boundOrganizationName;
+  String? boundOrganization, boundOrganizationName, boundInstance;
   void clearPlans() {
     _generation++;
     plans?.dispose();
@@ -96,6 +99,7 @@ class CloudWorkspaceAccess {
     boundActor = null;
     boundRole = null;
     boundOrganization = null;
+    boundInstance = null;
     boundOrganizationName = null;
   }
 
@@ -106,6 +110,39 @@ class CloudWorkspaceAccess {
   String? _loadedSession;
   bool get connected => sessions.currentSessionKey != null;
   bool get offlineAvailable => true;
+
+  /// Accounts disconnection and native pause durability are separate outcomes.
+  /// This survives clear/reconnect until a later native pause is confirmed.
+  bool _paidPausePersistenceFailed = false;
+  bool get paidPausePersistenceFailed => _paidPausePersistenceFailed;
+  final _paidPauseChanges = StreamController<bool>.broadcast();
+  Stream<bool> get paidPausePersistenceChanges => _paidPauseChanges.stream;
+  int _pauseAttempt = 0;
+  bool _disposed = false;
+  void _recordPauseFailure(bool value, int attempt) {
+    if (_disposed ||
+        attempt != _pauseAttempt ||
+        value == _paidPausePersistenceFailed) {
+      return;
+    }
+    _paidPausePersistenceFailed = value;
+    _paidPauseChanges.add(value);
+  }
+
+  Future<void> _pauseForAccountChange() async {
+    final pause = pausePaidAuthority;
+    if (pause == null) return;
+    final attempt = ++_pauseAttempt;
+    try {
+      await pause();
+      _recordPauseFailure(false, attempt);
+    } catch (_) {
+      // Authority.pause already closed current-process paid decisions before IO.
+      // Never claim that unavailable native persistence succeeded on disk.
+      _recordPauseFailure(true, attempt);
+    }
+  }
+
   void clear() {
     _generation++;
     organizations = [];
@@ -116,17 +153,26 @@ class CloudWorkspaceAccess {
 
   Future<bool> connect() async {
     clear();
+    await _pauseForAccountChange();
     return sessions.connect();
   }
 
-  Future<bool> disconnect() {
+  Future<bool> disconnect() async {
     clear();
-    return sessions.signOut();
+    var remoteConfirmed = false;
+    try {
+      await _pauseForAccountChange();
+    } finally {
+      // Missing custody must never strand a user's online Accounts session.
+      remoteConfirmed = await sessions.signOut();
+    }
+    return remoteConfirmed;
   }
 
   void cancelConnect() {
     clear();
     sessions.invalidate();
+    unawaited(_pauseForAccountChange());
   }
 
   bool get currentWorkspace =>
@@ -233,6 +279,8 @@ class CloudWorkspaceAccess {
         session != null &&
         session == sessions.currentSessionKey;
     try {
+      await _pauseForAccountChange();
+      if (paidPausePersistenceFailed || !current()) return false;
       final intent = await prepareIntent(
         organization,
       ).timeout(const Duration(seconds: 8));
@@ -313,12 +361,111 @@ class CloudWorkspaceAccess {
               )['role']
               as String;
       boundOrganization = organization;
+      boundInstance = intent.binding.instance;
       boundOrganizationName =
           organizations.firstWhere(
                 (r) => r['organization'] == organization,
               )['name']
               as String;
       return true;
+    } finally {
+      _busy = false;
+    }
+  }
+
+  /// Reopen a canonical existing logical installation without preparing,
+  /// rotating or overwriting any original bind/enrollment intent. Navigation is
+  /// not membership, device enrollment, an order transfer or offline authority.
+  Future<bool> openExisting(
+    String organization,
+    String instance, {
+    required bool acknowledged,
+    required bool Function() isCurrent,
+    required Future<bool> Function(CloudCommercialScope scope) persistSelection,
+  }) async {
+    if (_busy ||
+        !acknowledged ||
+        !currentWorkspace ||
+        !isCurrent() ||
+        commercialIntents == null ||
+        _commercialGateway == null ||
+        !organizations.any(
+          (r) =>
+              r['organization'] == organization &&
+              {'owner', 'billing'}.contains(r['role']),
+        )) {
+      return false;
+    }
+    commercialId(organization);
+    commercialId(instance);
+    _busy = true;
+    clearPlans();
+    final generation = _generation, session = sessions.currentSessionKey;
+    bool current() =>
+        isCurrent() &&
+        generation == _generation &&
+        session != null &&
+        session == sessions.currentSessionKey;
+    try {
+      await _pauseForAccountChange();
+      if (paidPausePersistenceFailed || !current()) return false;
+      final context = await gateway.installationContext(
+        product: product,
+        organization: organization,
+        instance: instance,
+        isCurrent: current,
+      );
+      if (!current() ||
+          context['state'] != 'bound' ||
+          !{'owner', 'billing'}.contains(context['role'])) {
+        return false;
+      }
+      final scope = CloudCommercialScope(
+        actor: context['actor'] as String,
+        role: context['role'] as String,
+        organization: organization,
+        product: product,
+        instance: instance,
+        targetBinding: profile.targetBinding,
+      );
+      if (!await persistSelection(scope).timeout(const Duration(seconds: 8)) ||
+          !current()) {
+        return false;
+      }
+      final confirmed = await gateway.installationContext(
+        product: product,
+        organization: organization,
+        instance: instance,
+        isCurrent: current,
+      );
+      if (!current() ||
+          confirmed['state'] != 'bound' ||
+          confirmed['actor'] != scope.actor ||
+          confirmed['role'] != scope.role) {
+        return false;
+      }
+      final intents = await commercialIntents!(scope).timeout(
+        const Duration(seconds: 8),
+      );
+      if (!current()) return false;
+      commercial = CloudCommercialJourney(
+        scope: scope,
+        gateway: _commercialGateway!,
+        intents: intents,
+        now: _now,
+      );
+      boundActor = scope.actor;
+      boundRole = scope.role;
+      boundInstance = instance;
+      boundOrganization = organization;
+      boundOrganizationName =
+          organizations.firstWhere(
+                (r) => r['organization'] == organization,
+              )['name']
+              as String;
+      return true;
+    } catch (_) {
+      return false;
     } finally {
       _busy = false;
     }
@@ -393,7 +540,10 @@ class CloudWorkspaceAccess {
   }
 
   void dispose() {
+    if (_disposed) return;
+    _disposed = true;
     clear();
     sessions.dispose();
+    unawaited(_paidPauseChanges.close());
   }
 }

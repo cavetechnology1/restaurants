@@ -1869,8 +1869,8 @@ const translationsEn = <String, String>{
   'setupStep_type': 'What do you sell?',
   'setupStep_typeBody': 'Pick your business and we\'ll add starter categories.',
   'setupStep_typeAction': '',
-  'setupStep_shop': 'Add your shop name and phone',
-  'setupStep_shopBody': 'They print on every receipt.',
+  'setupStep_shop': 'Add your restaurant name',
+  'setupStep_shopBody': 'Your restaurant name appears on receipts. Phone is optional in Settings.',
   'setupStep_shopAction': 'Open',
   'setupStep_products': 'Add {count} products',
   'setupStep_productsBody': 'Or scan barcodes to add them as you sell.',
@@ -2307,4 +2307,6 @@ const translationsEn = <String, String>{
   'cashTenderChangeMismatch': 'The selected change does not match the amount owed. Choose another change currency or adjust the tender.',
   'cardPaymentRecordTitle': 'Record confirmed terminal payment',
   'cardPaymentRecordBody': 'Check the original terminal transaction before recording it. This app does not charge the card.',
+  'historyCustomerReference': 'Customer #{id}',
+  'historyCustomerCurrentName': 'Current customer name',
 };

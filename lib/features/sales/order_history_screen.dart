@@ -207,6 +207,34 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
             builder: (context, ref, _) {
               final syncEnabledAsync = ref.watch(cloudSyncEnabledProvider);
               final syncEnabled = syncEnabledAsync.valueOrNull ?? false;
+              final needsCurrentCustomer =
+                  salesAsync.valueOrNull?.any(
+                    (sale) =>
+                        sale.customerId != null &&
+                        (sale.customerName?.trim().isEmpty ?? true),
+                  ) ??
+                  false;
+              final customers =
+                  needsCurrentCustomer
+                      ? ref.watch(customerListProvider).valueOrNull ??
+                          const <CustomerEntity>[]
+                      : const <CustomerEntity>[];
+              final currentNames = {
+                for (final customer in customers)
+                  customer.id: customer.name.trim(),
+              };
+              String customerLabel(OrderEntity sale) {
+                final saved = sale.customerName;
+                if (saved != null && saved.trim().isNotEmpty) return saved;
+                if (sale.customerId == null) return '—';
+                final current = currentNames[sale.customerId];
+                return current?.isNotEmpty == true
+                    ? current!
+                    : t
+                        .tr('historyCustomerReference')
+                        .replaceAll('{id}', '${sale.customerId}');
+              }
+
               return salesAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error:
@@ -250,7 +278,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                                 .formatNumber(s.totalAmount)
                                 .toLowerCase()
                                 .contains(q) ||
-                            matchesSearch(q, [s.customerName]);
+                            matchesSearch(q, [customerLabel(s)]);
                       }).toList();
                   final page = pageOf(filtered, _page, _size);
 
@@ -357,16 +385,22 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                                   final precision = _historyPrecision(s);
                                   final moneyLabel = _historyMoneyLabel(s, t);
                                   final moneyNotice = _historyMoneyNotice(
-                                    s, precision, t,
+                                    s,
+                                    precision,
+                                    t,
                                   );
-                                  Widget savedAmount(double value, String field) =>
-                                      Tooltip(
-                                        message: moneyNotice,
-                                        child: LtrText(
-                                          '$moneyLabel ${precision.formatNumber(value)}',
-                                          key: ValueKey('history-row-$field-${s.id}'),
-                                        ),
-                                      );
+                                  Widget savedAmount(
+                                    double value,
+                                    String field,
+                                  ) => Tooltip(
+                                    message: moneyNotice,
+                                    child: LtrText(
+                                      '$moneyLabel ${precision.formatNumber(value)}',
+                                      key: ValueKey(
+                                        'history-row-$field-${s.id}',
+                                      ),
+                                    ),
+                                  );
                                   final isPrinting = _printingSaleId == s.id;
                                   final isWhatsApp = _whatsappSaleId == s.id;
                                   return DataRow(
@@ -397,10 +431,27 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              s.customerName?.isNotEmpty == true
-                                                  ? s.customerName!
-                                                  : '—',
+                                              customerLabel(s),
+                                              key: ValueKey(
+                                                'history-customer-${s.id}',
+                                              ),
                                             ),
+                                            if ((s.customerName
+                                                        ?.trim()
+                                                        .isEmpty ??
+                                                    true) &&
+                                                currentNames[s.customerId]
+                                                        ?.isNotEmpty ==
+                                                    true)
+                                              Text(
+                                                t.tr(
+                                                  'historyCustomerCurrentName',
+                                                ),
+                                                style:
+                                                    Theme.of(
+                                                      context,
+                                                    ).textTheme.bodySmall,
+                                              ),
                                             // An online order: where it is.
                                             if (s.isOnline &&
                                                 s.fulfillmentStatus != null)
@@ -423,9 +474,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                                       DataCell(
                                         savedAmount(s.paidAmount, 'paid'),
                                       ),
-                                      DataCell(
-                                        savedAmount(s.dueAmount, 'due'),
-                                      ),
+                                      DataCell(savedAmount(s.dueAmount, 'due')),
                                       DataCell(
                                         Text(
                                           _localizedMethod(t, s.paymentMethod),
@@ -501,8 +550,21 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                                                               _printingSaleId =
                                                                   s.id,
                                                         );
-                                                        final printActor = ref.read(currentUserProvider);
-                                                        bool printAuthorized() => mounted && printActor != null && identical(printActor, ref.read(currentUserProvider));
+                                                        final printActor = ref
+                                                            .read(
+                                                              currentUserProvider,
+                                                            );
+                                                        bool
+                                                        printAuthorized() =>
+                                                            mounted &&
+                                                            printActor !=
+                                                                null &&
+                                                            identical(
+                                                              printActor,
+                                                              ref.read(
+                                                                currentUserProvider,
+                                                              ),
+                                                            );
                                                         try {
                                                           final items = await ref
                                                               .read(
@@ -531,19 +593,72 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                                                               ref.read(
                                                                 printServiceProvider,
                                                               );
-                                                          final selection = await ref.read(receiptPrinterSelectionProvider.future);
-                                                          if (!context.mounted || !printAuthorized()) return;
-                                                          final result = await printService.printReceiptResult(
-                                                            sale: s, items: items, shop: shop, tenders: saleTenders,
-                                                            receiptTexts: localizedReceiptTexts(context), preferredPrinterName: selection.name,
-                                                            preferredPrinterId: selection.id, authorizeOutput: printAuthorized,
-                                                          );
-                                                          if (context.mounted && printAuthorized()) {
-                                                            CaveToast.show(context, result.messageFor(Localizations.localeOf(context).languageCode=='ar'));
-                                                            if (result.hasExport) await showGeneratedReceiptDialog(context, pdfPath: result.pdfPath, imagePath: result.imagePath);
+                                                          final selection =
+                                                              await ref.read(
+                                                                receiptPrinterSelectionProvider
+                                                                    .future,
+                                                              );
+                                                          if (!context
+                                                                  .mounted ||
+                                                              !printAuthorized()) {
+                                                            return;
+                                                          }
+                                                          final result = await printService
+                                                              .printReceiptResult(
+                                                                sale: s,
+                                                                items: items,
+                                                                shop: shop,
+                                                                tenders:
+                                                                    saleTenders,
+                                                                receiptTexts:
+                                                                    localizedReceiptTexts(
+                                                                      context,
+                                                                    ),
+                                                                preferredPrinterName:
+                                                                    selection
+                                                                        .name,
+                                                                preferredPrinterId:
+                                                                    selection
+                                                                        .id,
+                                                                authorizeOutput:
+                                                                    printAuthorized,
+                                                              );
+                                                          if (context.mounted &&
+                                                              printAuthorized()) {
+                                                            CaveToast.show(
+                                                              context,
+                                                              result.messageFor(
+                                                                Localizations.localeOf(
+                                                                      context,
+                                                                    ).languageCode ==
+                                                                    'ar',
+                                                              ),
+                                                            );
+                                                            if (result
+                                                                .hasExport) {
+                                                              await showGeneratedReceiptDialog(
+                                                                context,
+                                                                pdfPath:
+                                                                    result
+                                                                        .pdfPath,
+                                                                imagePath:
+                                                                    result
+                                                                        .imagePath,
+                                                              );
+                                                            }
                                                           }
                                                         } catch (_) {
-                                                          if (context.mounted && printAuthorized()) CaveToast.show(context, ingredientText(context,'Receipt status unavailable; check the printer before any manual reprint.','حالة الإيصال غير متاحة؛ افحص الطابعة قبل أي إعادة طباعة يدوية.'));
+                                                          if (context.mounted &&
+                                                              printAuthorized()) {
+                                                            CaveToast.show(
+                                                              context,
+                                                              ingredientText(
+                                                                context,
+                                                                'Receipt status unavailable; check the printer before any manual reprint.',
+                                                                'حالة الإيصال غير متاحة؛ افحص الطابعة قبل أي إعادة طباعة يدوية.',
+                                                              ),
+                                                            );
+                                                          }
                                                         } finally {
                                                           if (mounted) {
                                                             setState(
@@ -621,20 +736,21 @@ SavedMoneyPrecision _historyPrecision(OrderEntity sale) => SavedMoneyPrecision(
 
 String _historyMoneyLabel(OrderEntity sale, AppLocalizations t) =>
     sale.currencyCode.trim().isEmpty
-    ? t.tr('historyCurrencyMissing')
-    : sale.currencyCode;
+        ? t.tr('historyCurrencyMissing')
+        : sale.currencyCode;
 
 String _historyMoneyNotice(
   OrderEntity sale,
   SavedMoneyPrecision precision,
   AppLocalizations t,
-) => !precision.hasFiniteAmounts
-    ? t.tr('historyInvalidAmounts')
-    : !precision.usable
-    ? t.tr('historyRawAmounts')
-    : sale.currencyCode.trim().isEmpty
-    ? t.tr('historyCurrencyMissingNotice')
-    : '';
+) =>
+    !precision.hasFiniteAmounts
+        ? t.tr('historyInvalidAmounts')
+        : !precision.usable
+        ? t.tr('historyRawAmounts')
+        : sale.currencyCode.trim().isEmpty
+        ? t.tr('historyCurrencyMissingNotice')
+        : '';
 
 /// The entire filtered set, never just the visible page. These are recorded
 /// units, not today's base currency and not a claim of FX conversion.
@@ -664,17 +780,19 @@ class _SavedHistorySummary extends StatelessWidget {
             sale.currencyDecimalPlaces == places &&
             _historyPrecision(sale).usable,
       );
-      final total = compatible
-          ? sumSavedMoney(group.value.map((s) => s.totalAmount), places)
-          : null;
+      final total =
+          compatible
+              ? sumSavedMoney(group.value.map((s) => s.totalAmount), places)
+              : null;
       // Preserve the existing outstanding-debt semantics: negative due does
       // not cancel another order's debt. Validate every source BEFORE clipping.
-      final due = compatible
-          ? sumSavedMoney(
-              group.value.map((s) => s.dueAmount > 0 ? s.dueAmount : 0.0),
-              places,
-            )
-          : null;
+      final due =
+          compatible
+              ? sumSavedMoney(
+                group.value.map((s) => s.dueAmount > 0 ? s.dueAmount : 0.0),
+                places,
+              )
+              : null;
       final available = total != null && due != null;
       incomplete |= !available;
       entries.add(

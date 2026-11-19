@@ -65,15 +65,22 @@ jobs:
                   skipped.append(names[event['testID']])
           expected = [
               'actual Cloud native commercial source pairs with Dart gateways, durable recovery and installation isolation',
+              'actual qualified Cloud management pairs with Dart closure, existing-installation replacement, paid-period issue and signed delivery',
               'POS sends embedded and separate dues through real v2 callable after lost responses',
           ]
           assert sorted(skipped) == sorted(expected), ('Unexpected skip set', skipped)
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
-              summary.write('## Source qualification scope\n\nThe complete default-off suite ran. Two exact prerequisite-dependent cases did not run here:\n\n')
+              summary.write('## Source qualification scope\n\nThe complete default-off suite ran. Three exact prerequisite-dependent cases did not run here:\n\n')
               for name in skipped:
                   summary.write('- '+name+'\n')
-              summary.write('\nQualified Cloud SDK/emulator pairing, Shops wire pairing, owned process-restart cohorts, native artifact inspection/acceptance and live qualification remain separate explicit gates. No skipped case is counted as passed.\n')
+              summary.write('\nQualified Cloud commercial and signed-management SDK/emulator pairings, Shops wire pairing, owned process-restart cohorts, native artifact inspection/acceptance and live qualification remain separate explicit gates. No skipped case is counted as passed.\n')
           PYCODE
+      # Fictional source-test profiles only; paid delivery stays OFF. The complete
+      # default suite above still exercises the unchanged historical legacy lane.
+      - name: Check Cloud edition legacy-license isolation
+        run: |
+          flutter test --no-pub --dart-define=CAVE_NATIVE_CLOUD_SETUP_ENABLED=true --dart-define=CAVE_NATIVE_CLOUD_MODE=development test/cloud_lane_legacy_isolation_test.dart
+          flutter test --no-pub --dart-define-from-file=test/fixtures/cloud-lane-license-isolation-defines.json test/cloud_lane_legacy_isolation_test.dart
       - name: Check native commercial DTO fixtures
         run: dart tool/cloud_commercial_contract_test.dart
       - name: Check packaging and native-QA guard logic with fake processes

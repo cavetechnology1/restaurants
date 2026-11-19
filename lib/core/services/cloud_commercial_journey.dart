@@ -143,6 +143,24 @@ class CloudCommercialJourney {
     _historyNext = null;
   }
 
+  /// End view-owned work without signing out the app-owned workspace.
+  /// Late durable prepares remain in the exact journal; known outcomes are not
+  /// reinterpreted. Reopening the view requires fresh lists before new writes.
+  void interruptPending() {
+    if (!connected) return;
+    _generation++;
+    _busy = false;
+    _subscriptions = [];
+    _payments = [];
+    _history = [];
+    _selectedSubscription = null;
+    _selectedPayment = null;
+    _lastCheckout = null;
+    _subscriptionNext = null;
+    _paymentNext = null;
+    _historyNext = null;
+  }
+
   void dispose() {
     cancel();
     _disposed = true;
