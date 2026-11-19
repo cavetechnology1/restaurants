@@ -1,5 +1,6 @@
-import 'dart:io';
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:cave_restaurants/app/desktop_workspace.dart';
 import 'package:cave_restaurants/app/router.dart';
@@ -157,8 +158,17 @@ void main() {
 
   Future<void> show(WidgetTester tester, Finder control) async {
     expect(control, findsOneWidget);
-    await tester.ensureVisible(control);
-    await tester.pump();
+    // A selected split may still be durably saving. Its temporary saving
+    // overlay legitimately covers Checkout until the real table queue drains.
+    // Keep the existing bounded readiness budget and the actual hit-test check.
+    for (var i = 0; i < 120; i++) {
+      await tester.ensureVisible(control);
+      await tester.pump();
+      if (control.hitTestable().evaluate().isNotEmpty) {
+        break;
+      }
+      await drain(tester);
+    }
     expect(control.hitTestable(), findsOneWidget);
   }
 
@@ -200,12 +210,19 @@ void main() {
           ],
         );
         final navigation = <RouteSettings>[];
+        Completer<void>? pendingTableSave;
+        Timer? releaseTableSave;
+        var saveGateEntered = false;
         final previousErrorHandler = FlutterError.onError;
         FlutterError.onError = (details) {
           debugPrint(details.toString());
           previousErrorHandler?.call(details);
         };
         addTearDown(() async {
+          releaseTableSave?.cancel();
+          if (pendingTableSave != null && !pendingTableSave.isCompleted) {
+            pendingTableSave.complete();
+          }
           await tester.pumpWidget(const SizedBox.shrink());
           for (var i = 0; i < 8; i++) {
             await drain(tester);
@@ -278,6 +295,23 @@ void main() {
             t.tr('splitPayThisPart'),
           );
           await show(tester, payPart);
+          if (scenario.width == 1200) {
+            // Hold the real per-table write queue after the split dialog's
+            // durable flush. The subsequent autosave must still reach SQLite.
+            final gate = Completer<void>();
+            pendingTableSave = gate;
+            unawaited(
+              TableTabService().exclusive(table, () async {
+                saveGateEntered = true;
+                await gate.future;
+              }),
+            );
+            await until(
+              tester,
+              () => saveGateEntered,
+              'The actual table-write queue must reach its held predecessor.',
+            );
+          }
           await tester.tap(payPart);
           await until(
             tester,
@@ -344,7 +378,44 @@ void main() {
         );
         final checkout = find.widgetWithText(FilledButton, t.tr('checkout'));
         for (final control in [kitchen, tables, checkout]) {
+          if (identical(control, checkout) && pendingTableSave != null) {
+            await tester.ensureVisible(control);
+            await tester.pump();
+            final saving = find.text(t.tr('tableSaving'));
+            final savingVisible = saving.evaluate().isNotEmpty;
+            final checkoutReachable =
+                control.hitTestable().evaluate().isNotEmpty;
+            final checkoutRect = tester.getRect(control);
+            debugPrint(
+              'CHECKOUT_SAVE_GATE locale=$locale saving=$savingVisible '
+              'hit=$checkoutReachable target=$checkoutRect',
+            );
+            expect(saveGateEntered, isTrue);
+            expect(pendingTableSave.isCompleted, isFalse);
+            expect(saving, findsOneWidget);
+            expect(checkoutReachable, isFalse);
+            // A bounded fake-frame delay controls when the real queued write
+            // may proceed; no table data or production flag is bypassed.
+            final saveGate = pendingTableSave;
+            releaseTableSave = Timer(const Duration(milliseconds: 100), () {
+              if (!saveGate.isCompleted) {
+                saveGate.complete();
+              }
+            });
+          }
           await show(tester, control);
+          if (identical(control, checkout) && pendingTableSave != null) {
+            expect(pendingTableSave.isCompleted, isTrue);
+            expect(find.text(t.tr('tableSaving')), findsNothing);
+            expect(find.text(t.tr('tableSaveFailed')), findsNothing);
+            final checkoutReachable =
+                control.hitTestable().evaluate().isNotEmpty;
+            final checkoutRect = tester.getRect(control);
+            debugPrint(
+              'CHECKOUT_SAVE_READY locale=$locale saving=false '
+              'hit=$checkoutReachable target=$checkoutRect',
+            );
+          }
         }
         expect(tester.widget<FilledButton>(checkout).onPressed, isNotNull);
         expect(
