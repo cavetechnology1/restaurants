@@ -1479,6 +1479,36 @@ class _PosScreenState extends ConsumerState<PosScreen>
 
   Widget _tableBar(AppLocalizations t) {
     final cs = Theme.of(context).colorScheme;
+    final label = '${t.tr('tableLabel')} ${widget.table}';
+    final actions = <Widget>[
+      if (_splitRest != null)
+        FilledButton.tonalIcon(
+          onPressed: _cancelSplit,
+          icon: const Icon(Icons.call_merge, size: 18),
+          label: Text(t.tr('splitCancel')),
+        )
+      else
+        FilledButton.tonalIcon(
+          onPressed: _splitBill,
+          icon: const Icon(Icons.call_split, size: 18),
+          label: Text(t.tr('splitBill')),
+        ),
+      FilledButton.tonalIcon(
+        onPressed: _splitRest != null || _sendingKitchen
+            ? null
+            : _sendToKitchen,
+        icon: const Icon(Icons.soup_kitchen, size: 18),
+        key: const Key('local-kitchen-send'),
+        label: Text(t.tr('kitchenSend')),
+      ),
+      TextButton(
+        style: TextButton.styleFrom(foregroundColor: cs.onPrimary),
+        onPressed: _leavingTable || _checkoutBusy || _sendingKitchen
+            ? null
+            : _leaveTable,
+        child: Text(t.tr('navTables')),
+      ),
+    ];
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
@@ -1486,52 +1516,63 @@ class _PosScreenState extends ConsumerState<PosScreen>
         color: cs.primary,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Row(
-        children: [
-          Icon(Icons.table_restaurant, color: cs.onPrimary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '${t.tr('tableLabel')} ${widget.table}${_splitRest == null ? '' : '\n${t.tr('tableSplitFrozen')}'}',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: cs.onPrimary,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final title = Row(
+            children: [
+              Icon(Icons.table_restaurant, color: cs.onPrimary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Tooltip(
+                  message: label,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: cs.onPrimary,
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
-          if (_splitRest != null) ...[
-            FilledButton.tonalIcon(
-              onPressed: _cancelSplit,
-              icon: const Icon(Icons.call_merge, size: 18),
-              label: Text(t.tr('splitCancel')),
-            ),
-            const SizedBox(width: 6),
-          ] else ...[
-            FilledButton.tonalIcon(
-              onPressed: _splitBill,
-              icon: const Icon(Icons.call_split, size: 18),
-              label: Text(t.tr('splitBill')),
-            ),
-            const SizedBox(width: 6),
-          ],
-          FilledButton.tonalIcon(
-            onPressed:
-                _splitRest != null || _sendingKitchen ? null : _sendToKitchen,
-            icon: const Icon(Icons.soup_kitchen, size: 18),
-            key: const Key('local-kitchen-send'),
-            label: Text(t.tr('kitchenSend')),
-          ),
-          const SizedBox(width: 6),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: cs.onPrimary),
-            onPressed:
-                _leavingTable || _checkoutBusy || _sendingKitchen
-                    ? null
-                    : _leaveTable,
-            child: Text(t.tr('navTables')),
-          ),
-        ],
+            ],
+          );
+          // The cart is narrower than the window. Reserve its title width
+          // and let actions wrap before their labels can squeeze it away.
+          final compact =
+              constraints.maxWidth <
+              MediaQuery.textScalerOf(context).scale(600);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (compact) ...[
+                title,
+                const SizedBox(height: 8),
+                Wrap(spacing: 6, runSpacing: 6, children: actions),
+              ] else
+                Row(
+                  children: [
+                    Expanded(child: title),
+                    const SizedBox(width: 8),
+                    for (var i = 0; i < actions.length; i++) ...[
+                      if (i != 0) const SizedBox(width: 6),
+                      actions[i],
+                    ],
+                  ],
+                ),
+              if (_splitRest != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  t.tr('tableSplitFrozen'),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: cs.onPrimary),
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }

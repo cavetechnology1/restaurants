@@ -1,3 +1,4 @@
+import 'package:cave_restaurants/core/utils/order_date_time.dart';
 import 'package:cave_restaurants/core/services/pos_product_boundary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -146,8 +147,9 @@ Future<void> sendReceiptOnWhatsApp(
   final precision = SavedMoneyPrecision(places, recordedAmounts);
   final hasPrecision = precision.hasPrecision;
   final unsafePrecision = precision.unsafePrecision;
-  String money(double value) => '$currencyLabel ${precision.formatNumber(value)}';
-  final created = DateTime.tryParse(sale.createdAt)?.toLocal();
+  String money(double value) =>
+      '$currencyLabel ${precision.formatNumber(value)}';
+  final created = parseOrderLocalDateTime(sale.createdAt);
   final text = receiptText(
     arabic: arabic,
     shopName: shop.localizedName(arabic: arabic),

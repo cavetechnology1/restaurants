@@ -1,3 +1,4 @@
+import 'package:cave_restaurants/core/utils/order_date_time.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -33,9 +34,10 @@ ReceiptTexts localizedReceiptTexts(BuildContext context) {
     missingCurrencyLabel: t.tr('historyCurrencyMissing'),
     rawAmountsNotice: t.tr('historyRawAmounts'),
     missingCurrencyNotice: t.tr('historyCurrencyMissingNotice'),
-    unqualifiedTenderNotice: t.isRtl
-        ? 'تظهر مبالغ الدفع التي لم تُحفظ دقة عملتها كما سُجّلت.'
-        : 'Tender amounts without saved currency precision are shown as recorded.',
+    unqualifiedTenderNotice:
+        t.isRtl
+            ? 'تظهر مبالغ الدفع التي لم تُحفظ دقة عملتها كما سُجّلت.'
+            : 'Tender amounts without saved currency precision are shown as recorded.',
     paymentMethods: {
       'cash': t.tr('cash'),
       'card': t.tr('card'),
@@ -96,7 +98,7 @@ String buildWhatsAppReceiptText(
     currencyByCode(currencies, sale.currencyCode),
     code: sale.currencyCode,
   );
-  final date = formatDateTime(sale.createdAt);
+  final date = formatOrderDateTime(sale.createdAt);
   final lines = <String>[
     shop.name,
     if (shop.phone != null && shop.phone!.isNotEmpty) shop.phone!,
