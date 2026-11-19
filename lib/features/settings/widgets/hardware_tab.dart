@@ -1,3 +1,4 @@
+import 'package:cave_restaurants/core/services/pos_product_boundary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_restaurants/core/providers/providers.dart';
@@ -55,8 +56,16 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
     setState(() => _loading = true);
     try {
       final printers = await Printing.listPrinters();
-      final ids=<String>{};
-      if(printers.any((p)=>p.url.trim().isEmpty || p.url.length>512 || p.url.contains('\u0000') || !ids.add(p.url))) throw StateError('Ambiguous printer catalog');
+      final ids = <String>{};
+      if (printers.any(
+        (p) =>
+            p.url.trim().isEmpty ||
+            p.url.length > 512 ||
+            p.url.contains('\u0000') ||
+            !ids.add(p.url),
+      )) {
+        throw StateError('Ambiguous printer catalog');
+      }
       final prefs = ref.read(preferencesServiceProvider);
       final preferred = await ReceiptPrinterSelection.read(prefs);
       final kitchen = await prefs.getString('kitchen_printer_name');
@@ -133,7 +142,11 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
     if (_selectedPrinterId == null && _selectedPrinterName != null) {
       CaveToast.show(
         context,
-        ingredientText(context,'Selected receipt printer is unavailable. Select a device or Auto explicitly.','طابعة الإيصال المحددة غير متاحة. اختر جهازاً أو الوضع التلقائي صراحةً.'),
+        ingredientText(
+          context,
+          'Selected receipt printer is unavailable. Select a device or Auto explicitly.',
+          'طابعة الإيصال المحددة غير متاحة. اختر جهازاً أو الوضع التلقائي صراحةً.',
+        ),
       );
       return;
     }
@@ -177,7 +190,11 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
       if (mounted && valid()) {
         CaveToast.show(
           context,
-          ingredientText(context,'Printer settings could not be fully saved. Refresh and review.','تعذر حفظ إعدادات الطابعة بالكامل. حدّث وراجع الإعدادات.'),
+          ingredientText(
+            context,
+            'Printer settings could not be fully saved. Refresh and review.',
+            'تعذر حفظ إعدادات الطابعة بالكامل. حدّث وراجع الإعدادات.',
+          ),
         );
       }
     } finally {
@@ -199,9 +216,25 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
             preferredPrinterId: _selectedPrinterId,
             authorizeOutput: valid,
           );
-      if (mounted && valid()) CaveToast.show(context, result.messageFor(Localizations.localeOf(context).languageCode=='ar'));
+      if (mounted && valid()) {
+        CaveToast.show(
+          context,
+          result.messageFor(
+            Localizations.localeOf(context).languageCode == 'ar',
+          ),
+        );
+      }
     } catch (_) {
-      if (mounted && valid()) CaveToast.show(context, ingredientText(context,'Test page status unavailable; check the printer before any manual retry.','حالة صفحة الاختبار غير متاحة؛ افحص الطابعة قبل إعادة المحاولة يدوياً.'));
+      if (mounted && valid()) {
+        CaveToast.show(
+          context,
+          ingredientText(
+            context,
+            'Test page status unavailable; check the printer before any manual retry.',
+            'حالة صفحة الاختبار غير متاحة؛ افحص الطابعة قبل إعادة المحاولة يدوياً.',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _testPrinting = false);
     }
@@ -223,7 +256,13 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (_loadFailed)
-                  Text(ingredientText(context,'Printer settings unavailable. Refresh before saving or testing.','إعدادات الطابعة غير متاحة. حدّث قبل الحفظ أو الاختبار.')),
+                  Text(
+                    ingredientText(
+                      context,
+                      'Printer settings unavailable. Refresh before saving or testing.',
+                      'إعدادات الطابعة غير متاحة. حدّث قبل الحفظ أو الاختبار.',
+                    ),
+                  ),
                 if (_loading)
                   const Center(child: CircularProgressIndicator())
                 else if (_printers.isEmpty)
@@ -344,33 +383,35 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                           ),
                     ),
                   ],
-                  const SizedBox(height: 8),
-                  Consumer(
-                    builder: (context, ref, _) {
-                      // Kitchen printing is part of the Restaurant feature.
-                      final plan =
-                          ref.watch(restaurantPlanProvider).valueOrNull ??
-                          false;
-                      return SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        value: _printStation && plan,
-                        title: Text(t.tr('printStation')),
-                        subtitle: Text(
-                          t.tr(
-                            !plan
-                                ? 'restaurantLocked'
-                                : _shopAutoPrint
-                                ? 'printStationHint'
-                                : 'printStationShopOff',
+                  if (PosProductBoundary.legacyShopsEnabled) ...[
+                    const SizedBox(height: 8),
+                    Consumer(
+                      builder: (context, ref, _) {
+                        // Kitchen printing is part of the Restaurant feature.
+                        final plan =
+                            ref.watch(restaurantPlanProvider).valueOrNull ??
+                            false;
+                        return SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          value: _printStation && plan,
+                          title: Text(t.tr('printStation')),
+                          subtitle: Text(
+                            t.tr(
+                              !plan
+                                  ? 'restaurantLocked'
+                                  : _shopAutoPrint
+                                  ? 'printStationHint'
+                                  : 'printStationShopOff',
+                            ),
                           ),
-                        ),
-                        onChanged:
-                            plan
-                                ? (v) => setState(() => _printStation = v)
-                                : null,
-                      );
-                    },
-                  ),
+                          onChanged:
+                              plan
+                                  ? (v) => setState(() => _printStation = v)
+                                  : null,
+                        );
+                      },
+                    ),
+                  ],
                 ],
                 const SizedBox(height: 12),
                 Row(
@@ -567,7 +608,11 @@ class _ScaleBarcodeConfigSection extends ConsumerWidget {
 
     return SettingsSectionCard(
       title: t.tr('scaleBarcodeConfigTitle'),
-      subtitle: t.tr('scaleBarcodeConfigDesc'),
+      subtitle: t.tr(
+        PosProductBoundary.legacyShopsEnabled
+            ? 'scaleBarcodeConfigDesc'
+            : 'scaleBarcodeLocalConfigDesc',
+      ),
       child:
           config == null
               ? Text(

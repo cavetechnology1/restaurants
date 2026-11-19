@@ -62,7 +62,10 @@ class LanguageTab extends ConsumerWidget {
                               ref
                                   .read(preferencesServiceProvider)
                                   .setString('locale', locale.languageCode);
-                              CaveToast.show(context, t.tr('languageChanged'));
+                              CaveToast.show(
+                                context,
+                                AppLocalizations(locale).tr('languageChanged'),
+                              );
                             },
                           ),
                         );

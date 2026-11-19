@@ -1,6 +1,6 @@
+import 'cloud_operational_port.dart';
 import 'package:cave_restaurants/core/database/app_database.dart';
 import 'package:cave_restaurants/core/models/entities.dart';
-import 'package:cave_restaurants/core/services/cloud_sync_service.dart';
 import 'package:cave_restaurants/core/services/license_service.dart';
 
 /// Result of creating a customer - see [ProductCreateResult] in
@@ -19,7 +19,7 @@ class CustomerService {
   CustomerService(this._cloudSync, [LicenseService? licenseService])
     : _licenseService = licenseService ?? LicenseService();
 
-  final CloudSyncService _cloudSync;
+  final CloudOperationalPort _cloudSync;
   final LicenseService _licenseService;
   final _db = AppDatabase.instance;
 

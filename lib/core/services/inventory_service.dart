@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:cave_restaurants/core/database/app_database.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'cloud_sync_service.dart';
+import 'cloud_operational_port.dart';
 import 'product_service.dart';
 import 'stock_count_intents.dart';
 import 'sale_return_service.dart';
@@ -10,7 +10,7 @@ import 'branch_settings.dart';
 
 class InventoryService {
   InventoryService(this.cloud);
-  final CloudSyncService cloud;
+  final CloudOperationalPort cloud;
   final _db = AppDatabase.instance;
 
   static Future<Map<String, Object?>> requireActor(

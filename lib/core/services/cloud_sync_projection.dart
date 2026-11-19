@@ -1,4 +1,4 @@
-part of 'cloud_sync_service.dart';
+part of 'legacy_shops_protocol.dart';
 
 /// Unwired native bridge. Uses only the existing Shops Firebase origin and its
 /// authenticated product token. Backend admission is authoritative; local JWT
@@ -11,25 +11,25 @@ class NativeShopsProjectionOperations
     required this.request,
     this.qualified = false,
   }) : _accountsGeneration = cloud._accountsGeneration,
-       _legacyGeneration = CloudSyncService._legacyCredentialsGeneration,
+       _legacyGeneration = LegacyShopsProtocol._legacyCredentialsGeneration,
        _sessionRevision = CaveAccountsClient.sessionRevisionFor(
-         CloudSyncService._projectId,
+         LegacyShopsProtocol._projectId,
        ),
        _database = cloud._db.db;
   final int _accountsGeneration, _legacyGeneration, _sessionRevision;
   final Object _database;
   String? _credentialRevision;
   bool _hasCredentialRevision = false;
-  final CloudSyncService cloud;
+  final LegacyShopsProtocol cloud;
   final WebOrderProjectionRequest request;
   final bool qualified;
 
   void _checkSession() {
     if (_accountsGeneration != cloud._accountsGeneration ||
-        _legacyGeneration != CloudSyncService._legacyCredentialsGeneration ||
+        _legacyGeneration != LegacyShopsProtocol._legacyCredentialsGeneration ||
         _sessionRevision !=
             CaveAccountsClient.sessionRevisionFor(
-              CloudSyncService._projectId,
+              LegacyShopsProtocol._projectId,
             ) ||
         !identical(_database, cloud._db.db)) {
       throw StateError('WEB_ORDER_PROJECTION_SESSION_CHANGED');
@@ -50,7 +50,7 @@ class NativeShopsProjectionOperations
     _credentialRevision = revision;
     _hasCredentialRevision = true;
     if (token == null ||
-        CloudSyncService.uidFromIdToken(token) != request.actorUid ||
+        LegacyShopsProtocol.uidFromIdToken(token) != request.actorUid ||
         await cloud.getLinkedShopId() != request.shopId ||
         (await ThisBranch.load())?.id != request.branchId ||
         await cloud._prefs.getString('till_id') != request.registerId) {
@@ -61,7 +61,7 @@ class NativeShopsProjectionOperations
 
   @override
   Future<String?> currentActorUid() async =>
-      CloudSyncService.uidFromIdToken(await _token());
+      LegacyShopsProtocol.uidFromIdToken(await _token());
 
   Future<Map<String, Object?>> _invoke(
     String callable,
@@ -76,7 +76,7 @@ class NativeShopsProjectionOperations
     // Capture the verified token rather than refreshing a different actor
     // between the scope check and request dispatch.
     final response = await cloud._post(
-      Uri.parse('${CloudSyncService._functionsBase}/$callable'),
+      Uri.parse('${LegacyShopsProtocol._functionsBase}/$callable'),
       headers: {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer $token',

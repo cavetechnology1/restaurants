@@ -111,8 +111,9 @@ void main() {
                 : action == 'installation.bind'
                 ? 'bound'
                 : 'plans';
-        if (action == 'workspace.reconcile' && repairDelay != null)
+        if (action == 'workspace.reconcile' && repairDelay != null) {
           return repairDelay!.future;
+        }
         return delayed?.future ??
             http.Response(
               jsonEncode({

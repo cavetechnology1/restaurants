@@ -1,7 +1,7 @@
+import 'support/isolated_legacy_shops_fixture.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -22,14 +22,14 @@ class Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temp;
-  late CloudSyncService cloud;
+  late IsolatedLegacyShopsProtocol cloud;
   setUp(() async {
     temp = await Directory.systemTemp.createTemp('cave_review_sync_');
     PathProviderPlatform.instance = Paths(temp.path);
     await AppDatabase.instance.init();
     final prefs = PreferencesService();
     await prefs.ensureTable();
-    FlutterSecureStorage.setMockInitialValues({
+    seedLegacySecrets({
       'cloud_sync_id_token':
           'h.${base64Url.encode(utf8.encode("{\"user_id\":\"owner\"}")).replaceAll("=", "")}.s',
     });
@@ -38,7 +38,7 @@ void main() {
       'cloud_sync_token_expiry',
       DateTime.now().add(const Duration(hours: 1)).toIso8601String(),
     );
-    cloud = CloudSyncService();
+    cloud = IsolatedLegacyShopsProtocol();
   });
   tearDown(() async {
     await AppDatabase.instance.close();
@@ -255,8 +255,9 @@ void main() {
             200,
           );
         }
-        if (req.method == 'GET' && req.url.path.contains('/products/'))
+        if (req.method == 'GET' && req.url.path.contains('/products/')) {
           return http.Response('{"fields":{}}', 200);
+        }
         if (!changed &&
             req.method == 'PATCH' &&
             req.url.path.endsWith('/products/review-product')) {
@@ -377,7 +378,7 @@ void main() {
       double? remotePrice;
       var created = 0;
       Future<http.Response> handler(http.Request request) async {
-        if (request.method == 'GET' && request.url.path.contains('/shops/'))
+        if (request.method == 'GET' && request.url.path.contains('/shops/')) {
           return http.Response(
             jsonEncode({
               'fields': encodeFirestoreFields({
@@ -386,7 +387,9 @@ void main() {
             }),
             200,
           );
-        if (request.method == 'GET' && request.url.path.contains('/products/'))
+        }
+        if (request.method == 'GET' &&
+            request.url.path.contains('/products/')) {
           return http.Response(
             jsonEncode({
               'fields': encodeFirestoreFields({
@@ -396,13 +399,15 @@ void main() {
             }),
             200,
           );
+        }
         if (request.url.path.endsWith('mutateCatalogRecord')) {
           final data = (jsonDecode(request.body) as Map)['data'] as Map;
-          if (data['action'] == 'pricing-policy')
+          if (data['action'] == 'pricing-policy') {
             return http.Response(
               '{"result":{"pricingProtocol":"shop-default-v1","baseCurrency":"USD"}}',
               200,
             );
+          }
           expect(data['pricingProtocol'], 'shop-default-v1');
           expect(data['expectedBaseCurrency'], 'USD');
           expect((data['record'] as Map).containsKey('currency'), false);

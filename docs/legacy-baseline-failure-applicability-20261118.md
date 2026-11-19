@@ -1,5 +1,9 @@
 # Retained baseline failures: applicability, not resolution
 
+> Historical evidence is retained below. The 136 named cases now execute and
+> pass in the separate [2026-11-19 retained-protocol qualification](legacy-protocol-qualification-20261119.md).
+> Normal legacy runtime remains disabled; this does not rewrite the historical run.
+
 Read-only diagnosis of the retained 2026-11-18 aggregate at `2f16bac`:
 **2,137 passed, one existing skip, 136 failed**. The exact 136 names, first
 failure evidence, stack locations, source-gate applicability and retained-log

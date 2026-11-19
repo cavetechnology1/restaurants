@@ -143,14 +143,17 @@ void main() {
       await mount(t);
       expect(reads, 1);
       expect(find.textContaining('os-queue-7'), findsOneWidget);
-      expect(find.textContaining('Physical output untested'), findsOneWidget);
-      expect(find.textContaining('Build safety gate OFF'), findsOneWidget);
+      expect(find.textContaining('Connection not checked'), findsOneWidget);
       expect(
-        find.textContaining('requested ON (not proof of activation)'),
+        find.textContaining('Ingredients are not deducted automatically'),
         findsOneWidget,
       );
       expect(
-        find.textContaining('Existing receipt preferences remain separate'),
+        find.textContaining('Saved setting: on — confirm readiness before use'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Manage customer receipts in Receipt settings'),
         findsOneWidget,
       );
       await finish(t);
@@ -162,7 +165,7 @@ void main() {
       fail = true;
       await mount(t);
       expect(find.byKey(const Key('service-map-error')), findsOneWidget);
-      expect(find.textContaining('Saved route: unknown'), findsOneWidget);
+      expect(find.textContaining('Printer setup: unknown'), findsOneWidget);
       fail = false;
       await t.ensureVisible(find.byKey(const Key('service-map-refresh')));
       await t.tap(find.byKey(const Key('service-map-refresh')));

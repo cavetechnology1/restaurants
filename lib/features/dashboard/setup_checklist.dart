@@ -5,6 +5,7 @@ import 'package:cave_restaurants/app/router.dart';
 import 'package:cave_restaurants/core/l10n/app_localizations.dart';
 import 'package:cave_restaurants/core/models/starter_templates.dart';
 import 'package:cave_restaurants/core/providers/providers.dart';
+import 'package:cave_restaurants/core/services/pos_product_boundary.dart';
 import 'package:cave_restaurants/app/theme.dart';
 
 /// Whether each desktop setup step is done - pure, for tests.
@@ -29,13 +30,14 @@ class DesktopSetupStep {
     DesktopSetupStep('products', products >= targetProducts),
     DesktopSetupStep('printer', hasPrinter),
     DesktopSetupStep('sale', sales > 0),
-    DesktopSetupStep('online', online),
+    if (PosProductBoundary.legacyShopsEnabled)
+      DesktopSetupStep('online', online),
   ];
 }
 
-/// "Get your shop ready" on the dashboard. Works offline: everything it
-/// checks is on this computer; the last step (connect your online shop)
-/// is the only one that needs the internet.
+/// "Get your shop ready" on the dashboard. Standalone setup checks only local
+/// essentials. The legacy online-shop step exists only when that integration is
+/// explicitly available; optional Cloud services never block offline readiness.
 class SetupChecklist extends ConsumerStatefulWidget {
   const SetupChecklist({super.key});
 
@@ -99,7 +101,10 @@ class _SetupChecklistState extends ConsumerState<SetupChecklist> {
     final sales = ref.watch(orderListProvider).valueOrNull;
     final profile = ref.watch(shopProfileProvider).valueOrNull;
     final printer = ref.watch(preferredPrinterNameProvider).valueOrNull;
-    final linked = ref.watch(cloudSyncLinkedShopIdProvider).valueOrNull;
+    final linked =
+        PosProductBoundary.legacyShopsEnabled
+            ? ref.watch(cloudSyncLinkedShopIdProvider).valueOrNull
+            : null;
     if (categories == null || products == null || sales == null) {
       return const SizedBox.shrink();
     }
@@ -124,7 +129,8 @@ class _SetupChecklistState extends ConsumerState<SetupChecklist> {
       'products': () => open(Routes.products),
       'printer': () => open(Routes.settings, 'hardware'),
       'sale': () => open(Routes.pos),
-      'online': () => open(Routes.settings, 'account'),
+      if (PosProductBoundary.legacyShopsEnabled)
+        'online': () => open(Routes.settings, 'account'),
     };
 
     return Card(
@@ -181,7 +187,10 @@ class _SetupChecklistState extends ConsumerState<SetupChecklist> {
                 title: Text(
                   t
                       .tr('setupStep_${step.id}')
-                      .replaceAll('{count}', '${DesktopSetupStep.targetProducts}'),
+                      .replaceAll(
+                        '{count}',
+                        '${DesktopSetupStep.targetProducts}',
+                      ),
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     decoration: step.done ? TextDecoration.lineThrough : null,
@@ -208,15 +217,24 @@ class _SetupChecklistState extends ConsumerState<SetupChecklist> {
               ),
               if (step.id == 'type' && !step.done)
                 Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 40, bottom: 8),
+                  padding: const EdgeInsetsDirectional.only(
+                    start: 40,
+                    bottom: 8,
+                  ),
                   child: Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      for (final type in starterTemplates.keys)
+                      for (final type in const [
+                        'restaurant',
+                        'cafe',
+                        'bakery',
+                        'other',
+                      ])
                         ActionChip(
                           label: Text(t.tr('businessType_$type')),
-                          onPressed: _applying ? null : () => _pickType(type, t),
+                          onPressed:
+                              _applying ? null : () => _pickType(type, t),
                         ),
                     ],
                   ),

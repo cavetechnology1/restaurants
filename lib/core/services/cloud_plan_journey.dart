@@ -230,6 +230,13 @@ class CloudPlanJourney {
       _canceled = false,
       _cancellationUncertain = false;
   CloudPlanCatalog? _catalog;
+  CloudCommercialStatus? _commercialStatus;
+  CloudCommercialStatus? get commercialStatus {
+    _sync();
+    return _commercialStatus;
+  }
+
+  bool get commerciallyManaged => commercialStatus?.schemaVersion == 2;
   bool get supportsLifecycle => gateway is CloudEnrollmentLifecycleGateway;
   bool get canceled {
     _sync();
@@ -244,6 +251,7 @@ class CloudPlanJourney {
   bool get canCancelPending =>
       connected &&
       supportsLifecycle &&
+      !commerciallyManaged &&
       !_busy &&
       !_canceled &&
       (_pending || _cancellationUncertain);
@@ -291,6 +299,7 @@ class CloudPlanJourney {
     _generation++;
     _busy = false;
     _catalog = null;
+    _commercialStatus = null;
     _pending = false;
     _canceled = false;
     _cancellationUncertain = false;
@@ -360,11 +369,13 @@ class CloudPlanJourney {
             .enrollmentStatus(binding, operation)
             .timeout(timeout);
         if (!current()) return;
-        if (!{'pending', 'canceled'}.contains(status.reason) ||
-            status.features.isNotEmpty ||
-            status.paidUntil != null) {
+        if (status.schemaVersion == 1 &&
+            (!{'pending', 'canceled'}.contains(status.reason) ||
+                status.features.isNotEmpty ||
+                status.paidUntil != null)) {
           _bad();
         }
+        _commercialStatus = status;
         _pending = status.reason == 'pending';
         _canceled = status.reason == 'canceled';
         _enrollmentAttempted = true;
@@ -390,7 +401,11 @@ class CloudPlanJourney {
     if (!connected ||
         _busy ||
         (plan != null &&
-            (_pending || _uncertain || _canceled || _cancellationUncertain))) {
+            (_pending ||
+                _uncertain ||
+                _canceled ||
+                _cancellationUncertain ||
+                commerciallyManaged))) {
       return;
     }
     final snapshot = _catalog;

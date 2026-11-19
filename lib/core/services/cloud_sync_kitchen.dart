@@ -1,4 +1,4 @@
-part of 'cloud_sync_service.dart';
+part of 'legacy_shops_protocol.dart';
 
 /// An open order still to print in the kitchen.
 class KitchenOrderToPrint {
@@ -118,7 +118,7 @@ bool awaitsCustomer(
 /// waiters' phones, online) are claimed with kitchenPrintedAt - a write
 /// that only succeeds on the version just read - so each prints once even
 /// with several print stations.
-extension CloudSyncKitchen on CloudSyncService {
+extension CloudSyncKitchen on LegacyShopsProtocol {
   /// Every open online order (received to ready), oldest first. Needs
   /// internet; null when it can't be reached.
   Future<List<OnlineOrder>?> fetchOpenOnlineOrders() async {
@@ -135,7 +135,7 @@ extension CloudSyncKitchen on CloudSyncService {
           'compositeFilter': {
             'op': 'AND',
             'filters': [
-              CloudSyncService._whereEquals('shopId', shopId),
+              LegacyShopsProtocol._whereEquals('shopId', shopId),
               {
                 'fieldFilter': {
                   'field': {'fieldPath': 'fulfillmentStatus'},
@@ -248,7 +248,7 @@ extension CloudSyncKitchen on CloudSyncService {
     };
     final res = await _patch(
       Uri.parse(
-        '${CloudSyncService._firestoreBase}/shops/$shopId?${firestoreUpdateMask(fields.keys.toList())}',
+        '${LegacyShopsProtocol._firestoreBase}/shops/$shopId?${firestoreUpdateMask(fields.keys.toList())}',
       ),
       headers: {
         'Content-Type': 'application/json',
@@ -284,7 +284,7 @@ extension CloudSyncKitchen on CloudSyncService {
         'compositeFilter': {
           'op': 'AND',
           'filters': [
-            CloudSyncService._whereEquals('shopId', shopId),
+            LegacyShopsProtocol._whereEquals('shopId', shopId),
             {
               'fieldFilter': {
                 'field': {'fieldPath': 'fulfillmentStatus'},
@@ -349,7 +349,7 @@ extension CloudSyncKitchen on CloudSyncService {
     final mask = firestoreUpdateMask(['kitchenPrintedAt', 'kitchenPrintedBy']);
     final res = await _patch(
       Uri.parse(
-        '${CloudSyncService._firestoreBase}/orders/${order.id}?$mask'
+        '${LegacyShopsProtocol._firestoreBase}/orders/${order.id}?$mask'
         '&currentDocument.updateTime=${Uri.encodeQueryComponent(order.updateTime)}',
       ),
       headers: {
@@ -377,7 +377,7 @@ extension CloudSyncKitchen on CloudSyncService {
     if (token == null) return;
     await _patch(
       Uri.parse(
-        '${CloudSyncService._firestoreBase}/orders/$orderId?'
+        '${LegacyShopsProtocol._firestoreBase}/orders/$orderId?'
         '${firestoreUpdateMask(['kitchenPrintedAt', 'kitchenPrintedBy'])}',
       ),
       headers: {
@@ -390,7 +390,7 @@ extension CloudSyncKitchen on CloudSyncService {
 }
 
 /// The daily summary (web/phone setting; made by the server each day).
-extension CloudSyncDailySummary on CloudSyncService {
+extension CloudSyncDailySummary on LegacyShopsProtocol {
   /// Today so far, worked out now by the server. Needs internet.
   Future<Map<String, dynamic>> previewDailySummary() async {
     final shopId = await getLinkedShopId();
@@ -407,7 +407,7 @@ extension CloudSyncDailySummary on CloudSyncService {
       'from': [
         {'collectionId': 'dailySummaries'},
       ],
-      'where': CloudSyncService._whereEquals('shopId', shopId),
+      'where': LegacyShopsProtocol._whereEquals('shopId', shopId),
       'orderBy': [
         {
           'field': {'fieldPath': 'date'},

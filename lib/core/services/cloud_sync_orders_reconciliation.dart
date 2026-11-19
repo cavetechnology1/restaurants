@@ -1,4 +1,4 @@
-part of 'cloud_sync_service.dart';
+part of 'legacy_shops_protocol.dart';
 
 const _closedOrderStatuses = {
   'cancelled',
@@ -25,7 +25,7 @@ _FirestoreRevision? _revisionFromDocument(dynamic value) {
     r'^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$',
   ).firstMatch(value);
   if (match == null) return null;
-  final base = CloudSyncService.parseRecordedUtc('${match[1]}Z');
+  final base = LegacyShopsProtocol.parseRecordedUtc('${match[1]}Z');
   if (base == null || base.millisecondsSinceEpoch < 0) return null;
   return (
     seconds: base.millisecondsSinceEpoch ~/ 1000,
@@ -464,7 +464,7 @@ Future<String> _persistPaymentIdentity(
   final saved = payment['cloud_payment_id'] as String?;
   if (saved != null && saved.isNotEmpty) return saved;
   final id =
-      CloudSyncService.duePaymentRequest(
+      LegacyShopsProtocol.duePaymentRequest(
             orderDocId: '',
             installationId: installation,
             localPaymentId: payment['id'] as int,
@@ -482,7 +482,7 @@ Future<String> _persistPaymentIdentity(
   return id;
 }
 
-extension CloudOrderReconciliation on CloudSyncService {
+extension CloudOrderReconciliation on LegacyShopsProtocol {
   Future<void> _savePaymentConflict(
     int orderId,
     String cloudId,
@@ -525,21 +525,7 @@ extension CloudOrderReconciliation on CloudSyncService {
     Object id,
     Map<String, Object?> snapshot, {
     String key = 'id',
-  }) => _db.db.transaction((tx) async {
-    final current = await tx.query(table, where: '$key=?', whereArgs: [id]);
-    if (current.isEmpty) return false;
-    final matches = snapshot.entries.every(
-      (e) => e.key == 'cloud_id' || current.single[e.key] == e.value,
-    );
-    if (!matches) return false;
-    await tx.update(
-      table,
-      {'sync_status': 'synced'},
-      where: '$key=?',
-      whereArgs: [id],
-    );
-    return true;
-  });
+  }) => acknowledgeCatalogSnapshot(_db.db, table, id, snapshot, key: key);
 
   /// A cloud ID identifies one sale across tills. Receipt labels, local row IDs
   /// and local cashier IDs are never used to merge two different sales.
@@ -822,7 +808,7 @@ extension CloudOrderReconciliation on CloudSyncService {
       var pendingUnits = 0;
       for (final payment in pending) {
         if (expectedActor == null ||
-            !CloudSyncService._orderIntentBoundTo(
+            !LegacyShopsProtocol._orderIntentBoundTo(
               payment,
               expectedActor,
               shopId,
@@ -845,7 +831,7 @@ extension CloudOrderReconciliation on CloudSyncService {
           );
         } else {
           final method =
-              CloudSyncService.duePaymentRequest(
+              LegacyShopsProtocol.duePaymentRequest(
                 orderDocId: cloudId,
                 installationId: installation,
                 localPaymentId: payment['id'] as int,

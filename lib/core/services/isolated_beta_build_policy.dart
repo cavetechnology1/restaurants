@@ -1,3 +1,6 @@
+import '../accounts/identity_build_policy.dart';
+import 'cloud_native_profile.dart';
+
 /// Beta intent only: non-beta Restaurants builds keep their existing behavior.
 /// This is not native acceptance, distribution approval or a paid entitlement.
 abstract final class IsolatedBetaBuildPolicy {
@@ -7,6 +10,7 @@ abstract final class IsolatedBetaBuildPolicy {
   );
 
   static void verifyEntrypoint() {
+    IdentityBuildPolicy.verifyEntrypoint();
     if (!_isolatedBetaRequirements.satisfied) {
       throw UnsupportedError('Invalid isolated Restaurants beta build intent.');
     }
@@ -28,7 +32,10 @@ const _isolatedBetaRequirements = _IsolatedBetaRequirements(
       bool.fromEnvironment('CAVE_POS_RESTAURANT_ENABLED') ||
       bool.fromEnvironment('CAVE_POS_QA') ||
       bool.fromEnvironment('CAVE_NATIVE_INGREDIENT_RESTART_QA') ||
-      bool.fromEnvironment('CAVE_QA_INGREDIENT_ACTIVATION'),
+      bool.fromEnvironment('CAVE_QA_INGREDIENT_ACTIVATION') ||
+      CloudNativeProfile.compiledMode != 'disabled' ||
+      CloudNativeProfile.compiledJson != '' ||
+      IdentityBuildPolicy.cloudAcceptanceDigest != '',
   canonicalDigest: String.fromEnvironment('CAVE_POS_RELEASE_ACCEPTANCE_SHA256'),
   offlineDigest: String.fromEnvironment('CAVE_POS_OFFLINE_ACCEPTANCE_SHA256'),
 );

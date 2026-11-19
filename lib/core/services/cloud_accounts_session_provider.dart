@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'cloud_status_http_transport.dart';
+import 'cloud_native_profile.dart';
 
 /// Trusted native Accounts broker boundary, not a login protocol implementation.
 /// The broker must qualify issuance, audience, callback and remote revocation.
@@ -32,11 +33,13 @@ class AccountsCloudSessionProvider implements CloudSessionProvider {
     required this.broker,
     required this.audience,
     required this.clientId,
+    this.trustedIssuer = HttpCloudStatusTransport.accountsIssuer,
     DateTime Function()? now,
     this.timeout = const Duration(seconds: 30),
   }) : now = now ?? DateTime.now {
     final uri = Uri.tryParse(audience);
-    if (uri == null ||
+    if (!CloudBackendTarget.validOrigin(trustedIssuer) ||
+        uri == null ||
         uri.scheme != 'https' ||
         uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
@@ -48,7 +51,7 @@ class AccountsCloudSessionProvider implements CloudSessionProvider {
     }
   }
   final CloudAccountsBroker broker;
-  final String audience, clientId;
+  final String audience, clientId, trustedIssuer;
   final DateTime Function() now;
   final Duration timeout;
   CloudAccountsGrant? _grant;
@@ -58,7 +61,9 @@ class AccountsCloudSessionProvider implements CloudSessionProvider {
   bool get connecting => _connecting;
   void invalidate() {
     final source = broker;
-    if (source is CloudAccountsCancelableBroker) { (source as CloudAccountsCancelableBroker).cancelConnect(); }
+    if (source is CloudAccountsCancelableBroker) {
+      (source as CloudAccountsCancelableBroker).cancelConnect();
+    }
     _generation++;
     _grant = null;
     _key = null;
@@ -72,7 +77,7 @@ class AccountsCloudSessionProvider implements CloudSessionProvider {
   }
 
   bool _valid(CloudAccountsGrant g) =>
-      g.issuer == HttpCloudStatusTransport.accountsIssuer &&
+      g.issuer == trustedIssuer &&
       g.audience == audience &&
       g.clientId == clientId &&
       now().isBefore(g.expiresAt) &&

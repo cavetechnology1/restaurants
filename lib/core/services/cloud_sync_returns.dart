@@ -1,6 +1,6 @@
-part of 'cloud_sync_service.dart';
+part of 'legacy_shops_protocol.dart';
 
-extension CloudReturns on CloudSyncService {
+extension CloudReturns on LegacyShopsProtocol {
   static const returnProtocol = 'idempotent-order-returns-v1';
 
   /// Only a fresh callable response can unlock migration of local credits.

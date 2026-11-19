@@ -24,7 +24,7 @@ class _FakePathProvider extends PathProviderPlatform
 
 /// Google answers [google] (null: no answer at all); the proxy answers 200.
 MockClient _net({int? google, bool proxy = true}) => MockClient((req) async {
-  if (req.url.host == ApiRoute.proxyHost) {
+  if (req.url.host == 'proxy.example.test') {
     if (!proxy) throw const SocketException('unreachable');
     return http.Response('ok', 200);
   }
@@ -35,6 +35,7 @@ MockClient _net({int? google, bool proxy = true}) => MockClient((req) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temp;
+  late LegacyShopsRoute route;
 
   setUp(() async {
     temp = await Directory.systemTemp.createTemp('cave_route_');
@@ -43,83 +44,79 @@ void main() {
     databaseFactory = databaseFactoryFfi;
     await AppDatabase.instance.init();
     await PreferencesService().ensureTable();
-    ApiRoute.viaProxyForTest = false;
+    route = LegacyShopsRoute(
+      proxy: Uri.https('proxy.example.test'),
+      probe: Uri.https('google.example.test'),
+      servicePaths: {
+        'firestore.googleapis.com': '/firestore',
+        'identitytoolkit.googleapis.com': '/identitytoolkit',
+        'securetoken.googleapis.com': '/securetoken',
+      },
+      clientFactory: () => throw StateError('explicit_mock_client_required'),
+      preferences: PreferencesService(),
+    );
   });
 
   tearDown(() async {
-    ApiRoute.viaProxyForTest = false;
+    route.viaProxy = false;
     await AppDatabase.instance.close();
     await temp.delete(recursive: true);
   });
 
   test('direct: Google addresses are left alone', () {
     final u = Uri.parse(
-      'https://disabled.invalid)/documents/shops/a',
+      'https://firestore.googleapis.com/v1/projects/test/databases/(default)/documents/shops/a',
     );
-    expect(ApiRoute.route(u), u);
+    expect(route.route(u), u);
   });
 
   test('through the proxy: each Google service has its own path', () {
-    ApiRoute.viaProxyForTest = true;
-    String r(String u) => ApiRoute.route(Uri.parse(u)).toString();
+    route.viaProxy = true;
+    String r(String u) => route.route(Uri.parse(u)).toString();
     expect(
       r(
-        'https://disabled.invalid)/documents:commit',
+        'https://firestore.googleapis.com/v1/projects/test/databases/(default)/documents:commit',
       ),
-      'https://disabled.invalid)/documents:commit',
+      'https://proxy.example.test/firestore/v1/projects/test/databases/(default)/documents:commit',
     );
     expect(
       r(
         'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=K',
       ),
-      'https://disabled.invalid',
+      'https://proxy.example.test/identitytoolkit/v1/accounts:signInWithPassword?key=K',
     );
     expect(
       r('https://securetoken.googleapis.com/v1/token?key=K'),
-      'https://disabled.invalid',
+      'https://proxy.example.test/securetoken/v1/token?key=K',
     );
-    expect(
-      r(
-        'https://disabled.invalid',
-      ),
-      'https://disabled.invalid',
-    );
-    expect(
-      r('https://disabled.invalid'),
-      'https://disabled.invalid',
-    );
+    expect(r('https://disabled.invalid'), 'https://disabled.invalid');
+    expect(r('https://disabled.invalid'), 'https://disabled.invalid');
     // Not Google: unchanged.
-    expect(
-      r('https://disabled.invalid'),
-      'https://disabled.invalid',
-    );
+    expect(r('https://disabled.invalid'), 'https://disabled.invalid');
   });
 
   test('Google answering (even 404) means direct', () async {
-    expect(await ApiRoute.check(client: _net(google: 404)), isFalse);
-    expect(ApiRoute.viaProxy, isFalse);
+    expect(await route.check(client: _net(google: 404)), isFalse);
+    expect(route.viaProxy, isFalse);
   });
 
   test(
     'Google refusing the country (403) or not answering means the proxy, saved for next start',
     () async {
-      expect(await ApiRoute.check(client: _net(google: 403)), isTrue);
-      expect(ApiRoute.viaProxy, isTrue);
-      ApiRoute.viaProxyForTest = false;
-      await ApiRoute.load();
-      expect(ApiRoute.viaProxy, isTrue);
+      expect(await route.check(client: _net(google: 403)), isTrue);
+      expect(route.viaProxy, isTrue);
+      route.viaProxy = false;
+      await route.load();
+      expect(route.viaProxy, isTrue);
 
-      expect(await ApiRoute.check(client: _net(google: 404)), isFalse);
-      expect(await ApiRoute.check(client: _net(google: null)), isTrue);
+      expect(await route.check(client: _net(google: 404)), isFalse);
+      expect(await route.check(client: _net(google: null)), isTrue);
     },
   );
 
   test('offline (nothing answers): keeps the route it had', () async {
-    ApiRoute.viaProxyForTest = true;
-    expect(
-      await ApiRoute.check(client: _net(google: null, proxy: false)),
-      isNull,
-    );
-    expect(ApiRoute.viaProxy, isTrue);
+    route.viaProxy = true;
+    expect(await route.check(client: _net(google: null, proxy: false)), isNull);
+    expect(route.viaProxy, isTrue);
   });
 }

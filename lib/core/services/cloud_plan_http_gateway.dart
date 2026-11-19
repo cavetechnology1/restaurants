@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'cloud_native_profile.dart';
 import 'package:http/http.dart' as http;
 import 'cloud_commercial_status.dart';
 import 'cloud_plan_journey.dart';
@@ -24,6 +25,8 @@ class HttpCloudPlanGateway
     required this.accountsClientId,
     required this.sessions,
     required this.httpClient,
+    this.expectedTargetBinding,
+    this.trustedAccountsIssuer = 'https://accounts.cave.technology',
     this.prepareEnrollmentAttempt,
     DateTime Function()? now,
     this.timeout = const Duration(seconds: 8),
@@ -41,6 +44,9 @@ class HttpCloudPlanGateway
         Uri.tryParse(accountsAudience)?.origin != accountsAudience ||
         Uri.tryParse(accountsAudience)?.userInfo.isNotEmpty == true ||
         !RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(accountsClientId) ||
+        !CloudBackendTarget.validOrigin(trustedAccountsIssuer) ||
+        (expectedTargetBinding != null &&
+            !CloudNativeProfile.validDigest(expectedTargetBinding!)) ||
         timeout <= Duration.zero ||
         timeout > const Duration(seconds: 10)) {
       throw ArgumentError('Invalid qualified Cloud transport configuration');
@@ -48,7 +54,8 @@ class HttpCloudPlanGateway
   }
   final Uri origin;
   static const accountsIssuer = 'https://accounts.cave.technology';
-  final String accountsAudience, accountsClientId;
+  final String accountsAudience, accountsClientId, trustedAccountsIssuer;
+  final String? expectedTargetBinding;
   final CloudSessionProvider sessions;
   final http.Client httpClient;
   final CloudEnrollmentAttempt? prepareEnrollmentAttempt;
@@ -63,6 +70,9 @@ class HttpCloudPlanGateway
     CloudPlanOperation operation,
   ) async {
     _validateBinding(binding);
+    if (binding.targetBinding != expectedTargetBinding) {
+      throw const CloudStatusUnavailable();
+    }
     final result = await _send(binding.product, () => operation.current, {
       'action': 'catalog.plans',
       'organization': binding.organization,
@@ -97,6 +107,9 @@ class HttpCloudPlanGateway
       throw const CloudStatusUnavailable();
     }
     _validateBinding(binding);
+    if (binding.targetBinding != expectedTargetBinding) {
+      throw const CloudStatusUnavailable();
+    }
     final prepare = prepareEnrollmentAttempt;
     if (prepare == null || !operation.current) {
       throw const CloudStatusUnavailable();
@@ -150,9 +163,14 @@ class HttpCloudPlanGateway
     CloudPlanOperation operation,
   ) async {
     _validateBinding(binding);
+    if (binding.targetBinding != expectedTargetBinding) {
+      throw const CloudStatusUnavailable();
+    }
     if (!operation.current) throw const CloudStatusUnavailable();
     final result = await HttpCloudStatusTransport(
       origin: origin,
+      expectedTargetBinding: expectedTargetBinding,
+      trustedAccountsIssuer: trustedAccountsIssuer,
       accountsAudience: accountsAudience,
       accountsClientId: accountsClientId,
       sessions: sessions,
@@ -162,9 +180,10 @@ class HttpCloudPlanGateway
     ).read(binding);
     if (!operation.current) throw const CloudStatusUnavailable();
     final status = CloudCommercialStatus.parse(result, binding, now());
-    if (!{'pending', 'canceled'}.contains(status.reason) ||
-        status.features.isNotEmpty ||
-        status.paidUntil != null) {
+    if (status.schemaVersion == 1 &&
+        (!{'pending', 'canceled'}.contains(status.reason) ||
+            status.features.isNotEmpty ||
+            status.paidUntil != null)) {
       throw const CloudStatusUnavailable();
     }
     return status;
@@ -177,6 +196,9 @@ class HttpCloudPlanGateway
     CloudPlanOperation operation,
   ) async {
     _validateBinding(binding);
+    if (binding.targetBinding != expectedTargetBinding) {
+      throw const CloudStatusUnavailable();
+    }
     if (!_identifier(key)) throw const CloudStatusUnavailable();
     final result = await _send(binding.product, () => operation.current, {
       'action': 'catalog.cancelPending',
@@ -328,6 +350,51 @@ class HttpCloudPlanGateway
     }
   }
 
+  /// Read-only current actor and member role for this exact installation.
+  /// Does not replay its creator's binding or establish device possession.
+  Future<Map<String, Object?>> installationContext({
+    required String product,
+    required String organization,
+    required String instance,
+    required bool Function() isCurrent,
+  }) async {
+    if (![organization, instance].every(_identifier)) {
+      throw const CloudStatusUnavailable();
+    }
+    final r = await _send(product, isCurrent, {
+      'action': 'installation.context',
+      'product': product,
+      'organization': organization,
+      'instance': instance,
+    });
+    final actor = r['actor'], revision = r['revision'];
+    if ((r.keys.toList()..sort()).join(',') !=
+            'actor,instance,organization,product,revision,role,state' ||
+        r['organization'] != organization ||
+        r['product'] != product ||
+        r['instance'] != instance ||
+        actor is! String ||
+        !RegExp(r'^[A-Za-z0-9:_-]{1,128}$').hasMatch(actor) ||
+        {
+          '__proto__',
+          'prototype',
+          'constructor',
+          'toString',
+          'valueOf',
+          'hasOwnProperty',
+        }.contains(actor) ||
+        !{'owner', 'billing', 'viewer'}.contains(r['role']) ||
+        !{'unbound', 'bound', 'revoked'}.contains(r['state']) ||
+        (r['state'] == 'unbound'
+            ? revision != null
+            : revision is! int ||
+                revision < 1 ||
+                revision > 9007199254740991)) {
+      throw const CloudStatusUnavailable();
+    }
+    return Map.unmodifiable(r);
+  }
+
   /// Explicit user-confirmed binding only. The caller retains key across uncertain
   /// outcomes; neither this method nor discovery creates a subscription.
   Future<Map<String, Object?>> bindInstallation({
@@ -447,7 +514,7 @@ class HttpCloudPlanGateway
       bool authorized() =>
           current() &&
           lease.sessionKey == key &&
-          lease.issuer == accountsIssuer &&
+          lease.issuer == trustedAccountsIssuer &&
           lease.audience == accountsAudience &&
           lease.clientId == accountsClientId &&
           now().isBefore(lease.expiresAt);
@@ -466,6 +533,8 @@ class HttpCloudPlanGateway
               'authorization': 'Bearer ${lease.token}',
               'content-type': 'application/json',
               'accept': 'application/json',
+              if (expectedTargetBinding != null)
+                'x-cave-cloud-target': expectedTargetBinding!,
             })
             ..body = jsonEncode(body);
       final response = await httpClient.send(request);
@@ -479,6 +548,9 @@ class HttpCloudPlanGateway
         responseHeaders[key] = header.value;
       }
       if (!authorized() ||
+          (expectedTargetBinding != null &&
+              responseHeaders['x-cave-cloud-target'] !=
+                  expectedTargetBinding) ||
           response.statusCode != 200 ||
           (responseHeaders['content-type'] ?? '')
                   .split(';')

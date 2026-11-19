@@ -6,17 +6,21 @@ class CloudProductBinding {
     required this.organization,
     required this.product,
     required this.instance,
+    this.targetBinding,
   }) {
-    if (![
-      subscription,
-      organization,
-      product,
-      instance,
-    ].every((s) => RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(s))) {
+    if ((targetBinding != null &&
+            !RegExp(r'^[0-9a-f]{64}$').hasMatch(targetBinding!)) ||
+        ![
+          subscription,
+          organization,
+          product,
+          instance,
+        ].every((s) => RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(s))) {
       throw ArgumentError('Invalid Cloud binding');
     }
   }
   final String subscription, organization, product, instance;
+  final String? targetBinding;
   Map<String, String> toQuery() => Map.unmodifiable({
     'subscription': subscription,
     'organization': organization,
@@ -38,22 +42,27 @@ class CloudCommercialStatus {
     this.revision,
     this.evaluatedAt,
     this.paidUntil,
-  ) : features = List.unmodifiable(features);
+    this.schemaVersion,
+    this.subscription,
+    Map<String, int> limits,
+  ) : features = List.unmodifiable(features),
+      limits = Map.unmodifiable(limits);
   final String reason;
   final List<String> features;
-  final int revision;
+  final Map<String, int> limits;
+  final int revision, schemaVersion;
+  final String? subscription;
   final DateTime evaluatedAt;
   final DateTime? paidUntil;
-  // Deliberately no hasFeature/unlock/license conversion API.
+  // Display only: no feature-unlock, persistence or license conversion API.
   bool get offlineCoreAvailable => true;
-
   static CloudCommercialStatus parse(
     Map<String, Object?> value,
     CloudProductBinding binding,
     DateTime now,
   ) {
-    final data = Map<String, Object?>.of(value);
-    const keys = {
+    final data = Map<String, Object?>.of(value), schema = data['schemaVersion'];
+    const legacy = {
       'schemaVersion',
       'product',
       'organization',
@@ -66,13 +75,29 @@ class CloudCommercialStatus {
       'paidUntil',
       'proof',
     };
-    final revision = data['revision'], at = data['evaluatedAt'];
-    final until = data['paidUntil'], features = data['features'];
-    final reason = data['reason'];
-    bool safeInt(Object? n) => n is int && n >= 0 && n <= 8640000000000000;
+    final keys = schema == 2 ? {...legacy, 'subscription', 'limits'} : legacy;
+    final revision = data['revision'],
+        at = data['evaluatedAt'],
+        until = data['paidUntil'],
+        features = data['features'],
+        reason = data['reason'];
+    bool safeInt(Object? v) => v is int && v >= 0 && v <= 8640000000000000;
+    bool id(Object? v) =>
+        v is String &&
+        RegExp(r'^[A-Za-z0-9_-]{1,80}$').hasMatch(v) &&
+        !{
+          '__proto__',
+          'prototype',
+          'constructor',
+          'toString',
+          'valueOf',
+          'hasOwnProperty',
+        }.contains(v);
+    final rawLimits = schema == 2 ? data['limits'] : <String, Object?>{};
     if (data.length != keys.length ||
         !keys.every(data.containsKey) ||
-        data['schemaVersion'] != 1 ||
+        schema is! int ||
+        !{1, 2}.contains(schema) ||
         data['proof'] != 'unsigned-online-snapshot' ||
         data['product'] != binding.product ||
         data['organization'] != binding.organization ||
@@ -81,23 +106,50 @@ class CloudCommercialStatus {
         !safeInt(revision) ||
         !safeInt(at) ||
         (until != null && !safeInt(until)) ||
-        !{'pending', 'active', 'expired', 'canceled'}.contains(reason) ||
+        !(schema == 2
+                ? {
+                  'pending',
+                  'active',
+                  'expired',
+                  'canceled',
+                  'suspended',
+                  'held',
+                  'refunded',
+                  'disputed',
+                }
+                : {'pending', 'active', 'expired', 'canceled'})
+            .contains(reason) ||
         features is! List ||
         features.length > 256 ||
         features.any(
           (v) => v is! String || !RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(v),
         ) ||
-        features.toSet().length != features.length) {
+        features.toSet().length != features.length ||
+        rawLimits is! Map ||
+        rawLimits.length > 100 ||
+        rawLimits.entries.any(
+          (e) =>
+              !id(e.key) ||
+              e.value is! int ||
+              e.value < 0 ||
+              e.value > 9007199254740991,
+        ) ||
+        (schema == 2 &&
+            (!id(data['subscription']) ||
+                data['subscription'] != binding.subscription))) {
       throw const FormatException('Invalid Cloud commercial status');
     }
-    final checked = DateTime.fromMillisecondsSinceEpoch(at as int, isUtc: true);
-    final expiry =
-        until == null
-            ? null
-            : DateTime.fromMillisecondsSinceEpoch(until as int, isUtc: true);
+    final checked = DateTime.fromMillisecondsSinceEpoch(at as int, isUtc: true),
+        expiry =
+            until == null
+                ? null
+                : DateTime.fromMillisecondsSinceEpoch(
+                  until as int,
+                  isUtc: true,
+                );
     if (checked.isAfter(now) ||
         now.difference(checked) > const Duration(minutes: 5) ||
-        (reason != 'active' && features.isNotEmpty) ||
+        (reason != 'active' && (features.isNotEmpty || rawLimits.isNotEmpty)) ||
         (reason == 'active' && (expiry == null || !expiry.isAfter(now)))) {
       throw const FormatException('Stale Cloud commercial status');
     }
@@ -107,6 +159,9 @@ class CloudCommercialStatus {
       revision as int,
       checked,
       expiry,
+      schema,
+      schema == 2 ? data['subscription'] as String : null,
+      Map<String, int>.from(rawLimits),
     );
   }
 }

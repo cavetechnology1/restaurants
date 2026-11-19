@@ -1,6 +1,6 @@
-part of 'cloud_sync_service.dart';
+part of 'legacy_shops_protocol.dart';
 
-extension CloudStockCounts on CloudSyncService {
+extension CloudStockCounts on LegacyShopsProtocol {
   Future<bool> _pushStockCounts(
     int productId,
     String shopId,

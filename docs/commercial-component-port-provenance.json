@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "date": "2026-11-19",
+  "sourceProduct": "cave-pos",
+  "sourceNote": "Each original POS input was byte-compared with its exact committed file at sourceRevision after remote verification. The Restaurant output hashes describe current source; explicit post-port follow-ups below preserve their original output provenance and record subsequent reviewed changes separately.",
+  "targetProduct": "cave-restaurants",
+  "files": [
+    {
+      "path": "lib/core/services/cloud_commercial_models.dart",
+      "posInputSha256": "c2ae2b5c56a83881b2f373b51892ea924cec26bf181a5163eab79f7f63047de7",
+      "restaurantsSha256": "c2ae2b5c56a83881b2f373b51892ea924cec26bf181a5163eab79f7f63047de7"
+    },
+    {
+      "path": "lib/core/services/cloud_commercial_gateway.dart",
+      "posInputSha256": "4f9c4a035948829bfa2195c815ed9d35f929356a0b2575fd83625199dfdbcb15",
+      "restaurantsSha256": "4f9c4a035948829bfa2195c815ed9d35f929356a0b2575fd83625199dfdbcb15"
+    },
+    {
+      "path": "lib/core/services/cloud_commercial_intent_store.dart",
+      "posInputSha256": "c445048ffe231bc58621863bca401078b37fe530793503eb60694f3db8b2897a",
+      "restaurantsSha256": "c445048ffe231bc58621863bca401078b37fe530793503eb60694f3db8b2897a"
+    },
+    {
+      "path": "lib/core/services/cloud_commercial_journey.dart",
+      "posInputSha256": "0de7889806d0df50d759eebc78cb2b55728714cf6b9db43179f5aa6ac14949e2",
+      "restaurantsSha256": "0de7889806d0df50d759eebc78cb2b55728714cf6b9db43179f5aa6ac14949e2"
+    },
+    {
+      "path": "lib/core/services/cloud_commercial_status.dart",
+      "posInputSha256": "d4bae51028b314894611ca4a31fee10969aeba34804352741e944f8a1b627ae7",
+      "restaurantsSha256": "d4bae51028b314894611ca4a31fee10969aeba34804352741e944f8a1b627ae7"
+    },
+    {
+      "path": "lib/core/services/cloud_native_profile.dart",
+      "posInputSha256": "5dfe899835d7bbb049fc43d03d60e692a3e077b828eb6f387217de42eecc1a8e",
+      "restaurantsSha256": "5dfe899835d7bbb049fc43d03d60e692a3e077b828eb6f387217de42eecc1a8e"
+    },
+    {
+      "path": "lib/core/services/cloud_native_runtime.dart",
+      "posInputSha256": "0091eb65e749595b77f5f9369b37b17b7bc0b684d3b05c9375189b4f899558f2",
+      "restaurantsSha256": "59fe8bb13d0b3993809a0c8491a80f408bf033da20092a8081a97facf592ce6b"
+    },
+    {
+      "path": "lib/core/services/cloud_enrollment_attempt_store.dart",
+      "posInputSha256": "318a0a544ffa01037bab9714bee8c15f260a236d3f7e2bdf1c02b3ecb7032bed",
+      "restaurantsSha256": "318a0a544ffa01037bab9714bee8c15f260a236d3f7e2bdf1c02b3ecb7032bed"
+    },
+    {
+      "path": "lib/core/services/cloud_installation_intent_store.dart",
+      "posInputSha256": "1513b8357e2b5c4ea3c28221cd0e857e7d5a1ca9bbf088b332723aefc303072c",
+      "restaurantsSha256": "1513b8357e2b5c4ea3c28221cd0e857e7d5a1ca9bbf088b332723aefc303072c"
+    },
+    {
+      "path": "lib/core/services/cloud_native_accounts_broker.dart",
+      "posInputSha256": "7cf5666628cc8e2c690798b7321dff02f482ba93bbd6404b49c8b83392106b3a",
+      "restaurantsSha256": "7cf5666628cc8e2c690798b7321dff02f482ba93bbd6404b49c8b83392106b3a"
+    },
+    {
+      "path": "lib/core/services/cloud_accounts_session_provider.dart",
+      "posInputSha256": "4251cc156176c710979b71378469a8b872dc72f1e6f12e7b03e27dfa31f6fc13",
+      "restaurantsSha256": "4251cc156176c710979b71378469a8b872dc72f1e6f12e7b03e27dfa31f6fc13"
+    },
+    {
+      "path": "lib/core/services/cloud_plan_http_gateway.dart",
+      "posInputSha256": "5f55e7f428e9c99003615f42db55d79a0702b15f7c775106f6cf5b42c8c12445",
+      "restaurantsSha256": "5f55e7f428e9c99003615f42db55d79a0702b15f7c775106f6cf5b42c8c12445"
+    },
+    {
+      "path": "lib/core/services/cloud_status_http_transport.dart",
+      "posInputSha256": "a202259856badd7b3da26b84eacbd83041d044fb44d8feb70c0ae97ac9f01982",
+      "restaurantsSha256": "a202259856badd7b3da26b84eacbd83041d044fb44d8feb70c0ae97ac9f01982"
+    },
+    {
+      "path": "lib/core/services/cloud_workspace_access.dart",
+      "posInputSha256": "29f9d3a8439a841b8d24be06291c28945b37644f1dab3fce792bebff70293e50",
+      "restaurantsSha256": "29f9d3a8439a841b8d24be06291c28945b37644f1dab3fce792bebff70293e50"
+    },
+    {
+      "path": "lib/core/services/cloud_plan_journey.dart",
+      "posInputSha256": "1763940068a25333c83e07e1cf239a4869f8502b046a5570b0a3a45692194dd5",
+      "restaurantsSha256": "1763940068a25333c83e07e1cf239a4869f8502b046a5570b0a3a45692194dd5"
+    },
+    {
+      "path": "lib/features/settings/widgets/cloud_commercial_journey_card.dart",
+      "posInputSha256": "1b42406d286566bcb2208d8ed846374065ce15445ed8b841f266dd4f42047160",
+      "restaurantsSha256": "1b42406d286566bcb2208d8ed846374065ce15445ed8b841f266dd4f42047160"
+    },
+    {
+      "path": "lib/features/settings/widgets/cloud_plan_journey_card.dart",
+      "posInputSha256": "e08d214babe550826d3ddd750bfd988610677bf5b9ad264c791189e4fe9c7a76",
+      "restaurantsSha256": "e08d214babe550826d3ddd750bfd988610677bf5b9ad264c791189e4fe9c7a76"
+    },
+    {
+      "path": "lib/features/settings/widgets/cloud_workspace_card.dart",
+      "posInputSha256": "30270c2b9a83c2f578fe6a7dcac94496382d36575c4763455158349e04a9fc86",
+      "restaurantsSha256": "30270c2b9a83c2f578fe6a7dcac94496382d36575c4763455158349e04a9fc86"
+    },
+    {
+      "path": "lib/features/settings/widgets/cloud_native_services_page.dart",
+      "posInputSha256": "2fc35fd020845b0be99cefc9462146defb170a9b7cdd734ffc20c3c693e95147",
+      "restaurantsSha256": "519b7056d8b5755480aff43c35f0c2550ffa20ce10a695fba9b7e92eccba7c89"
+    }
+  ],
+  "sourceRevision": "cae745c8c5826e4be41a7519682ac68e5cd57a9d",
+  "adjustments": [
+    "CAVE_RESTAURANTS_BUILD_PURPOSE and CAVE_RESTAURANTS_CLOUD_ACCEPTANCE_SHA256 retain Restaurants release intent.",
+    "Actual native settings route fixes product to restaurants.",
+    "Restaurants service page preserves its owner guard and local service map; unrelated POS gates/operational code are not copied."
+  ],
+  "formattingDifferences": [],
+  "postPortFollowUps": [
+    {
+      "date": "2026-11-19",
+      "path": "lib/core/services/cloud_native_runtime.dart",
+      "reason": "Use the existing canonical commercialCheckoutUrl parser instead of an invented provider-host list. Keep the closed/current workspace/connected/exact lastCheckout fences; await the injected browser result inside the guarded block.",
+      "originalRestaurantsSha256": "60e0af20af4c7fa2c401a8bc23719987bff74a9b22cf7aac3084c32721ec297d",
+      "currentRestaurantsSha256": "59fe8bb13d0b3993809a0c8491a80f408bf033da20092a8081a97facf592ce6b",
+      "parallelPosSourceSha256": "a0deb02bdec898b203bb02e4b30a470c3ad53f1a9a821c011939e88dcbf7bb2e",
+      "comparison": "Current parallel POS source matches after only the recorded CAVE_POS_ to CAVE_RESTAURANTS_ build-prefix substitution. This follow-up does not relabel the original committed input hash as the newer source."
+    }
+  ]
+}

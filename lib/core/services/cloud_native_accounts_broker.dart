@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'cloud_accounts_session_provider.dart';
+import 'cloud_native_profile.dart';
 import 'cloud_native_callback.dart';
 import 'cloud_status_http_transport.dart';
 
@@ -13,13 +14,21 @@ class NativeCloudAccountsBroker
     required this.product,
     required this.httpClient,
     required this.openSystemBrowser,
+    Uri? trustedAccountsOrigin,
+    String? trustedAudience,
     DateTime Function()? now,
-  }) : now = now ?? DateTime.now {
-    if (!{'pos', 'restaurants'}.contains(product)) {
+  }) : now = now ?? DateTime.now,
+       issuerOrigin = trustedAccountsOrigin ?? accountsOrigin,
+       cloudAudience = trustedAudience ?? audience {
+    if (!CloudBackendTarget.validOrigin(issuerOrigin.toString()) ||
+        !CloudBackendTarget.validOrigin(cloudAudience) ||
+        !{'pos', 'restaurants'}.contains(product)) {
       throw ArgumentError('Unsupported native product');
     }
   }
   final String product;
+  final Uri issuerOrigin;
+  final String cloudAudience;
   final http.Client httpClient;
   final Future<bool> Function(Uri) openSystemBrowser;
   final DateTime Function() now;
@@ -61,7 +70,7 @@ class NativeCloudAccountsBroker
       _shape(launch, 'authorizeUrl,launchId');
       final id = launch['launchId'];
       if (id is! String || !_opaque(id)) throw const CloudStatusUnavailable();
-      final expected = accountsOrigin
+      final expected = issuerOrigin
           .resolve('/authorize/native-cloud')
           .replace(queryParameters: {'launch': id});
       if (launch['authorizeUrl'] != expected.toString() ||
@@ -96,8 +105,8 @@ class NativeCloudAccountsBroker
       final stamp = now().millisecondsSinceEpoch;
       if (token is! String ||
           !_opaque(token) ||
-          lease['issuer'] != accountsOrigin.origin ||
-          lease['audience'] != audience ||
+          lease['issuer'] != issuerOrigin.origin ||
+          lease['audience'] != cloudAudience ||
           lease['clientId'] != clientId ||
           lease['product'] != product ||
           issued is! int ||
@@ -111,8 +120,8 @@ class NativeCloudAccountsBroker
       }
       final grant = CloudAccountsGrant(
         token: token,
-        issuer: accountsOrigin.origin,
-        audience: audience,
+        issuer: issuerOrigin.origin,
+        audience: cloudAudience,
         clientId: clientId,
         expiresAt: DateTime.fromMillisecondsSinceEpoch(expires),
       );
@@ -140,8 +149,8 @@ class NativeCloudAccountsBroker
 
   @override
   Future<void> revoke(CloudAccountsGrant grant) async {
-    if (grant.issuer != accountsOrigin.origin ||
-        grant.audience != audience ||
+    if (grant.issuer != issuerOrigin.origin ||
+        grant.audience != cloudAudience ||
         grant.clientId != clientId ||
         !_opaque(grant.token)) {
       throw const CloudStatusUnavailable();
@@ -170,7 +179,7 @@ class NativeCloudAccountsBroker
       final request =
           http.AbortableRequest(
               'POST',
-              accountsOrigin.resolve('/api/native/cloud/$operation'),
+              issuerOrigin.resolve('/api/native/cloud/$operation'),
               abortTrigger: abort.future,
             )
             ..followRedirects = false

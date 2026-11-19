@@ -1,3 +1,4 @@
+export 'legacy_shops_route.dart';
 import 'package:cave_restaurants/core/services/pos_product_boundary.dart';
 import 'dart:async';
 

@@ -158,8 +158,8 @@ class _MapState extends ConsumerState<_Map> {
         setState(
           () =>
               error = t(
-                'Saved status could not be read. Configuration is unknown, not disabled.',
-                'تعذر قراءة الحالة المحفوظة. الإعداد غير معروف، وليس معطلاً.',
+                'Settings could not be read. Refresh to check them again; availability is unknown.',
+                'تعذّر قراءة الإعدادات. حدّث الحالة للتحقّق مجددًا؛ الإتاحة غير معروفة.',
               ),
         );
       }
@@ -170,18 +170,18 @@ class _MapState extends ConsumerState<_Map> {
 
   String route(LocalPrintRole role) {
     if (snapshot == null) {
-      return t('Saved route: unknown', 'المسار المحفوظ: غير معروف');
+      return t('Printer setup: unknown', 'إعداد الطابعة: غير معروف');
     }
     if (!snapshot!.routes.containsKey(role)) {
-      return t('Saved route: not configured', 'المسار المحفوظ: غير معيّن');
+      return t('No printer configured', 'لم تُعيّن طابعة');
     }
     final destination = snapshot!.routes[role];
     return destination == null
         ? t(
-          'Saved route: disabled for future jobs',
-          'المسار المحفوظ: معطل للمهام القادمة',
+          'Kitchen printing is off for new orders',
+          'طباعة طلبات المطبخ الجديدة متوقفة',
         )
-        : '${t('Configured OS queue', 'قائمة النظام المعيّنة')}: $destination';
+        : '${t('Selected printer', 'الطابعة المختارة')}: $destination';
   }
 
   Widget node(IconData icon, String title, String detail) => Padding(
@@ -215,73 +215,70 @@ class _MapState extends ConsumerState<_Map> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              t('Cave Restaurants · service map', 'مطاعم كهف · خريطة الخدمات'),
+              t('Cave Restaurants setup', 'إعداد مطاعم كهف'),
               style: Theme.of(context).textTheme.titleLarge,
             ),
             Text(
               t(
-                'One computer, offline. These are software roles, not a claim that connected hardware is ready.',
-                'جهاز واحد، دون اتصال. هذه أدوار البرنامج وليست تأكيداً لجاهزية الأجهزة المتصلة.',
+                'Manage sales, kitchen orders and receipts on this computer.',
+                'أدر المبيعات وطلبات المطبخ والإيصالات على هذا الجهاز.',
               ),
             ),
             node(
               Icons.point_of_sale,
-              t('Cashier → local database', 'الكاشير ← قاعدة البيانات المحلية'),
+              t('Sales and checkout', 'المبيعات والدفع'),
               t(
-                'Sales and durable tickets stay on this computer. Payment and stock remain separate from kitchen preparation status.',
-                'تبقى المبيعات والتذاكر الدائمة على هذا الجهاز. الدفع والمخزون منفصلان عن حالة تحضير المطبخ.',
+                'Record sales and payments here. Track kitchen preparation separately.',
+                'سجّل المبيعات والمدفوعات هنا، وتابع تحضير المطبخ بشكل منفصل.',
               ),
             ),
             node(
               Icons.restaurant,
-              t('Local kitchen board', 'لوحة المطبخ المحلية'),
+              t('Kitchen orders', 'طلبات المطبخ'),
               t(
-                'Explicit Send creates a local ticket. Staff review preparation here; no internet or another network device is required.',
-                'ينشئ الإرسال الصريح تذكرة محلية. يراجع الموظفون التحضير هنا؛ لا يلزم الإنترنت أو جهاز آخر عبر الشبكة.',
+                'Send orders to the kitchen board, then track preparation on this computer. Works without internet.',
+                'أرسل الطلبات إلى لوحة المطبخ ثم تابع تحضيرها على هذا الجهاز. تعمل دون إنترنت.',
               ),
             ),
             node(
               Icons.monitor,
-              t(
-                'Optional chef window on the same PC',
-                'نافذة طاهٍ اختيارية على الجهاز نفسه',
-              ),
+              t('Separate kitchen window', 'نافذة مستقلة للمطبخ'),
               supported
                   ? t(
-                    'Window software supported on this platform. Monitor connection and touchscreen operation have not been checked here.',
-                    'يدعم هذا النظام نافذة إضافية. لم يتم فحص توصيل الشاشة أو تشغيل اللمس هنا.',
+                    'You can open a separate kitchen window on this computer. Check any extra screen before service.',
+                    'يمكنك فتح نافذة مستقلة للمطبخ على هذا الجهاز. تحقّق من أي شاشة إضافية قبل بدء الخدمة.',
                   )
                   : t(
-                    'Separate-window support is unavailable on this platform. Use the local board.',
-                    'النافذة المنفصلة غير مدعومة على هذا النظام. استخدم اللوحة المحلية.',
+                    'Use the kitchen board here. A separate kitchen window is not available on this device.',
+                    'استخدم لوحة المطبخ هنا. النافذة المستقلة غير متاحة على هذا الجهاز.',
                   ),
             ),
             node(
               Icons.print,
               t('Optional kitchen printer', 'طابعة مطبخ اختيارية'),
-              '${route(LocalPrintRole.kitchen)}\n${t('Availability not checked. Physical output untested. Existing jobs retain their original destination; unknown output needs review.', 'لم تفحص الإتاحة ولم تختبر الطباعة الفعلية. تحتفظ المهام السابقة بوجهتها الأصلية؛ النتيجة المجهولة تتطلب المراجعة.')}',
+              '${route(LocalPrintRole.kitchen)}\n${t('Connection not checked. Review pending print jobs and check for a printed ticket before retrying. Changing the printer does not move existing jobs.', 'لم يُفحص الاتصال بالطابعة. راجع مهام الطباعة المعلّقة وتحقّق مما طُبع قبل إعادة المحاولة. تغيير الطابعة لا ينقل المهام السابقة.')}',
             ),
             node(
               Icons.receipt_long,
-              t('Cashier receipt printing', 'طباعة إيصالات الكاشير'),
+              t('Customer receipts', 'إيصالات الزبائن'),
               t(
-                'Existing receipt preferences remain separate. The new local queue does not replace the ordinary receipt path.',
-                'تبقى تفضيلات الإيصالات الحالية منفصلة. قائمة الطباعة المحلية الجديدة لا تستبدل مسار الإيصالات المعتاد.',
+                'Manage customer receipts in Receipt settings. Choose the printer and receipt layout there.',
+                'أدر إيصالات الزبائن من إعدادات الإيصالات، واختر الطابعة وتصميم الإيصال هناك.',
               ),
             ),
             node(
               Icons.inventory_2,
-              t('Recipe-based checkout', 'الدفع المرتبط بالوصفات'),
-              '${capable ? t('Build capability available; saved choice still applies.', 'إمكانية البرنامج متاحة؛ يظل الخيار المحفوظ مطلوباً.') : t('Build safety gate OFF. Automatic ingredient consumption is not active.', 'بوابة أمان البرنامج مغلقة. الاستهلاك التلقائي للمكونات غير مفعل.')}\n${snapshot?.ingredientRequested == null
-                  ? t('Saved choice: unknown', 'الخيار المحفوظ: غير معروف')
+              t('Recipe ingredients', 'مكونات الوصفات'),
+              '${capable ? t('Ingredient deduction is available. Review the ingredient setting before using it.', 'خصم المكونات متاح. راجع إعداد المكونات قبل استخدامه.') : t('Unavailable in this version. Ingredients are not deducted automatically.', 'غير متاح في هذا الإصدار. لا تُخصم المكونات تلقائيًا.')}\n${snapshot?.ingredientRequested == null
+                  ? t('Ingredient setting: unknown', 'إعداد المكونات: غير معروف')
                   : snapshot!.ingredientRequested!
-                  ? t('Saved choice: requested ON (not proof of activation)', 'الخيار المحفوظ: طلب تشغيل (لا يثبت التفعيل)')
-                  : t('Saved choice: OFF', 'الخيار المحفوظ: إيقاف')}',
+                  ? t('Saved setting: on — confirm readiness before use', 'الإعداد المحفوظ: تشغيل — تحقّق من الجاهزية قبل الاستخدام')
+                  : t('Saved setting: off', 'الإعداد المحفوظ: إيقاف')}',
             ),
             Text(
               t(
-                'Optional online services remain separate and pending. This page never signs in, purchases, discovers devices or starts printing.',
-                'الخدمات الاختيارية عبر الإنترنت منفصلة وقيد الانتظار. لا تسجل هذه الصفحة الدخول ولا تشتري ولا تبحث عن أجهزة ولا تبدأ الطباعة.',
+                'Use the separate Cloud controls for online services. This setup summary does not sign in, buy plans, find devices or print automatically.',
+                'استخدم أدوات سحابة كهف المنفصلة للخدمات عبر الإنترنت. لا يسجّل ملخّص الإعداد هذا الدخول أو يشتري خططًا أو يبحث عن أجهزة أو يبدأ الطباعة تلقائيًا.',
               ),
             ),
             if (busy) const LinearProgressIndicator(),
@@ -294,9 +291,7 @@ class _MapState extends ConsumerState<_Map> {
                 TextButton(
                   key: const Key('service-map-refresh'),
                   onPressed: busy ? null : load,
-                  child: Text(
-                    t('Refresh saved status', 'تحديث الحالة المحفوظة'),
-                  ),
+                  child: Text(t('Refresh setup', 'تحديث الإعداد')),
                 ),
                 OutlinedButton(
                   key: const Key('service-map-board'),

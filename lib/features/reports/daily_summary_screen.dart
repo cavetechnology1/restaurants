@@ -1,3 +1,6 @@
+import 'package:cave_restaurants/core/services/pos_product_boundary.dart';
+import 'package:cave_restaurants/core/auth/permissions.dart';
+import 'package:cave_restaurants/app/desktop_workspace.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_restaurants/app/router.dart';
@@ -29,6 +32,7 @@ class _DailySummaryScreenState extends ConsumerState<DailySummaryScreen> {
   }
 
   Future<void> _load() async {
+    if (!PosProductBoundary.legacyShopsEnabled) return;
     final cloud = ref.read(cloudSyncServiceProvider);
     if (!await cloud.isSyncEnabled()) {
       if (mounted) setState(() => _error = 'summaryNotLinked');
@@ -83,7 +87,8 @@ class _DailySummaryScreenState extends ConsumerState<DailySummaryScreen> {
             stat(
               t.tr('profitProfit'),
               money(num_('profit')),
-              color: num_('profit') >= 0 ? CaveStatus.success : CaveStatus.error,
+              color:
+                  num_('profit') >= 0 ? CaveStatus.success : CaveStatus.error,
             ),
             stat(t.tr('profitExpenses'), money(num_('expenses'))),
             stat(
@@ -132,9 +137,59 @@ class _DailySummaryScreenState extends ConsumerState<DailySummaryScreen> {
     );
   }
 
+  void _openLocalReport(String route) {
+    if (roleCanReachRoute(ref.read(currentUserProvider)?.role, route)) {
+      navigateWorkspace(context, route);
+    }
+  }
+
+  Widget _localAvailability(AppLocalizations t) {
+    final canReport = roleCan(
+      ref.watch(currentUserProvider)?.role,
+      Permission.viewAnalytics,
+    );
+    return AppShell(
+      currentRoute: Routes.dailySummary,
+      body: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          Text(
+            t.tr('summaryLocalTitle'),
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 12),
+          Text(t.tr('summaryLocalBody')),
+          const SizedBox(height: 16),
+          if (canReport)
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                FilledButton.icon(
+                  key: const Key('summary-local-dashboard'),
+                  onPressed: () => _openLocalReport(Routes.dashboard),
+                  icon: const Icon(Icons.dashboard_outlined),
+                  label: Text(t.tr('navDashboard')),
+                ),
+                OutlinedButton.icon(
+                  key: const Key('summary-local-analytics'),
+                  onPressed: () => _openLocalReport(Routes.analytics),
+                  icon: const Icon(Icons.analytics_outlined),
+                  label: Text(t.tr('navAnalytics')),
+                ),
+              ],
+            )
+          else
+            Text(t.tr('summaryLocalRestricted')),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
+    if (!PosProductBoundary.legacyShopsEnabled) return _localAvailability(t);
     final money = ref.watch(moneyFormatterProvider);
     final theme = Theme.of(context);
     final history = _history;

@@ -121,6 +121,8 @@ class _BackupTabState extends ConsumerState<BackupTab> {
         destinationPath: settings.backupDestinationPath,
       );
       if (mounted) {
+        // Refresh the app-shell monitor when the backup view is refreshed.
+        ref.invalidate(localStorageHealthProvider);
         setState(() {
           _lastVerified = lastVerified;
           _lastVerifiedPath = lastVerifiedPath;

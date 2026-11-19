@@ -9,6 +9,7 @@ import 'inventory_service.dart';
 import 'inventory_ledger.dart';
 import 'product_service.dart';
 import 'cloud_sync_service.dart';
+import 'cloud_operational_port.dart';
 import '../utils/firestore_value.dart';
 
 part 'sale_return_cloud.dart';
@@ -35,9 +36,9 @@ class ReturnQuote {
 /// A local credit note, not a payment-provider refund. Original sales and
 /// returned quantities are immutable; idempotency and stock commit atomically.
 class SaleReturnService {
-  SaleReturnService({CloudSyncService? cloud})
+  SaleReturnService({CloudOperationalPort? cloud})
     : cloud = cloud ?? CloudSyncService();
-  final CloudSyncService cloud;
+  final CloudOperationalPort cloud;
   final _db = AppDatabase.instance;
   static Future<bool> hasPendingStockReturn(
     DatabaseExecutor tx,

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cave_restaurants/core/services/cloud_commercial_status.dart';
 import 'package:cave_restaurants/core/services/cloud_plan_journey.dart';
@@ -44,6 +45,38 @@ class Fake implements CloudPlanGateway {
   }
 }
 
+class PaidGateway extends Fake implements CloudEnrollmentLifecycleGateway {
+  PaidGateway(this.now);
+  final DateTime Function() now;
+  @override
+  Future<CloudCommercialStatus> enrollmentStatus(
+    CloudProductBinding b,
+    CloudPlanOperation operation,
+  ) async => CloudCommercialStatus.parse(
+    {
+      'schemaVersion': 2,
+      ...b.toQuery(),
+      'revision': 0,
+      'offlineCore': true,
+      'features': <String>[],
+      'limits': <String, Object?>{},
+      'reason': 'active',
+      'evaluatedAt': now().millisecondsSinceEpoch,
+      'paidUntil': now().add(const Duration(hours: 1)).millisecondsSinceEpoch,
+      'proof': 'unsigned-online-snapshot',
+    },
+    b,
+    now(),
+  );
+  @override
+  Future<Object?> cancelPendingEnrollment(
+    CloudProductBinding b,
+    String key,
+    CloudPlanOperation operation,
+  ) async =>
+      throw StateError('Paid status cannot use legacy pending cancellation');
+}
+
 void main() {
   late Fake gateway;
   late CloudPlanJourney journey;
@@ -65,13 +98,23 @@ void main() {
     WidgetTester t, {
     bool configured = true,
     String session = 'A',
+    bool readOnly = false,
+    DateTime Function()? now,
   }) => t.pumpWidget(
     MaterialApp(
+      supportedLocales: const [Locale('en'), Locale('ar')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       home: Scaffold(
         body: SingleChildScrollView(
           child: CloudPlanJourneyCard(
             journey: configured ? journey : null,
             sessionGeneration: session,
+            readOnly: readOnly,
+            now: now,
           ),
         ),
       ),
@@ -91,6 +134,69 @@ void main() {
     );
     expect(find.byType(OutlinedButton), findsNothing);
     expect(gateway.lists + gateway.requests, 0);
+  });
+  testWidgets(
+    'schema-two active status uses commercial wording and expires without automatic reads',
+    (t) async {
+      var time = DateTime.utc(2026, 11, 18, 23, 50);
+      final binding = journey.binding;
+      journey.dispose();
+      gateway = PaidGateway(() => time);
+      journey = CloudPlanJourney(binding: binding, gateway: gateway);
+      await journey.refreshEnrollment();
+      await mount(t, now: () => time);
+      await t.pumpAndSettle();
+      expect(find.text('Online subscription active'), findsOneWidget);
+      expect(
+        find.textContaining('Manage this subscription and its payments below.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Plan request pending. No payment or paid activation.'),
+        findsNothing,
+      );
+      expect(find.byKey(const Key('cloud-cancel-pending')), findsNothing);
+      final lists = gateway.lists;
+      time = time.add(const Duration(minutes: 5));
+      await t.pump(const Duration(minutes: 5));
+      expect(find.text('Online subscription active'), findsNothing);
+      expect(find.text('Online status needs refresh'), findsOneWidget);
+      expect(gateway.lists, lists);
+      await t.pumpWidget(const SizedBox.shrink());
+    },
+  );
+  testWidgets(
+    'viewer can read plans without enrollment or cancellation controls',
+    (t) async {
+      await mount(t, readOnly: true);
+      await t.tap(find.byKey(const Key('cloud-load-plans')));
+      await t.pumpAndSettle();
+      expect(gateway.lists, 1);
+      expect(find.text('1.00 USD · monthly'), findsOneWidget);
+      expect(
+        find.textContaining('Your current membership is read-only.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('cloud-request-standard')), findsNothing);
+      expect(find.byKey(const Key('cloud-cancel-pending')), findsNothing);
+      expect(find.byKey(const Key('cloud-new-request')), findsNothing);
+      expect(gateway.requests, 0);
+    },
+  );
+  testWidgets('a membership change while confirming cannot enroll', (t) async {
+    await load(t);
+    await t.tap(find.byKey(const Key('cloud-request-standard')));
+    await t.pumpAndSettle();
+    await mount(t, readOnly: true);
+    await t.pumpAndSettle();
+    if (find
+        .widgetWithText(FilledButton, 'Request plan')
+        .evaluate()
+        .isNotEmpty) {
+      await t.tap(find.widgetWithText(FilledButton, 'Request plan'));
+      await t.pumpAndSettle();
+    }
+    expect(gateway.requests, 0);
   });
   testWidgets('view then confirm sends one pending request, no activation', (
     t,

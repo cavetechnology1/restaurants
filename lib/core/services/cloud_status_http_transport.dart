@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'cloud_native_profile.dart';
 import 'package:http/http.dart' as http;
 import 'cloud_commercial_status.dart';
 
@@ -44,6 +45,8 @@ class HttpCloudStatusTransport implements CloudStatusTransport {
     required this.accountsClientId,
     required this.sessions,
     required this.httpClient,
+    this.expectedTargetBinding,
+    this.trustedAccountsIssuer = 'https://accounts.cave.technology',
     DateTime Function()? now,
     this.timeout = const Duration(seconds: 8),
   }) : origin = origin,
@@ -60,6 +63,9 @@ class HttpCloudStatusTransport implements CloudStatusTransport {
         Uri.tryParse(accountsAudience)?.origin != accountsAudience ||
         Uri.tryParse(accountsAudience)?.userInfo.isNotEmpty == true ||
         !RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(accountsClientId) ||
+        !CloudBackendTarget.validOrigin(trustedAccountsIssuer) ||
+        (expectedTargetBinding != null &&
+            !CloudNativeProfile.validDigest(expectedTargetBinding!)) ||
         timeout <= Duration.zero ||
         timeout > const Duration(seconds: 10)) {
       throw ArgumentError('Invalid qualified Cloud transport configuration');
@@ -67,7 +73,8 @@ class HttpCloudStatusTransport implements CloudStatusTransport {
   }
   final Uri origin;
   static const accountsIssuer = 'https://accounts.cave.technology';
-  final String accountsAudience, accountsClientId;
+  final String accountsAudience, accountsClientId, trustedAccountsIssuer;
+  final String? expectedTargetBinding;
   final CloudSessionProvider sessions;
   final http.Client httpClient;
   final DateTime Function() now;
@@ -77,7 +84,8 @@ class HttpCloudStatusTransport implements CloudStatusTransport {
   @override
   Future<Map<String, Object?>> read(CloudProductBinding binding) async {
     // An expired operation must not start a request after slow auth resolves.
-    if (!{'pos', 'restaurants'}.contains(binding.product)) {
+    if (binding.targetBinding != expectedTargetBinding ||
+        !{'pos', 'restaurants'}.contains(binding.product)) {
       throw const CloudStatusUnavailable();
     }
     var live = true;
@@ -96,7 +104,7 @@ class HttpCloudStatusTransport implements CloudStatusTransport {
       bool authorized() =>
           current() &&
           lease.sessionKey == key &&
-          lease.issuer == accountsIssuer &&
+          lease.issuer == trustedAccountsIssuer &&
           lease.audience == accountsAudience &&
           lease.clientId == accountsClientId &&
           now().isBefore(lease.expiresAt);
@@ -115,6 +123,8 @@ class HttpCloudStatusTransport implements CloudStatusTransport {
               'authorization': 'Bearer ${lease.token}',
               'content-type': 'application/json',
               'accept': 'application/json',
+              if (expectedTargetBinding != null)
+                'x-cave-cloud-target': expectedTargetBinding!,
             })
             ..body = jsonEncode(binding.toQuery());
       final response = await httpClient.send(request);
@@ -128,6 +138,9 @@ class HttpCloudStatusTransport implements CloudStatusTransport {
         responseHeaders[key] = header.value;
       }
       if (!authorized() ||
+          (expectedTargetBinding != null &&
+              responseHeaders['x-cave-cloud-target'] !=
+                  expectedTargetBinding) ||
           response.statusCode != 200 ||
           (responseHeaders['content-type'] ?? '')
                   .split(';')
@@ -154,11 +167,13 @@ class HttpCloudStatusTransport implements CloudStatusTransport {
       final result = Map<String, Object?>.of(decoded);
       // Validate at transport boundary too; never return unscoped response data.
       CloudCommercialStatus.parse(result, binding, now());
-      // Tenant-native enrollment currently has no qualified paid settlement.
-      // Legacy/fake active snapshots must not look like native paid activation.
-      if (!{'pending', 'canceled'}.contains(result['reason']) ||
-          (result['features'] as List).isNotEmpty ||
-          result['paidUntil'] != null) {
+      // Legacy schema 1 remains pending/canceled only on the native route.
+      // Explicit commercial schema 2 is a fresh online display projection,
+      // never an offline license or a local feature-unlock authority.
+      if (result['schemaVersion'] == 1 &&
+          (!{'pending', 'canceled'}.contains(result['reason']) ||
+              (result['features'] as List).isNotEmpty ||
+              result['paidUntil'] != null)) {
         throw const CloudStatusUnavailable();
       }
       return Map.unmodifiable(result);

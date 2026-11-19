@@ -1,3 +1,5 @@
+import 'package:cave_restaurants/core/services/cloud_native_runtime.dart';
+import 'package:cave_restaurants/core/services/pos_product_boundary.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,10 +15,8 @@ import 'package:cave_restaurants/features/shared/cave_ui.dart';
 
 /// Settings > Users & Roles: who can sign in on this computer.
 ///
-/// The main owner (the first owner) is the person behind the shop's Cave
-/// account: their details are edited on the Account page, and they can't
-/// be removed, disabled or demoted, so the shop can never lock itself out.
-/// Everyone else is a local sign-in (owner, manager or cashier).
+/// The first local owner is protected from removal, disabling or demotion.
+/// Local staff and credentials remain independent of online Accounts identity.
 class UserManagementScreen extends ConsumerStatefulWidget {
   const UserManagementScreen({super.key});
 
@@ -26,8 +26,14 @@ class UserManagementScreen extends ConsumerStatefulWidget {
 }
 
 String roleLabel(AppLocalizations t, String role) => switch (role) {
-  'owner' => t.tr('adminRole'),
-  'manager' => t.tr('shopAdminRole'),
+  'owner' => t.tr(
+    PosProductBoundary.legacyShopsEnabled ? 'adminRole' : 'localOwner',
+  ),
+  'manager' => t.tr(
+    PosProductBoundary.legacyShopsEnabled
+        ? 'shopAdminRole'
+        : 'localRoleManager',
+  ),
   'cashier' => t.tr('cashier'),
   'waiter' => t.tr('roleWaiter'),
   'kitchen' => t.tr('roleKitchen'),
@@ -69,6 +75,10 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
     context,
   ).pushReplacementNamed(Routes.settings, arguments: 'account');
 
+  void _openServices() => Navigator.of(
+    context,
+  ).pushReplacementNamed(Routes.settings, arguments: 'posServices');
+
   Future<void> _edit([UserEntity? user]) async {
     final saved = await showDialog<bool>(
       context: context,
@@ -89,7 +99,11 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
       if (mounted) {
         _snack(
           e.toString().contains('CASHIER_LIMIT_REACHED')
-              ? AppLocalizations.of(context).tr('cashierLimitReached')
+              ? AppLocalizations.of(context).tr(
+                PosProductBoundary.legacyShopsEnabled
+                    ? 'cashierLimitReached'
+                    : 'localEmployeeLimitReached',
+              )
               : '$e',
           error: true,
         );
@@ -140,9 +154,12 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
     final t = AppLocalizations.of(context);
     if (_loading) return const Center(child: CircularProgressIndicator());
     final currentUser = ref.watch(currentUserProvider);
-    final email = ref.watch(cloudSyncLinkedEmailProvider).valueOrNull;
+    const legacy = PosProductBoundary.legacyShopsEnabled;
+    final email =
+        legacy ? ref.watch(cloudSyncLinkedEmailProvider).valueOrNull : null;
     final signedIn = email != null && email.isNotEmpty;
-    final capacity = ref.watch(localCapacityProvider).valueOrNull;
+    final capacityState = ref.watch(localCapacityProvider);
+    final capacity = capacityState.valueOrNull;
     final limit = capacity?['cashiers'];
     final activeEmployees =
         _users.where((user) => user.isActive && user.id != _mainOwnerId).length;
@@ -166,13 +183,22 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                 t
                     .tr(
                       limit == null || limit <= 0
-                          ? 'employeeAllowanceUnlimited'
+                          ? (legacy
+                              ? 'employeeAllowanceUnlimited'
+                              : 'localEmployeeAllowanceUnlimited')
                           : 'employeeAllowance',
                     )
                     .replaceAll('{used}', '$activeEmployees')
                     .replaceAll('{limit}', '$limit'),
-              if (limit != null && limit > 0 && limit <= 3)
+              if (legacy && limit != null && limit > 0 && limit <= 3)
                 t.tr('employeeFreeAllowanceBody'),
+              if (!legacy && capacity == null)
+                t.tr(
+                  capacityState.hasError
+                      ? 'localEmployeeAllowanceUnavailable'
+                      : 'localEmployeeAllowanceLoading',
+                ),
+              if (!legacy) t.tr('localEmployeeAllowanceBody'),
             ].join('\n'),
             trailing: FilledButton.icon(
               onPressed: () => _edit(),
@@ -187,6 +213,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                     isMainOwner: u.id == _mainOwnerId,
                     isYou: u.id == currentUser?.id,
                     cloudEmail: u.id == _mainOwnerId ? email : null,
+                    showLegacyAccountStatus: legacy,
                     onEdit:
                         u.id == _mainOwnerId
                             ? (canOpenAccount ? _openLocalOwner : null)
@@ -225,14 +252,20 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                         ),
-                        Expanded(child: Text(t.tr('roleHelp_$role'))),
+                        Expanded(
+                          child: Text(
+                            t.tr(
+                              legacy ? 'roleHelp_$role' : 'localRoleHelp_$role',
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
               ],
             ),
           ),
-          if (!signedIn && canOpenAccount) ...[
+          if (legacy && !signedIn && canOpenAccount) ...[
             kSettingsSectionGap,
             SettingsSectionCard(
               icon: Icons.cloud_outlined,
@@ -249,6 +282,22 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
               ),
             ),
           ],
+          if (!legacy && canOpenAccount && CloudNativeSetupPolicy.enabled) ...[
+            kSettingsSectionGap,
+            SettingsSectionCard(
+              icon: Icons.cloud_outlined,
+              title: t.tr('localEmployeesOnlineTitle'),
+              subtitle: t.tr('localEmployeesOnlineBody'),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: OutlinedButton(
+                  key: const Key('employees-online-services'),
+                  onPressed: _openServices,
+                  child: Text(t.tr('localEmployeesOnlineAction')),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -261,6 +310,7 @@ class _UserTile extends StatelessWidget {
     required this.isMainOwner,
     required this.isYou,
     required this.cloudEmail,
+    required this.showLegacyAccountStatus,
     required this.onEdit,
     required this.onDelete,
     required this.onActive,
@@ -270,6 +320,7 @@ class _UserTile extends StatelessWidget {
   final bool isMainOwner;
   final bool isYou;
   final String? cloudEmail;
+  final bool showLegacyAccountStatus;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
   final ValueChanged<bool>? onActive;
@@ -332,7 +383,7 @@ class _UserTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Row(children: [Text('  •  ${roleLabel(t, user.role)}')]),
-                if (isMainOwner)
+                if (isMainOwner && showLegacyAccountStatus)
                   Text(
                     cloudEmail == null
                         ? t.tr('mainOwnerNoCloud')
@@ -371,7 +422,7 @@ class _UserTile extends StatelessWidget {
   }
 }
 
-/// Add or edit a local sign-in (not the main owner - that's Account).
+/// Add or edit a local sign-in. The protected main owner has a separate editor.
 class _UserDialog extends ConsumerStatefulWidget {
   const _UserDialog({this.user});
   final UserEntity? user;
@@ -458,9 +509,17 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      CaveToast.show(context, e.toString().contains('CASHIER_LIMIT_REACHED')
-                ? t.tr('cashierLimitReached')
-                : '${t.tr('error')}: $e', success: false);
+      CaveToast.show(
+        context,
+        e.toString().contains('CASHIER_LIMIT_REACHED')
+            ? t.tr(
+              PosProductBoundary.legacyShopsEnabled
+                  ? 'cashierLimitReached'
+                  : 'localEmployeeLimitReached',
+            )
+            : '${t.tr('error')}: $e',
+        success: false,
+      );
     }
   }
 

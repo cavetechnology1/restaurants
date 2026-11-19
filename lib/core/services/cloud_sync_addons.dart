@@ -1,4 +1,4 @@
-part of 'cloud_sync_service.dart';
+part of 'legacy_shops_protocol.dart';
 
 /// What the server answers to an add-on order.
 class AddonOrderResult {
@@ -18,7 +18,7 @@ class AddonOrderResult {
 
 /// Add-ons for the linked shop: the catalog, what the shop has running, and
 /// placing an order (the server prices it and creates the payment).
-extension CloudSyncAddons on CloudSyncService {
+extension CloudSyncAddons on LegacyShopsProtocol {
   /// The add-ons on sale, cheapest category order first.
   Future<List<AddonOption>> fetchAddonCatalog() async {
     final token = await _getValidToken();
@@ -26,7 +26,7 @@ extension CloudSyncAddons on CloudSyncService {
       'from': [
         {'collectionId': 'addons'},
       ],
-      'where': CloudSyncService._whereEquals('isActive', true),
+      'where': LegacyShopsProtocol._whereEquals('isActive', true),
     }, token: token);
     final list = [
       for (final d in docs)
@@ -49,7 +49,7 @@ extension CloudSyncAddons on CloudSyncService {
       if (token == null) return null;
       final res = await _get(
         Uri.parse(
-          '${CloudSyncService._firestoreBase}/shopEntitlements/$shopId',
+          '${LegacyShopsProtocol._firestoreBase}/shopEntitlements/$shopId',
         ),
         headers: {'Authorization': 'Bearer $token'},
       );
@@ -125,7 +125,7 @@ abstract class AddonsApi {
 
 class CloudAddonsApi implements AddonsApi {
   CloudAddonsApi(this._service);
-  final CloudSyncService _service;
+  final LegacyShopsProtocol _service;
 
   @override
   Future<List<AddonOption>> catalog() => _service.fetchAddonCatalog();

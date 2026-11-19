@@ -65,6 +65,17 @@ class _ObservedAccounts extends CaveAccountsClient {
   }
 }
 
+// Public online hints are deliberately overridable for existing local/UI fakes.
+// The actual private authority/transport of the normal facade stay closed.
+class _PretendOnline extends CloudSyncService {
+  _PretendOnline({super.accountsClient, super.canonicalProfileClient})
+    : super(centralAccounts: true, canonicalProfiles: true);
+  @override
+  Future<bool> isSyncEnabled() async => true;
+  @override
+  Future<bool> isPosSyncEnabled() async => true;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory dir;
@@ -325,4 +336,93 @@ void main() {
     expect(ApiRoute.route(uri), uri);
     ApiRoute.viaProxyForTest = false;
   });
+  test(
+    'public online hints cannot replace the normal private denial ports or clock transport',
+    () async {
+      final accounts = _ObservedAccounts(profileSession(DateTime.now()));
+      addTearDown(accounts.dispose);
+      var requests = 0, profileRequests = 0;
+      final cloud = _PretendOnline(
+        accountsClient: accounts,
+        canonicalProfileClient: CanonicalAccountProfileClient(
+          clientFactory: () {
+            profileRequests++;
+            return MockClient((_) async => http.Response('{}', 200));
+          },
+        ),
+      );
+      final before = await AppDatabase.instance.db.query('app_settings');
+      await http.runWithClient(
+        () async {
+          expect(await cloud.isSyncEnabled(), true);
+          expect(await cloud.fetchCanonicalAccountProfile(), isNull);
+          expect((await cloud.signInWithAccounts()).success, false);
+          expect((await cloud.syncProductsFromCloud()).success, false);
+          await expectLater(cloud.verifySyncClock(), throwsStateError);
+          await cloud.fetchPlatformDefaultDarkTheme();
+          await cloud.fetchSupportContact();
+        },
+        () => MockClient((_) async {
+          requests++;
+          return http.Response('{}', 200);
+        }),
+      );
+      expect(requests, 0);
+      expect(profileRequests, 0);
+      expect(accounts.calls, isEmpty);
+      expect(await AppDatabase.instance.db.query('app_settings'), before);
+      expect(
+        identical(CloudSyncService.activity, LegacyShopsProtocol.activity),
+        true,
+      );
+      expect(
+        identical(
+          CloudSyncService.shopSettingsRevision,
+          LegacyShopsProtocol.shopSettingsRevision,
+        ),
+        true,
+      );
+    },
+  );
+  test(
+    'stored legacy authority requires explicit Accounts and profile readers without hidden client fallback',
+    () async {
+      final accounts = _ObservedAccounts(profileSession(DateTime.now()));
+      addTearDown(accounts.dispose);
+      await PreferencesService().setString(
+        'cloud_central_product_uid',
+        accounts.session.productUid,
+      );
+      final before = await AppDatabase.instance.db.query('app_settings');
+      var requests = 0;
+      final absentAccounts = LegacyShopsProtocol(
+        authority: const StoredLegacyShopsAuthority(),
+        transport: const ClosedLegacyShopsTransport(),
+        centralAccounts: true,
+        canonicalProfiles: true,
+      );
+      final absentReader = LegacyShopsProtocol(
+        authority: const StoredLegacyShopsAuthority(),
+        transport: const ClosedLegacyShopsTransport(),
+        accountsClient: accounts,
+        centralAccounts: true,
+        canonicalProfiles: true,
+      );
+      await http.runWithClient(
+        () async {
+          expect(await absentAccounts.fetchCanonicalAccountProfile(), isNull);
+          expect((await absentAccounts.signInWithAccounts()).success, false);
+          expect((await absentAccounts.syncProductsFromCloud()).success, false);
+          expect(await absentReader.fetchCanonicalAccountProfile(), isNull);
+        },
+        () => MockClient((_) async {
+          requests++;
+          return http.Response('{}', 200);
+        }),
+      );
+      expect(requests, 0);
+      expect(accounts.calls, isEmpty);
+      expect(await AppDatabase.instance.db.query('app_settings'), before);
+    },
+  );
 }

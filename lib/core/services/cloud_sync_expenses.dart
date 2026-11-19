@@ -1,9 +1,9 @@
-part of 'cloud_sync_service.dart';
+part of 'legacy_shops_protocol.dart';
 
 /// Expenses between this computer and the cloud `expenses` collection.
 /// Added, edited and deleted here first (ExpenseService), then pushed; the
 /// ones added on the web or phone are pulled down.
-extension CloudSyncExpenses on CloudSyncService {
+extension CloudSyncExpenses on LegacyShopsProtocol {
   static const _fields = [
     'shopId',
     'date',
@@ -33,7 +33,7 @@ extension CloudSyncExpenses on CloudSyncService {
       );
       if (rows.isEmpty) return false;
       final e = LocalExpense.fromMap(rows.first);
-      final url = '${CloudSyncService._firestoreBase}/expenses/${e.cloudId}';
+      final url = '${LegacyShopsProtocol._firestoreBase}/expenses/${e.cloudId}';
       final headers = {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer $token',
@@ -115,7 +115,7 @@ extension CloudSyncExpenses on CloudSyncService {
         'from': [
           {'collectionId': 'expenses'},
         ],
-        'where': CloudSyncService._whereEquals('shopId', shopId),
+        'where': LegacyShopsProtocol._whereEquals('shopId', shopId),
       }, token: token);
 
       final local = {

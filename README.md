@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <a href="https://disabled.invalid">Website</a> · <a href="#highlights">Highlights</a> · <a href="#get-started">Get started</a> · <a href="#project-map">Project map</a> · <a href="#engineering-reference">Engineering reference</a>
+  <a href="#status-and-verification">Release status</a> · <a href="#highlights">Highlights</a> · <a href="#get-started">Get started</a> · <a href="#project-map">Project map</a> · <a href="#engineering-reference">Engineering reference</a>
 </p>
 
 ---
 
-> **Independent Restaurants development snapshot, not a customer release.** Local tables and bills use the existing offline checkout. Live providers, cloud integration, updates and deployment targets are disabled. Restaurant branding/screenshots inherited from POS are placeholders. See [bootstrap provenance and limits](RESTAURANTS_BOOTSTRAP.md).
+> **Independent Restaurants development snapshot, not a customer release.** Tables, local kitchen tickets and bills use the free offline checkout. Optional Cloud commercial source is integrated behind a closed default-disabled profile; live providers, updates and deployment targets remain inactive. Restaurant branding/screenshots inherited from POS are placeholders. See [bootstrap provenance and limits](RESTAURANTS_BOOTSTRAP.md).
 
 <img src="docs/readme-assets/dashboard-sample.webp" alt="Cave Restaurants dashboard using synthetic sample shop data" width="860">
 
@@ -29,7 +29,7 @@
 | **Offline checkout** | Local SQLite data, staff access and point-of-sale workflows. |
 | **Branded startup** | English/Arabic splash during local startup, with recoverable errors and the existing fullscreen preference. See [startup presentation](docs/startup-splash.md). |
 | **Inventory controls** | Guided counts, local movement history, sync review and owner-recorded local returns. See [scope and backend limits](docs/inventory-management.md). |
-| **Isolated development** | No configured cloud backend or Shops integration. Local table ordering is core; other premium entitlements remain unchanged. |
+| **Optional Cloud services** | Explicit Cave Accounts organization, plan/subscription, payment, renewal and history workflows, with target-bound private recovery. Default disabled; free offline operation stays independent. |
 | **Desktop workflow** | Receipts, backups and release tooling for macOS, Windows and Linux. |
 
 ## Get started
@@ -65,6 +65,37 @@ This review inspected committed source only. No application tests/builds, cloud 
 
 ## Authentication and offline operation
 
+Tables, local kitchen tickets, cashier checkout, stock, receipts, returns and
+backup/restore remain useful free offline workflows without an account, Cloud or
+a subscription. Local staff use the existing hashed password/PIN or configured
+open mode. The current free employee policy remains owner plus one employee;
+this port does not invent a new paid boundary.
+
+Cave Accounts is the sole online identity provider. Optional native commercial
+source connects current organizations and exact product/installation-scoped
+subscriptions, billing requests, explicit Whish checkout, reconciliation,
+renewal, cancellation and history. Cloud owns commercial records; restaurant
+operational data stays in this product's local database. Unsigned online status
+is display-only, never a paid offline license.
+
+The [closed Cloud profile](docs/cloud-qualified-release.md) defaults disabled;
+beta and offline modes force it off. Qualification/release targets bind a
+stable backend digest in both HTTP directions and every private write-intent
+family. Source/evidence upgrades for the same target retain pending operation
+IDs; another namespace cannot reuse them. Native grants target the public Cloud
+origin. The managed Accounts receiver audience is a separate server backchannel.
+No bearer grant, provider receipt or checkout URL is persisted in recovery.
+
+The retained Shops protocol is isolated for synthetic compatibility tests; it
+is not the Restaurants runtime or a shared production backend. No live Accounts
+registration, merchant contract, customer deployment or installer is established
+by source tests. See [commercial qualification](docs/commercial-integration-qualification.md)
+and [port provenance](docs/commercial-component-port-provenance.json).
+
+<details>
+<summary>Historical inherited identity notes (not current runtime configuration)</summary>
+
+
 **Current source:** local staff access uses password, PIN or the configured open mode. Passwords/PINs are hashed locally. Cloud email/password login and browser device pairing are separate from the local session. Pairing opens the Shops device-link page and receives a custom token for the existing Shops UID; it can use Cave Accounts when the web flow offers it. This does not make POS Accounts-only today.
 
 Cloud Auth, Firestore and Storage use **`cave-shops`**. The `.firebaserc` project **`cave-restaurants`** is for the POS website; it is not a separate cloud user/data store for the till. Shops retains ownership, staff-role and plan authorization. Local SQLite IDs, pending sync records and signed licenses must remain valid through future sign-in changes.
@@ -74,6 +105,9 @@ Cloud Auth, Firestore and Storage use **`cave-shops`**. The `.firebaserc` projec
 `lib/core/services/secret_store.dart` prefers OS secure storage, but falls back to SQLite settings when it is unavailable; backup logic strips the token keys. Verify storage behavior on signed target-platform builds. Do not assume immediate central sign-out enforcement: the shared Shops authorization layer still has an integration gap.
 
 The workspace data contract is `../shared/docs/shared-data-contract.md` (outside a standalone clone). Shared feature/navigation generators live in the Shops repository and expect the current sibling folder names. The app ID is `technology.cave.restaurants`; keep that, its signing identity and database/update compatibility independent of GitHub presentation changes.
+
+
+</details>
 
 ## Website (pos.cave.technology)
 

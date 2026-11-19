@@ -1,10 +1,10 @@
+import 'cloud_operational_port.dart';
 import 'inventory_ledger.dart';
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:cave_restaurants/core/database/app_database.dart';
 import 'package:cave_restaurants/core/models/entities.dart';
-import 'package:cave_restaurants/core/services/cloud_sync_service.dart';
 import 'package:cave_restaurants/core/services/license_service.dart';
 import 'package:cave_restaurants/core/services/scale_barcode_parser.dart';
 import 'package:cave_restaurants/core/utils/product_csv.dart';
@@ -63,7 +63,7 @@ class ProductService {
   ProductService(this._cloudSync, [LicenseService? licenseService])
     : _licenseService = licenseService ?? LicenseService();
 
-  final CloudSyncService _cloudSync;
+  final CloudOperationalPort _cloudSync;
   final LicenseService _licenseService;
   final _db = AppDatabase.instance;
 

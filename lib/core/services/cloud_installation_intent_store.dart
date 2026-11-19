@@ -17,9 +17,19 @@ class CloudInstallationIntent {
 }
 
 class FileCloudInstallationIntentStore {
-  FileCloudInstallationIntentStore(this.file, {required this.product});
+  FileCloudInstallationIntentStore(
+    this.file, {
+    required this.product,
+    this.targetBinding,
+  }) {
+    if (targetBinding != null &&
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(targetBinding!)) {
+      throw ArgumentError('Invalid target binding');
+    }
+  }
   final File file;
   final String product;
+  final String? targetBinding;
   static final Map<String, Future<void>> _tails = {};
   Future<CloudInstallationIntent> prepare(String organization) =>
       _schedule(organization, null);
@@ -29,7 +39,10 @@ class FileCloudInstallationIntentStore {
   Future<CloudInstallationIntent> rotateCanceledRequest(
     CloudProductBinding expected,
   ) {
-    if (expected.product != product) throw StateError('Wrong product');
+    if (expected.product != product ||
+        expected.targetBinding != targetBinding) {
+      throw StateError('Wrong product or target');
+    }
     return _schedule(expected.organization, expected);
   }
 
@@ -86,8 +99,11 @@ class FileCloudInstallationIntentStore {
         final value = jsonDecode(await file.readAsString());
         if (value is! Map<String, dynamic> ||
             (value.keys.toList()..sort()).join(',') !=
-                'instance,key,organization,product,schema,subscription' ||
-            value['schema'] != 1 ||
+                (targetBinding == null
+                    ? 'instance,key,organization,product,schema,subscription'
+                    : 'instance,key,organization,product,schema,subscription,targetBinding') ||
+            value['schema'] != (targetBinding == null ? 1 : 2) ||
+            value['targetBinding'] != targetBinding ||
             value['schema'] is! int ||
             value['product'] != product ||
             value['organization'] != organization ||
@@ -111,6 +127,7 @@ class FileCloudInstallationIntentStore {
         return CloudInstallationIntent(
           binding: CloudProductBinding(
             organization: organization,
+            targetBinding: targetBinding,
             product: product,
             instance: value['instance'],
             subscription: value['subscription'],
@@ -127,6 +144,7 @@ class FileCloudInstallationIntentStore {
       final intent = CloudInstallationIntent(
         binding: CloudProductBinding(
           organization: organization,
+          targetBinding: targetBinding,
           product: product,
           instance: uuid.v4(),
           subscription: uuid.v4(),
@@ -135,7 +153,8 @@ class FileCloudInstallationIntentStore {
       );
       await temporary.writeAsString(
         jsonEncode({
-          'schema': 1,
+          'schema': targetBinding == null ? 1 : 2,
+          if (targetBinding != null) 'targetBinding': targetBinding!,
           ...intent.binding.toQuery(),
           'key': intent.key,
         }),
@@ -174,8 +193,15 @@ class CloudOrganizationIntent {
 /// Use a separate product-specific file from the installation binding intent.
 /// The exact normalized name hash binds retries without storing session tokens.
 class FileCloudOrganizationIntentStore {
-  FileCloudOrganizationIntentStore(File file, {required String product})
-    : _store = FileCloudInstallationIntentStore(file, product: product);
+  FileCloudOrganizationIntentStore(
+    File file, {
+    required String product,
+    String? targetBinding,
+  }) : _store = FileCloudInstallationIntentStore(
+         file,
+         product: product,
+         targetBinding: targetBinding,
+       );
   final FileCloudInstallationIntentStore _store;
   Future<CloudOrganizationIntent> prepare(String name) async {
     if (name != name.trim() ||

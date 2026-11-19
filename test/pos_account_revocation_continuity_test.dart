@@ -1,3 +1,4 @@
+import 'support/isolated_legacy_shops_fixture.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -5,9 +6,7 @@ import 'dart:io';
 import 'package:cave_restaurants/core/accounts/cave_accounts_client.dart';
 import 'package:cave_restaurants/core/database/app_database.dart';
 import 'package:cave_restaurants/core/models/entities.dart';
-import 'package:cave_restaurants/core/services/cloud_sync_service.dart';
 import 'package:cave_restaurants/core/services/preferences_service.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -128,7 +127,7 @@ void main() {
           'pos_revocation_',
         );
         PathProviderPlatform.instance = _Paths(directory.path);
-        FlutterSecureStorage.setMockInitialValues({});
+        seedLegacySecrets({});
         final admissionHttp = _AdmissionHttp(denial);
         final requests = admissionHttp.requests;
         CloudSession session(String token) => CloudSession(
@@ -191,7 +190,7 @@ void main() {
             before[table] = await db.query(table);
           }
           final order = OrderEntity.fromMap(before['orders']!.single);
-          final cloud = CloudSyncService(
+          final cloud = IsolatedLegacyShopsProtocol(
             accountsClient: client,
             centralAccounts: true,
           );

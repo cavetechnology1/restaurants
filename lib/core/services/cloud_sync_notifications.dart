@@ -1,10 +1,10 @@
-part of 'cloud_sync_service.dart';
+part of 'legacy_shops_protocol.dart';
 
 /// The shop's notifications (shops/{id}/notifications), made by the server
 /// when something needs the owner: a customer's order, low stock, a review,
 /// a subscription ending. Read here for the bell; the owner marks them read
 /// or clears them. Needs internet.
-extension CloudSyncNotifications on CloudSyncService {
+extension CloudSyncNotifications on LegacyShopsProtocol {
   /// The latest 30, newest first; null when they can't be reached.
   Future<List<ShopNotification>?> fetchNotifications() async {
     final token = await _getValidToken();
@@ -12,7 +12,7 @@ extension CloudSyncNotifications on CloudSyncService {
     if (token == null || shopId == null) return null;
     try {
       final res = await _post(
-        Uri.parse('${CloudSyncService._firestoreBase}/shops/$shopId:runQuery'),
+        Uri.parse('${LegacyShopsProtocol._firestoreBase}/shops/$shopId:runQuery'),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $token',
@@ -55,7 +55,7 @@ extension CloudSyncNotifications on CloudSyncService {
     for (final id in ids) {
       await _patch(
         Uri.parse(
-          '${CloudSyncService._firestoreBase}/shops/$shopId/notifications/$id?'
+          '${LegacyShopsProtocol._firestoreBase}/shops/$shopId/notifications/$id?'
           '${firestoreUpdateMask(['readAt'])}',
         ),
         headers: {
@@ -76,7 +76,7 @@ extension CloudSyncNotifications on CloudSyncService {
     for (final id in ids) {
       await _delete(
         Uri.parse(
-          '${CloudSyncService._firestoreBase}/shops/$shopId/notifications/$id',
+          '${LegacyShopsProtocol._firestoreBase}/shops/$shopId/notifications/$id',
         ),
         headers: {'Authorization': 'Bearer $token'},
       );
@@ -105,7 +105,7 @@ extension CloudSyncNotifications on CloudSyncService {
     if (token == null || shopId == null) return false;
     final res = await _patch(
       Uri.parse(
-        '${CloudSyncService._firestoreBase}/shops/$shopId?'
+        '${LegacyShopsProtocol._firestoreBase}/shops/$shopId?'
         '${firestoreUpdateMask(['notificationsMuted.$type'])}',
       ),
       headers: {
@@ -149,7 +149,7 @@ extension CloudSyncNotifications on CloudSyncService {
       };
       final response = await _patch(
         Uri.parse(
-          '${CloudSyncService._firestoreBase}/shops/$shopId/tills/$tillId?'
+          '${LegacyShopsProtocol._firestoreBase}/shops/$shopId/tills/$tillId?'
           '${firestoreUpdateMask(fields.keys)}',
         ),
         headers: {

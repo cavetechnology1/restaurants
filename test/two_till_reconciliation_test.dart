@@ -1,7 +1,7 @@
+import 'support/isolated_legacy_shops_fixture.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -84,7 +84,7 @@ void main() {
   var revision = 0;
   var losePaymentResponse = false;
   var denyCustomer = false;
-  final cloud = CloudSyncService();
+  final cloud = IsolatedLegacyShopsProtocol();
   Future<void> till(String name) async {
     if (AppDatabase.instance.isOpen) await AppDatabase.instance.close();
     final dir = Directory('${root.path}/$name');
@@ -99,7 +99,7 @@ void main() {
       'cloud_sync_token_expiry',
       DateTime.now().add(const Duration(hours: 1)).toIso8601String(),
     );
-    FlutterSecureStorage.setMockInitialValues({
+    seedLegacySecrets({
       'cloud_sync_id_token': 'h.eyJ1c2VyX2lkIjoib3duZXIifQ.s',
     });
   }
@@ -1028,7 +1028,7 @@ void main() {
       await pull();
       final orderId = (await order('sale'))['id'] as int,
           paymentId = await due(orderId, 3);
-      FlutterSecureStorage.setMockInitialValues({
+      seedLegacySecrets({
         'cloud_sync_id_token': 'h.eyJ1c2VyX2lkIjoiYW5vdGhlciJ9.s',
       });
       expect(await push(orderId, paymentId), false);
@@ -1045,7 +1045,7 @@ void main() {
         requests.where((r) => r['function'] == 'recordOrderPayment'),
         isEmpty,
       );
-      FlutterSecureStorage.setMockInitialValues({
+      seedLegacySecrets({
         'cloud_sync_id_token': 'h.eyJ1c2VyX2lkIjoib3duZXIifQ.s',
       });
       await PreferencesService().setString('cloud_sync_shop_id', 'other-shop');
@@ -1080,7 +1080,7 @@ void main() {
         () => MockClient((request) async {
           final response = await server(request);
           if (request.url.path.endsWith('recordOrderPayment')) {
-            FlutterSecureStorage.setMockInitialValues({
+            seedLegacySecrets({
               'cloud_sync_id_token': 'h.eyJ1c2VyX2lkIjoiYW5vdGhlciJ9.s',
             });
           }
@@ -1098,7 +1098,7 @@ void main() {
         )).single['sync_status'],
         'pending',
       );
-      FlutterSecureStorage.setMockInitialValues({
+      seedLegacySecrets({
         'cloud_sync_id_token': 'h.eyJ1c2VyX2lkIjoib3duZXIifQ.s',
       });
       expect(await push(orderId, paymentId), true);
@@ -1148,11 +1148,11 @@ void main() {
         currencyCode: 'USD',
         exchangeRate: 1,
       );
-      FlutterSecureStorage.setMockInitialValues({
+      seedLegacySecrets({
         'cloud_sync_id_token': 'h.eyJ1c2VyX2lkIjoiYW5vdGhlciJ9.s',
       });
       final paymentId = await due(order.id, 3);
-      FlutterSecureStorage.setMockInitialValues({
+      seedLegacySecrets({
         'cloud_sync_id_token': 'h.eyJ1c2VyX2lkIjoib3duZXIifQ.s',
       });
       final items = await OrderService().getItems(order.id);
@@ -1258,7 +1258,7 @@ void main() {
           whereArgs: [productId],
         )).single,
       );
-      FlutterSecureStorage.setMockInitialValues({});
+      seedLegacySecrets({});
       final order = await OrderService().createOrder(
         items: [CartItem(product: product, qty: 1, unitPrice: 10)],
         userId: 1,
@@ -1271,7 +1271,7 @@ void main() {
         exchangeRate: 1,
       );
       final paymentId = await due(order.id, 3);
-      FlutterSecureStorage.setMockInitialValues({
+      seedLegacySecrets({
         'cloud_sync_id_token': 'h.eyJ1c2VyX2lkIjoib3duZXIifQ.s',
       });
       final items = await OrderService().getItems(order.id);
@@ -1432,7 +1432,7 @@ void main() {
         () => MockClient((request) async {
           final response = await server(request);
           if (request.url.path.endsWith('createCapacityOrder')) {
-            FlutterSecureStorage.setMockInitialValues({
+            seedLegacySecrets({
               'cloud_sync_id_token': 'h.eyJ1c2VyX2lkIjoiYW5vdGhlciJ9.s',
             });
           }
@@ -1449,7 +1449,7 @@ void main() {
         )).single['sync_status'],
         'pending',
       );
-      FlutterSecureStorage.setMockInitialValues({
+      seedLegacySecrets({
         'cloud_sync_id_token': 'h.eyJ1c2VyX2lkIjoib3duZXIifQ.s',
       });
       expect(

@@ -1,4 +1,4 @@
-part of 'cloud_sync_service.dart';
+part of 'legacy_shops_protocol.dart';
 
 /// The displayed quote is an immutable precondition, never pricing authority.
 class BillingQuote {
@@ -47,7 +47,7 @@ class BillingQuote {
   };
 }
 
-extension CloudBillingAttempts on CloudSyncService {
+extension CloudBillingAttempts on LegacyShopsProtocol {
   Future<void> _billingActor(String actor, String shop) async {
     if (await cachedCloudActorForIntent() != actor ||
         await getLinkedShopId() != shop) {

@@ -1,6 +1,6 @@
+import 'support/isolated_legacy_shops_fixture.dart';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -8,7 +8,6 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:cave_restaurants/core/accounts/canonical_account_profile.dart';
 import 'package:cave_restaurants/core/accounts/cave_accounts_client.dart';
 import 'package:cave_restaurants/core/database/app_database.dart';
-import 'package:cave_restaurants/core/services/cloud_sync_service.dart';
 import 'package:cave_restaurants/core/services/preferences_service.dart';
 import 'support/canonical_profile_fixture.dart';
 
@@ -57,21 +56,21 @@ void main() {
   late Directory root;
   late PreferencesService prefs;
   late _Client client;
-  late CloudSyncService cloud;
+  late IsolatedLegacyShopsProtocol cloud;
   late List<http.Request> calls;
   late Future<void> Function(http.Request)? duringRequest;
   setUp(() async {
     root = await Directory.systemTemp.createTemp('cave_profile_binding_');
     PathProviderPlatform.instance = _Paths(root.path);
     await AppDatabase.instance.init();
-    FlutterSecureStorage.setMockInitialValues({});
+    seedLegacySecrets({});
     prefs = PreferencesService();
     await prefs.ensureTable();
     client = _Client()..current = profileSession(DateTime.now());
     await prefs.setString('cloud_central_product_uid', 'synthetic-owner');
     calls = [];
     duringRequest = null;
-    cloud = CloudSyncService(
+    cloud = IsolatedLegacyShopsProtocol(
       accountsClient: client,
       centralAccounts: true,
       canonicalProfiles: true,

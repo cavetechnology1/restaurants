@@ -1,3 +1,4 @@
+import 'package:cave_restaurants/core/services/pos_product_boundary.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -21,7 +22,9 @@ void main() {
       for (final g in (_spec()['shopMenu'] as List)) {
         final ids = [
           for (final i in (g['items'] as List))
-            if ((i['surfaces'] as List).contains('pos')) i['id'] as String,
+            if ((i['surfaces'] as List).contains('pos') &&
+                (i['id'] != 'summary' || PosProductBoundary.legacyShopsEnabled))
+              i['id'] as String,
         ];
         // Restaurants adds its local inventory workflow to the shared POS base.
         if (g['id'] == 'catalog') ids.insert(0, 'ingredients');

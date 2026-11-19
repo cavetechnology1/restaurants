@@ -1,4 +1,4 @@
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'support/isolated_legacy_shops_fixture.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -25,7 +25,7 @@ class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   Future<String?> getApplicationSupportPath() async => path;
 }
 
-class _Cloud extends CloudSyncService {
+class _Cloud extends IsolatedLegacyShopsProtocol {
   @override
   Future<bool> isSyncEnabled() async => true;
   @override
@@ -74,7 +74,7 @@ void main() {
     await AppDatabase.instance.init();
     final prefs = PreferencesService();
     await prefs.ensureTable();
-    FlutterSecureStorage.setMockInitialValues({
+    seedLegacySecrets({
       'cloud_sync_id_token': 'h.eyJ1c2VyX2lkIjoib3duZXIifQ.s',
     });
     await prefs.setString('cloud_sync_shop_id', 's1');

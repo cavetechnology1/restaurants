@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
 import '../../../core/services/cloud_workspace_access.dart';
 import 'cloud_plan_journey_card.dart';
+import 'cloud_commercial_journey_card.dart';
 
 /// Only mounted when an explicit, qualified native setup composition is supplied.
 class CloudWorkspaceCard extends StatefulWidget {
-  const CloudWorkspaceCard({super.key, required this.access});
+  const CloudWorkspaceCard({
+    super.key,
+    required this.access,
+    this.openCheckout,
+  });
   final CloudWorkspaceAccess access;
+  final Future<bool> Function(Uri)? openCheckout;
   @override
   State<CloudWorkspaceCard> createState() => _CloudWorkspaceCardState();
 }
@@ -63,16 +69,28 @@ class _CloudWorkspaceCardState extends State<CloudWorkspaceCard> {
     }
     confirming = true;
     final session = access.sessions.currentSessionKey;
+    final viewing = access.organizations.any(
+      (r) => r['organization'] == organization && r['role'] == 'viewer',
+    );
     final approve = await showDialog<bool>(
       context: context,
       builder:
           (context) => AlertDialog(
-            title: Text(t('Link this installation?', 'ربط هذا التثبيت؟')),
+            title: Text(
+              viewing
+                  ? t('Open this installation?', 'فتح هذا التثبيت؟')
+                  : t('Link this installation?', 'ربط هذا التثبيت؟'),
+            ),
             content: Text(
-              t(
-                'Link this installation to $organization. It does not purchase a plan. Free offline use is unchanged.',
-                'ربط هذا التثبيت بالمؤسسة $organization دون شراء خطة. يبقى الاستخدام المجاني دون اتصال كما هو.',
-              ),
+              viewing
+                  ? t(
+                    'Review the existing installation for $organization. Your membership is read-only; no link or plan will be created.',
+                    'راجع التثبيت الموجود للمؤسسة $organization. عضويتك للعرض فقط؛ لن يتم إنشاء ربط أو خطة.',
+                  )
+                  : t(
+                    'Link this installation to $organization. It does not purchase a plan. Free offline use is unchanged.',
+                    'ربط هذا التثبيت بالمؤسسة $organization دون شراء خطة. يبقى الاستخدام المجاني دون اتصال كما هو.',
+                  ),
             ),
             actions: [
               TextButton(
@@ -81,7 +99,11 @@ class _CloudWorkspaceCardState extends State<CloudWorkspaceCard> {
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: Text(t('Link installation', 'ربط التثبيت')),
+                child: Text(
+                  viewing
+                      ? t('Open installation', 'فتح التثبيت')
+                      : t('Link installation', 'ربط التثبيت'),
+                ),
               ),
             ],
           ),
@@ -399,10 +421,9 @@ class _CloudWorkspaceCardState extends State<CloudWorkspaceCard> {
                             .map(
                               (r) => DropdownMenuItem(
                                 value: r['organization'] as String,
-                                enabled: {
-                                  'owner',
-                                  'billing',
-                                }.contains(r['role']),
+                                enabled:
+                                    access.commercialIntents != null ||
+                                    {'owner', 'billing'}.contains(r['role']),
                                 child: Text(r['name'] as String),
                               ),
                             )
@@ -419,7 +440,15 @@ class _CloudWorkspaceCardState extends State<CloudWorkspaceCard> {
                   FilledButton(
                     key: const Key('workspace-bind'),
                     onPressed: busy ? null : bind,
-                    child: Text(t('Link installation', 'ربط التثبيت')),
+                    child: Text(
+                      rows.any(
+                            (r) =>
+                                r['organization'] == selected &&
+                                r['role'] == 'viewer',
+                          )
+                          ? t('Open installation', 'فتح التثبيت')
+                          : t('Link installation', 'ربط التثبيت'),
+                    ),
                   ),
               ],
             ),
@@ -438,7 +467,16 @@ class _CloudWorkspaceCardState extends State<CloudWorkspaceCard> {
                   }),
           journey: access.currentWorkspace ? access.plans : null,
           sessionGeneration: access.sessions.currentSessionKey,
+          readOnly: access.boundRole == 'viewer',
         ),
+        if (access.commercialIntents != null)
+          CloudCommercialJourneyCard(
+            journey: access.currentWorkspace ? access.commercial : null,
+            sessionGeneration: access.sessions.currentSessionKey,
+            organizationName:
+                access.currentWorkspace ? access.boundOrganizationName : null,
+            openCheckout: widget.openCheckout,
+          ),
       ],
     );
   }

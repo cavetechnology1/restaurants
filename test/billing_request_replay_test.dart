@@ -1,6 +1,6 @@
+import 'support/isolated_legacy_shops_fixture.dart';
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -73,7 +73,7 @@ Future<List<Map<String, Object?>>> journals() => AppDatabase.instance.db.query(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory dir;
-  final service = CloudSyncService();
+  final service = IsolatedLegacyShopsProtocol();
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('cave_billing_replay_');
     PathProviderPlatform.instance = _Paths(dir.path);
@@ -88,7 +88,7 @@ void main() {
     final payload = base64Url
         .encode(utf8.encode('{"user_id":"owner"}'))
         .replaceAll('=', '');
-    FlutterSecureStorage.setMockInitialValues({
+    seedLegacySecrets({
       'cloud_sync_id_token': 'header.$payload.signature',
     });
   });
@@ -433,7 +433,7 @@ void main() {
       await PreferencesService().setString('cloud_sync_shop_id', 'shop');
       String token(String uid) =>
           'header.${base64Url.encode(utf8.encode(jsonEncode({'user_id': uid}))).replaceAll('=', '')}.signature';
-      FlutterSecureStorage.setMockInitialValues({
+      seedLegacySecrets({
         'cloud_sync_id_token': token('owner'),
       });
       await expectLater(
@@ -447,7 +447,7 @@ void main() {
                 'other',
               );
             } else {
-              FlutterSecureStorage.setMockInitialValues({
+              seedLegacySecrets({
                 'cloud_sync_id_token': token('other'),
               });
             }

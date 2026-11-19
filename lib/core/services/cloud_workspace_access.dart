@@ -1,4 +1,7 @@
 import 'cloud_commercial_status.dart';
+import 'cloud_native_profile.dart';
+import 'cloud_commercial_gateway.dart';
+import 'cloud_commercial_journey.dart';
 import 'package:http/http.dart' as http;
 import 'cloud_accounts_session_provider.dart';
 import 'cloud_native_accounts_broker.dart';
@@ -10,41 +13,76 @@ import 'cloud_installation_intent_store.dart';
 class CloudWorkspaceAccess {
   CloudWorkspaceAccess({
     required this.product,
+    this.profile = const CloudNativeProfile.development(),
     required CloudAccountsBroker broker,
     required http.Client httpClient,
     required this.prepareIntent,
     this.prepareOrganizationIntent,
     this.rotateCanceledIntent,
+    this.commercialIntents,
     CloudEnrollmentAttempt? prepareEnrollmentAttempt,
     DateTime Function()? now,
   }) {
     if (!{'pos', 'restaurants'}.contains(product)) {
       throw ArgumentError('Unsupported product');
     }
+    if (profile.mode == CloudNativeMode.disabled) {
+      throw StateError('Cloud composition is disabled');
+    }
+    final target = profile.target;
+    final audience = target?.publicOrigin ?? NativeCloudAccountsBroker.audience;
+    final origin = Uri.parse(
+      target?.publicOrigin ?? NativeCloudAccountsBroker.audience,
+    );
+    final issuer =
+        target?.accountsOrigin ?? HttpCloudPlanGateway.accountsIssuer;
     sessions = AccountsCloudSessionProvider(
       broker: broker,
-      audience: NativeCloudAccountsBroker.audience,
+      audience: audience,
+      trustedIssuer: issuer,
       clientId: 'cave-$product-native',
       now: now,
       timeout: const Duration(minutes: 2),
     );
+    _now = now ?? DateTime.now;
     gateway = HttpCloudPlanGateway(
-      origin: Uri.parse(NativeCloudAccountsBroker.audience),
-      accountsAudience: NativeCloudAccountsBroker.audience,
+      origin: origin,
+      expectedTargetBinding: profile.targetBinding,
+      trustedAccountsIssuer: issuer,
+      accountsAudience: audience,
       accountsClientId: 'cave-$product-native',
       sessions: sessions,
       httpClient: httpClient,
       prepareEnrollmentAttempt: prepareEnrollmentAttempt,
       now: now,
     );
+    if (commercialIntents != null) {
+      _commercialGateway = HttpCloudCommercialGateway(
+        origin: origin,
+        expectedTargetBinding: profile.targetBinding,
+        trustedAccountsIssuer: issuer,
+        accountsAudience: audience,
+        accountsClientId: 'cave-$product-native',
+        sessions: sessions,
+        httpClient: httpClient,
+        now: now,
+      );
+    }
   }
   final String product;
+  final CloudNativeProfile profile;
   final Future<CloudInstallationIntent> Function(String organization)
   prepareIntent;
   final Future<CloudOrganizationIntent> Function(String name)?
   prepareOrganizationIntent;
   final Future<CloudInstallationIntent> Function(CloudProductBinding binding)?
   rotateCanceledIntent;
+  final Future<CloudCommercialIntentStore> Function(CloudCommercialScope scope)?
+  commercialIntents;
+  late final DateTime Function() _now;
+  HttpCloudCommercialGateway? _commercialGateway;
+  CloudCommercialJourney? commercial;
+  String? boundActor, boundRole;
   late final AccountsCloudSessionProvider sessions;
   late final HttpCloudPlanGateway gateway;
   CloudPlanJourney? plans;
@@ -53,6 +91,10 @@ class CloudWorkspaceAccess {
     _generation++;
     plans?.dispose();
     plans = null;
+    commercial?.dispose();
+    commercial = null;
+    boundActor = null;
+    boundRole = null;
     boundOrganization = null;
     boundOrganizationName = null;
   }
@@ -177,10 +219,14 @@ class CloudWorkspaceAccess {
     final allowed = organizations.any(
       (r) =>
           r['organization'] == organization &&
-          {'owner', 'billing'}.contains(r['role']),
+          (commercialIntents != null
+                  ? {'owner', 'billing', 'viewer'}
+                  : {'owner', 'billing'})
+              .contains(r['role']),
     );
     if (!allowed) return false;
     _busy = true;
+    clearPlans();
     final generation = _generation, session = sessions.currentSessionKey;
     bool current() =>
         generation == _generation &&
@@ -195,17 +241,77 @@ class CloudWorkspaceAccess {
           intent.binding.organization != organization) {
         return false;
       }
-      await gateway.bindInstallation(
-        product: product,
-        organization: organization,
-        instance: intent.binding.instance,
-        key: intent.key,
-        acknowledged: true,
-        isCurrent: current,
-      );
+      Map<String, Object?>? context;
+      if (commercialIntents != null) {
+        context = await gateway.installationContext(
+          product: product,
+          organization: organization,
+          instance: intent.binding.instance,
+          isCurrent: current,
+        );
+        if (!current() || context['state'] == 'revoked') return false;
+      }
+      if (context == null || context['state'] == 'unbound') {
+        if (context != null && context['role'] == 'viewer') return false;
+        final originalActor = context?['actor'];
+        await gateway.bindInstallation(
+          product: product,
+          organization: organization,
+          instance: intent.binding.instance,
+          key: intent.key,
+          acknowledged: true,
+          isCurrent: current,
+        );
+        if (!current()) return false;
+        if (context != null) {
+          context = await gateway.installationContext(
+            product: product,
+            organization: organization,
+            instance: intent.binding.instance,
+            isCurrent: current,
+          );
+          if (!current() ||
+              context['actor'] != originalActor ||
+              context['state'] != 'bound') {
+            return false;
+          }
+        }
+      }
       if (!current()) return false;
-      plans?.dispose();
+      final store = commercialIntents;
+      CloudCommercialJourney? nextCommercial;
+      if (store != null && context != null) {
+        if (context['state'] != 'bound') return false;
+        final scope = CloudCommercialScope(
+          actor: context['actor'] as String,
+          targetBinding: profile.targetBinding,
+          role: context['role'] as String,
+          organization: organization,
+          product: product,
+          instance: intent.binding.instance,
+        );
+        final intents = await store(scope).timeout(const Duration(seconds: 8));
+        if (!current()) return false;
+        nextCommercial = CloudCommercialJourney(
+          scope: scope,
+          gateway: _commercialGateway!,
+          intents: intents,
+          now: _now,
+        );
+      }
+      if (!current()) {
+        nextCommercial?.dispose();
+        return false;
+      }
       plans = CloudPlanJourney(binding: intent.binding, gateway: gateway);
+      commercial = nextCommercial;
+      boundActor = context?['actor'] as String?;
+      boundRole =
+          context?['role'] as String? ??
+          organizations.firstWhere(
+                (r) => r['organization'] == organization,
+              )['role']
+              as String;
       boundOrganization = organization;
       boundOrganizationName =
           organizations.firstWhere(

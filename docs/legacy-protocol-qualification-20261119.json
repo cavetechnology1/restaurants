@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "date": "2026-11-19",
+  "qualification": "retained_protocol_source_and_synthetic_tests_only",
+  "historical_baseline": "55f3c154459ede3e53f289f528f6c5e0eabe87ae",
+  "historical_inventory": "docs/legacy-baseline-failure-applicability-20261118.json",
+  "current_focused_result": {
+    "passed": 174,
+    "failed": 0,
+    "skipped": 0,
+    "families_with_original_cases": 12,
+    "formerly_blocked_named_cases_executed": 136
+  },
+  "mechanical_comparison": {
+    "main_method_bodies": 165,
+    "parts": 11,
+    "expectations": 705,
+    "roster_cases": 136,
+    "differences": 0,
+    "unexpected_runtime_constructions": [],
+    "direct_runtime_imports": [
+      "lib/core/services/cloud_sync_service.dart",
+      "lib/core/services/cloud_operational_port.dart"
+    ],
+    "report_sha256": "c28c8ba9e770a1eabbc7fb1c53798cf7c85db8c46eee22c7a87564349c209f2d"
+  },
+  "analyzer": {
+    "errors": 0,
+    "warnings": 0,
+    "existing_infos": 2,
+    "remaining_file": "test/support/ingredient_cashier_restart_worker.dart",
+    "remaining_rule": "curly_braces_in_flow_control_structures"
+  },
+  "retained_local_logs": {
+    "cohort_sha256": "ca2056c3049a1c3a25c426a3cda457dfe0bbe998f10efa6eadf0eb218ef5b5ab",
+    "analyzer_sha256": "8f0247b653ef7d3eedc4ecf7927d52ffe7165b5dd48b37c14c1a4110a39d1fd4"
+  },
+  "boundaries": {
+    "legacy_shops_normal_runtime_enabled": false,
+    "normal_constructor_can_receive_authority_or_transport": false,
+    "production_provider_constructs_enabled_adapter": false,
+    "live_requests_performed": false,
+    "artifact_or_application_data_changed": false
+  },
+  "nonclaims": [
+    "whole Restaurants suite green",
+    "native artifact acceptance",
+    "live Shops or Cloud integration",
+    "merchant activation or provider settlement",
+    "release or deployment"
+  ]
+}

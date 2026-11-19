@@ -1,6 +1,6 @@
+import 'support/isolated_legacy_shops_fixture.dart';
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -23,7 +23,7 @@ class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   Future<String?> getApplicationSupportPath() async => path;
 }
 
-class _Offline extends CloudSyncService {
+class _Offline extends IsolatedLegacyShopsProtocol {
   @override
   Future<bool> isSyncEnabled() async => false;
 }
@@ -87,7 +87,7 @@ void main() {
   late bool loseResponse;
   late List<Map<String, dynamic>> operations;
   late Map<String, double> ledger;
-  final cloud = CloudSyncService();
+  final cloud = IsolatedLegacyShopsProtocol();
   Future<ProductEntity> product() async => ProductEntity.fromMap(
     (await AppDatabase.instance.db.query(
       'products',
@@ -109,7 +109,7 @@ void main() {
     final encoded = base64Url
         .encode(utf8.encode('{"user_id":"owner"}'))
         .replaceAll('=', '');
-    FlutterSecureStorage.setMockInitialValues({
+    seedLegacySecrets({
       'cloud_sync_id_token': 'header.$encoded.signature',
     });
     productId = await AppDatabase.instance.db.insert('products', {
@@ -380,7 +380,7 @@ void main() {
     final encoded = base64Url
         .encode(utf8.encode('{"user_id":"another-owner"}'))
         .replaceAll('=', '');
-    FlutterSecureStorage.setMockInitialValues({
+    seedLegacySecrets({
       'cloud_sync_id_token': 'header.$encoded.signature',
     });
     expect((await push()).success, false);
@@ -401,7 +401,7 @@ void main() {
       final encoded = base64Url
           .encode(utf8.encode('{"user_id":"another-owner"}'))
           .replaceAll('=', '');
-      FlutterSecureStorage.setMockInitialValues({
+      seedLegacySecrets({
         'cloud_sync_id_token': 'header.$encoded.signature',
       });
       await count(14);

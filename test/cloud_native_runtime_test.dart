@@ -90,12 +90,35 @@ void main() {
         );
         expect(runtime.access.offlineAvailable, true);
         expect(runtime.access.connected, false);
+        final checkout = Uri.parse(
+          'https://pay.whish.money/checkout/synthetic',
+        );
+        expect(await runtime.openCheckout(checkout), false);
+        for (final url in [
+          'https://whish.money/checkout/fictional',
+          'https://fictional-collect.whish.money/checkout/fictional',
+          'https://whish.money.evil.invalid/checkout/fictional',
+          'https://whish.money:8443/checkout/fictional',
+        ]) {
+          expect(await runtime.openCheckout(Uri.parse(url)), false);
+        }
+        expect(
+          browsers,
+          0,
+          reason: 'A valid provider URL cannot open without a current session',
+        );
         expect(directories, 0);
         expect(browsers, 0);
         expect(client.requests, 0);
         runtime.dispose();
         runtime.dispose();
         expect(client.closes, 1);
+        expect(await runtime.openCheckout(checkout), false);
+        expect(
+          browsers,
+          0,
+          reason: 'Disposal cannot retain checkout authority',
+        );
         expect(directories, 0);
         expect(client.requests, 0);
       },

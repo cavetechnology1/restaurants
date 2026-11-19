@@ -1,7 +1,7 @@
+import 'support/isolated_legacy_shops_fixture.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -23,7 +23,7 @@ class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory dir;
-  late CloudSyncService cloud;
+  late IsolatedLegacyShopsProtocol cloud;
   late List<Map<String, dynamic>> sends;
   late Map<String, Map<String, dynamic>> ledger;
   late bool loseReply,
@@ -42,7 +42,7 @@ void main() {
     return 'header.$body.signature';
   }
 
-  void actor(String uid) => FlutterSecureStorage.setMockInitialValues({
+  void actor(String uid) => seedLegacySecrets({
     'cloud_sync_id_token': token(uid),
   });
   Future<List<Map<String, Object?>>> pendingRows() =>
@@ -196,7 +196,7 @@ void main() {
       'stock_qty': 10,
       'sync_status': 'synced',
     });
-    cloud = CloudSyncService();
+    cloud = IsolatedLegacyShopsProtocol();
     sends = [];
     ledger = {};
     remoteStock = 10;
@@ -253,7 +253,7 @@ void main() {
       final before = sends.single;
       await AppDatabase.instance.close();
       await AppDatabase.instance.init();
-      cloud = CloudSyncService();
+      cloud = IsolatedLegacyShopsProtocol();
       final saved = (await cloud.pendingExpiryBatches()).single;
       expect(saved.quantity, 0.125);
       expect(saved.actorUid, 'owner');

@@ -72,8 +72,9 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
   final normalMode = boundary.startsWith('mode_');
   if (normalMode &&
       (!const bool.fromEnvironment('CAVE_NATIVE_INGREDIENT_RESTART_QA') ||
-          !const bool.fromEnvironment('CAVE_QA_INGREDIENT_ACTIVATION')))
+          !const bool.fromEnvironment('CAVE_QA_INGREDIENT_ACTIVATION'))) {
     throw StateError('Explicit isolated activation QA required');
+  }
   final foreign = boundary.startsWith('foreign_');
   final whish = boundary == 'foreign_ui_whish_unpaid';
   final table =
@@ -443,8 +444,9 @@ Future<Map<String, Object?>> runIngredientCashierRestartQa(
               tester
                   .widget<DropdownButton<String>>(inner)
                   .items!
-                  .any((x) => x.value == 'whish'))
+                  .any((x) => x.value == 'whish')) {
             break;
+          }
           await drain();
         }
       }

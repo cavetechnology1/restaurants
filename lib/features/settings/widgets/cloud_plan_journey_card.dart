@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../../core/services/cloud_plan_journey.dart';
 
 /// Caller owns trusted Accounts session wiring. No production gateway is defaulted.
@@ -8,10 +10,14 @@ class CloudPlanJourneyCard extends StatefulWidget {
     this.journey,
     this.sessionGeneration,
     this.onNewRequest,
+    this.readOnly = false,
+    this.now,
   });
   final CloudPlanJourney? journey;
   final Future<void> Function()? onNewRequest;
   final Object? sessionGeneration;
+  final bool readOnly;
+  final DateTime Function()? now;
   @override
   State<CloudPlanJourneyCard> createState() => _CloudPlanJourneyCardState();
 }
@@ -19,14 +25,18 @@ class CloudPlanJourneyCard extends StatefulWidget {
 class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
   int generation = 0;
   bool dialogOpen = false, newRequestRunning = false;
+  Timer? expiry;
+  DateTime get now => widget.now?.call() ?? DateTime.now();
   String t(String en, String ar) =>
       Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
   @override
   void didUpdateWidget(covariant CloudPlanJourneyCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.journey != widget.journey ||
-        oldWidget.sessionGeneration != widget.sessionGeneration) {
+        oldWidget.sessionGeneration != widget.sessionGeneration ||
+        oldWidget.readOnly != widget.readOnly) {
       generation++;
+      expiry?.cancel();
       oldWidget.journey?.cancel();
       widget.journey?.cancel();
     }
@@ -35,6 +45,7 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
   @override
   void dispose() {
     generation++;
+    expiry?.cancel();
     widget.journey?.cancel();
     super.dispose();
   }
@@ -63,9 +74,34 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
     return '$amount ${p.currency} · $period';
   }
 
+  String commercialState(String value) => switch (value) {
+    'active' => t('Online subscription active', 'الاشتراك عبر الإنترنت نشط'),
+    'pending' => t(
+      'Online subscription awaiting payment',
+      'الاشتراك عبر الإنترنت بانتظار الدفع',
+    ),
+    'expired' => t(
+      'Online subscription expired',
+      'انتهى الاشتراك عبر الإنترنت',
+    ),
+    'canceled' => t(
+      'Online subscription canceled',
+      'أُلغي الاشتراك عبر الإنترنت',
+    ),
+    'suspended' => t(
+      'Online subscription suspended',
+      'عُلّق الاشتراك عبر الإنترنت',
+    ),
+    'held' => t('Payment under review', 'الدفع قيد المراجعة'),
+    'refunded' => t('Payment refunded', 'أُعيدت الدفعة'),
+    'disputed' => t('Payment disputed', 'الدفعة متنازع عليها'),
+    _ => t('Online status unavailable', 'الحالة عبر الإنترنت غير متاحة'),
+  };
+
   Future<void> request(CloudCatalogPlan plan) async {
     final j = widget.journey;
-    if (j == null ||
+    if (widget.readOnly ||
+        j == null ||
         !j.connected ||
         j.busy ||
         j.pending ||
@@ -132,7 +168,9 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
 
   Future<void> cancelEnrollment() async {
     final j = widget.journey;
-    if (j == null || !j.canCancelPending || dialogOpen) return;
+    if (widget.readOnly || j == null || !j.canCancelPending || dialogOpen) {
+      return;
+    }
     final run = generation, session = j.gateway?.sessionGeneration;
     dialogOpen = true;
     bool? accepted;
@@ -181,7 +219,8 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
 
   Future<void> newRequest() async {
     final j = widget.journey, action = widget.onNewRequest;
-    if (j == null ||
+    if (widget.readOnly ||
+        j == null ||
         action == null ||
         !j.connected ||
         !j.canceled ||
@@ -239,6 +278,23 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
   @override
   Widget build(BuildContext context) {
     final j = widget.journey;
+    expiry?.cancel();
+    final online = j?.commercialStatus;
+    var outdated = false;
+    if (j?.commerciallyManaged == true && online != null) {
+      var end = online.evaluatedAt.add(const Duration(minutes: 5));
+      if (online.reason == 'active' &&
+          online.paidUntil != null &&
+          online.paidUntil!.isBefore(end)) {
+        end = online.paidUntil!;
+      }
+      outdated = online.evaluatedAt.isAfter(now) || !end.isAfter(now);
+      if (!outdated) {
+        expiry = Timer(end.difference(now), () {
+          if (mounted) setState(() {});
+        });
+      }
+    }
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -273,7 +329,37 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
                 ),
               )
             else ...[
-              if (j.cancellationUncertain)
+              if (widget.readOnly)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    t(
+                      'Your current membership is read-only. You can review plans and enrollment status; an owner or billing member manages requests.',
+                      'عضويتك الحالية للعرض فقط. يمكنك مراجعة الخطط وحالة الاشتراك؛ يدير المالك أو عضو الفوترة الطلبات.',
+                    ),
+                  ),
+                ),
+              if (j.commerciallyManaged) ...[
+                Text(
+                  outdated
+                      ? t(
+                        'Online status needs refresh',
+                        'تحتاج الحالة عبر الإنترنت إلى تحديث',
+                      )
+                      : commercialState(j.commercialStatus!.reason),
+                ),
+                if (j.commercialStatus!.paidUntil case final end?)
+                  Text(
+                    '${t('Reported paid coverage ends', 'تنتهي التغطية المدفوعة المبلّغ عنها')}: ${DateFormat('d MMM y, HH:mm', Localizations.localeOf(context).languageCode).format(end.toUtc())} UTC',
+                  ),
+                const SizedBox(height: 8),
+                Text(
+                  t(
+                    'Manage this subscription and its payments below. This online status never replaces the free offline POS.',
+                    'أدر هذا الاشتراك ومدفوعاته أدناه. لا تحل هذه الحالة عبر الإنترنت محل نقطة المبيع المجانية دون اتصال.',
+                  ),
+                ),
+              ] else if (j.cancellationUncertain)
                 Text(
                   t(
                     'Cancellation status is uncertain. Refresh status or retry the same request; no payment cancellation is confirmed.',
@@ -323,7 +409,7 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
                   ),
                 ),
               if (j.busy) const LinearProgressIndicator(),
-              if (j.canceled && widget.onNewRequest != null)
+              if (!widget.readOnly && j.canceled && widget.onNewRequest != null)
                 TextButton(
                   key: const Key('cloud-new-request'),
                   onPressed: newRequestRunning || j.busy ? null : newRequest,
@@ -339,7 +425,7 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
                     t('Refresh enrollment status', 'تحديث حالة الاشتراك'),
                   ),
                 ),
-              if (j.canCancelPending)
+              if (!widget.readOnly && j.canCancelPending)
                 TextButton(
                   key: const Key('cloud-cancel-pending'),
                   onPressed: cancelEnrollment,
@@ -351,10 +437,11 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
                 key: const Key('cloud-load-plans'),
                 onPressed:
                     j.busy ||
-                            j.pending ||
-                            j.enrollmentUncertain ||
-                            j.canceled ||
-                            j.cancellationUncertain
+                            !widget.readOnly &&
+                                (j.pending ||
+                                    j.enrollmentUncertain ||
+                                    j.canceled ||
+                                    j.cancellationUncertain)
                         ? null
                         : load,
                 child: Text(t('View online plans', 'عرض الخطط عبر الإنترنت')),
@@ -375,18 +462,19 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
                         Text(
                           '${limit.key}: ${limit.value} ${p.limitUnits[limit.key]}',
                         ),
-                      OutlinedButton(
-                        key: Key('cloud-request-${p.id}'),
-                        onPressed:
-                            j.busy ||
-                                    j.pending ||
-                                    j.enrollmentUncertain ||
-                                    j.canceled ||
-                                    j.cancellationUncertain
-                                ? null
-                                : () => request(p),
-                        child: Text(t('Request plan', 'طلب الخطة')),
-                      ),
+                      if (!widget.readOnly && !j.commerciallyManaged)
+                        OutlinedButton(
+                          key: Key('cloud-request-${p.id}'),
+                          onPressed:
+                              j.busy ||
+                                      j.pending ||
+                                      j.enrollmentUncertain ||
+                                      j.canceled ||
+                                      j.cancellationUncertain
+                                  ? null
+                                  : () => request(p),
+                          child: Text(t('Request plan', 'طلب الخطة')),
+                        ),
                     ],
                   ),
                 ),

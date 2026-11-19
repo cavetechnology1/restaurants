@@ -1,3 +1,4 @@
+import 'package:cave_restaurants/core/services/pos_product_boundary.dart';
 import 'package:cave_restaurants/app/router.dart';
 import 'package:flutter/material.dart';
 
@@ -26,12 +27,13 @@ class NavMenuGroup {
 const posNavMenu = <NavMenuGroup>[
   NavMenuGroup('overview', 'navSectionOverview', [
     NavMenuItem('dashboard', Routes.dashboard, 'navDashboard', Icons.dashboard),
-    NavMenuItem(
-      'summary',
-      Routes.dailySummary,
-      'navSummary',
-      Icons.summarize_outlined,
-    ),
+    if (PosProductBoundary.legacyShopsEnabled)
+      NavMenuItem(
+        'summary',
+        Routes.dailySummary,
+        'navSummary',
+        Icons.summarize_outlined,
+      ),
   ]),
   NavMenuGroup('sales', 'navSectionSales', [
     NavMenuItem('pos', Routes.pos, 'navPos', Icons.point_of_sale),

@@ -1,8 +1,8 @@
+import 'support/isolated_legacy_shops_fixture.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:cave_restaurants/core/utils/firestore_value.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -27,7 +27,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temp;
   late int product;
-  final cloud = CloudSyncService();
+  final cloud = IsolatedLegacyShopsProtocol();
   setUp(() async {
     temp = await Directory.systemTemp.createTemp('cave_receipt_');
     PathProviderPlatform.instance = _Paths(temp.path);
@@ -42,7 +42,7 @@ void main() {
     final encoded = base64Url
         .encode(utf8.encode('{"user_id":"owner"}'))
         .replaceAll('=', '');
-    FlutterSecureStorage.setMockInitialValues({
+    seedLegacySecrets({
       'cloud_sync_id_token': 'h.$encoded.s',
     });
     product = await AppDatabase.instance.db.insert('products', {
@@ -138,7 +138,7 @@ void main() {
       final encoded = base64Url
           .encode(utf8.encode('{"user_id":"another-owner"}'))
           .replaceAll('=', '');
-      FlutterSecureStorage.setMockInitialValues({
+      seedLegacySecrets({
         'cloud_sync_id_token': 'h.$encoded.s',
       });
       var calls = 0;
@@ -436,7 +436,7 @@ void main() {
             whereArgs: [id],
           )).single;
       await ProductService(
-        CloudSyncService(),
+        IsolatedLegacyShopsProtocol(),
       ).update(ProductEntity.fromMap(row).copyWith(stockQty: 7));
       final updated =
           (await AppDatabase.instance.db.query(

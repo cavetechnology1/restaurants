@@ -1,7 +1,7 @@
-part of 'cloud_sync_service.dart';
+part of 'legacy_shops_protocol.dart';
 
 /// Frozen supplier receipts use the canonical, idempotent stock transaction.
-extension CloudSyncPurchases on CloudSyncService {
+extension CloudSyncPurchases on LegacyShopsProtocol {
   static const _fields = [
     'shopId',
     'status',
@@ -26,7 +26,7 @@ extension CloudSyncPurchases on CloudSyncService {
       if (token == null || shopId == null || actor == null) return false;
       // A decoded UID is only a local precondition; the server authenticates
       // the token and checks the captured actor on callable receipts.
-      if (CloudSyncService.uidFromIdToken(token) != actor) {
+      if (LegacyShopsProtocol.uidFromIdToken(token) != actor) {
         throw StateError('ACCOUNT_CHANGED');
       }
       var rows = await _db.db.query(
@@ -151,7 +151,7 @@ extension CloudSyncPurchases on CloudSyncService {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $token',
         };
-        final url = '${CloudSyncService._firestoreBase}/purchases/${p.cloudId}';
+        final url = '${LegacyShopsProtocol._firestoreBase}/purchases/${p.cloudId}';
         final current = await _get(Uri.parse(url), headers: headers);
         String precondition;
         if (current.statusCode == 404) {
@@ -262,7 +262,7 @@ extension CloudSyncPurchases on CloudSyncService {
         'from': [
           {'collectionId': 'purchases'},
         ],
-        'where': CloudSyncService._whereEquals('shopId', shopId),
+        'where': LegacyShopsProtocol._whereEquals('shopId', shopId),
       }, token: token);
       var count = 0;
       for (final doc in docs) {

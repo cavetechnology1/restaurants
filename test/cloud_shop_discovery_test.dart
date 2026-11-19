@@ -1,4 +1,4 @@
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'support/isolated_legacy_shops_fixture.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,7 +7,6 @@ import 'package:http/testing.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:cave_restaurants/core/database/app_database.dart';
-import 'package:cave_restaurants/core/services/cloud_sync_service.dart';
 import 'package:cave_restaurants/core/services/preferences_service.dart';
 
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
@@ -31,7 +30,7 @@ void main() {
       });
       final prefs = PreferencesService();
       await prefs.ensureTable();
-      FlutterSecureStorage.setMockInitialValues({'cloud_sync_id_token': 'x.eyJ1c2VyX2lkIjoidTEifQ.x'});
+      seedLegacySecrets({'cloud_sync_id_token': 'x.eyJ1c2VyX2lkIjoidTEifQ.x'});
       await prefs.setString(
         'cloud_sync_id_token',
         'x.eyJ1c2VyX2lkIjoidTEifQ.x',
@@ -69,7 +68,7 @@ void main() {
         );
       });
       final result = await http.runWithClient(
-        () => CloudSyncService().discoverShopsForSignedInAccount(),
+        () => IsolatedLegacyShopsProtocol().discoverShopsForSignedInAccount(),
         () => client,
       );
       expect(result.success, isTrue);

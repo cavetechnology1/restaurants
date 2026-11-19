@@ -1,3 +1,4 @@
+import 'support/isolated_legacy_shops_fixture.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,7 +6,6 @@ import 'package:cave_restaurants/core/database/app_database.dart';
 import 'package:cave_restaurants/core/services/cloud_sync_service.dart';
 import 'package:cave_restaurants/core/services/preferences_service.dart';
 import 'package:cave_restaurants/core/utils/firestore_value.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -36,7 +36,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temp;
   late PathProviderPlatform previousPaths;
-  late CloudSyncService cloud;
+  late IsolatedLegacyShopsProtocol cloud;
   late PreferencesService prefs;
   late List<http.Request> requests;
   final lastFullSync = DateTime.utc(2026, 10, 9, 10);
@@ -49,7 +49,7 @@ void main() {
     await AppDatabase.instance.init();
     prefs = PreferencesService();
     await prefs.ensureTable();
-    FlutterSecureStorage.setMockInitialValues({
+    seedLegacySecrets({
       'cloud_sync_id_token': 'synthetic-till-token',
     });
     await prefs.setString('cloud_sync_shop_id', 'synthetic-shop');
@@ -63,14 +63,14 @@ void main() {
       lastFullSync.toIso8601String(),
     );
     await prefs.setString('cloud_sync_failures', jsonEncode(failures));
-    cloud = CloudSyncService();
+    cloud = IsolatedLegacyShopsProtocol();
     requests = [];
   });
 
   tearDown(() async {
     await AppDatabase.instance.close();
     PathProviderPlatform.instance = previousPaths;
-    FlutterSecureStorage.setMockInitialValues({});
+    seedLegacySecrets({});
     await temp.delete(recursive: true);
   });
 
@@ -206,7 +206,7 @@ void main() {
   });
 
   test('signed-out till never sends a heartbeat', () async {
-    FlutterSecureStorage.setMockInitialValues({});
+    seedLegacySecrets({});
     await report();
     expect(requests, isEmpty);
   });

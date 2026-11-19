@@ -22,11 +22,13 @@ class PosServicesPage extends ConsumerWidget {
     super.key,
     this.cloudAccess,
     this.cloudWorkspace,
+    this.openCloudCheckout,
     this.cloudJourney,
     this.cloudSessionGeneration,
   });
   final CloudProductAccess? cloudAccess;
   final CloudWorkspaceAccess? cloudWorkspace;
+  final Future<bool> Function(Uri)? openCloudCheckout;
   final CloudPlanJourney? cloudJourney;
   final Object? cloudSessionGeneration;
 
@@ -58,16 +60,29 @@ class PosServicesPage extends ConsumerWidget {
             context,
             Icons.account_circle_outlined,
             t.tr('caveAccount'),
-            t.tr('posAccountsPending'),
+            cloudWorkspace == null
+                ? t.tr('posAccountsPending')
+                : ingredientText(
+                  context,
+                  'Connect Cave Accounts to review your organizations, online subscriptions and payments. Free offline restaurant work stays independent.',
+                  'اربط حسابات كهف لمراجعة مؤسساتك واشتراكاتك ومدفوعاتك عبر الإنترنت. يبقى العمل المجاني للمطعم دون اتصال مستقلاً.',
+                ),
           ),
           const SizedBox(height: 16),
-          const RestaurantsPlanStatusCard(),
-          const SizedBox(height: 16),
-          const CloudCommercialStatusCard(),
-          const SizedBox(height: 16),
+          if (cloudWorkspace == null) ...[
+            const RestaurantsPlanStatusCard(),
+            const SizedBox(height: 16),
+          ],
+          if (cloudWorkspace == null) ...[
+            const CloudCommercialStatusCard(),
+            const SizedBox(height: 16),
+          ],
           if (cloudJourney == null)
             cloudWorkspace != null
-                ? CloudWorkspaceCard(access: cloudWorkspace!)
+                ? CloudWorkspaceCard(
+                  access: cloudWorkspace!,
+                  openCheckout: openCloudCheckout,
+                )
                 : CloudAccountsConnectionCard(access: cloudAccess)
           else
             CloudPlanJourneyCard(

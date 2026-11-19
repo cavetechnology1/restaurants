@@ -178,6 +178,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       return;
     }
     if (mounted) {
+      // Dashboard, menu and table checkout share this catalog provider.
+      ref.invalidate(productListProvider);
       Navigator.of(context).pop();
     }
   }

@@ -1,4 +1,4 @@
-part of 'cloud_sync_service.dart';
+part of 'legacy_shops_protocol.dart';
 
 const expiryBatchPendingPrefix = 'expiry_batch_attempt_';
 const expiryBatchReceiptPrefix = 'expiry_batch_receipt_';
@@ -164,7 +164,7 @@ class ExpiryProduct {
 /// Expiry dates and batches live on the shop's products in the cloud
 /// (product.batches, as on the web and phone), so this screen needs the
 /// till linked and online.
-extension CloudSyncExpiry on CloudSyncService {
+extension CloudSyncExpiry on LegacyShopsProtocol {
   Future<List<ExpiryProduct>?> fetchExpiryProducts({
     required bool arabic,
   }) async {
@@ -176,7 +176,7 @@ extension CloudSyncExpiry on CloudSyncService {
         'from': [
           {'collectionId': 'products'},
         ],
-        'where': CloudSyncService._whereEquals('shopId', shopId),
+        'where': LegacyShopsProtocol._whereEquals('shopId', shopId),
       }, token: token);
       return [
         for (final d in docs)
@@ -273,7 +273,7 @@ extension CloudSyncExpiry on CloudSyncService {
 
   Future<List<PendingExpiryBatch>> pendingExpiryBatches() async {
     final token = await _getValidToken();
-    final uid = token == null ? null : CloudSyncService.uidFromIdToken(token);
+    final uid = token == null ? null : LegacyShopsProtocol.uidFromIdToken(token);
     final shop = await getLinkedShopId();
     if (uid == null || shop == null) return const [];
     final rows = await _expiryRows();
@@ -353,19 +353,19 @@ extension CloudSyncExpiry on CloudSyncService {
   Future<({String uid, String shopId, String? branchId, String mode})>
   _expiryScope({bool requireBranch = true}) async {
     final token = await _getValidToken();
-    final uid = token == null ? null : CloudSyncService.uidFromIdToken(token);
+    final uid = token == null ? null : LegacyShopsProtocol.uidFromIdToken(token);
     if (uid == null || !_expiryId(uid) || uid.length > 128) {
       throw StateError('ACCOUNT_CHANGED');
     }
     final settings = await _db.db.query(
       'app_settings',
       where: 'key IN (?,?,?)',
-      whereArgs: [CloudSyncService._kShopId, 'stock_per_branch', 'this_branch'],
+      whereArgs: [LegacyShopsProtocol._kShopId, 'stock_per_branch', 'this_branch'],
     );
     final values = {
       for (final row in settings) row['key'] as String: row['value'] as String,
     };
-    final shopId = values[CloudSyncService._kShopId];
+    final shopId = values[LegacyShopsProtocol._kShopId];
     if (shopId == null || !_expiryId(shopId)) {
       throw StateError('ACCOUNT_CHANGED');
     }

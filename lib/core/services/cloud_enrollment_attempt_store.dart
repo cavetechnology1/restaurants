@@ -7,8 +7,14 @@ import 'cloud_commercial_status.dart';
 /// Never rebase an uncertain retry to a newer generation. Single-isolate private
 /// paths only; no power-cut or multi-isolate durability guarantee is claimed.
 class FileCloudEnrollmentAttemptStore {
-  FileCloudEnrollmentAttemptStore(this.file);
+  FileCloudEnrollmentAttemptStore(this.file, {this.targetBinding}) {
+    if (targetBinding != null &&
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(targetBinding!)) {
+      throw ArgumentError('Invalid target binding');
+    }
+  }
   final File file;
+  final String? targetBinding;
   static final Map<String, Future<void>> _tails = {};
   Future<int> prepare(
     CloudProductBinding binding,
@@ -16,6 +22,9 @@ class FileCloudEnrollmentAttemptStore {
     int revision,
     Future<int> Function() loadGeneration,
   ) async {
+    if (binding.targetBinding != targetBinding) {
+      throw StateError('Wrong enrollment target');
+    }
     await file.parent.create(recursive: true);
     final key = path.join(
       await file.parent.resolveSymbolicLinks(),
@@ -39,7 +48,8 @@ class FileCloudEnrollmentAttemptStore {
     Future<int> Function() loadGeneration,
   ) async {
     final descriptor = <String, Object>{
-      'schema': 1,
+      'schema': targetBinding == null ? 1 : 2,
+      if (targetBinding != null) 'targetBinding': targetBinding!,
       ...binding.toQuery(),
       'plan': plan,
       'revision': revision,
