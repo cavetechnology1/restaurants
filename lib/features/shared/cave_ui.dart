@@ -8,12 +8,12 @@ import 'package:cave_restaurants/app/theme.dart';
 
 enum CaveToneKind { success, warning, error, info, neutral }
 
-CaveTone _tone(CaveToneKind kind, Brightness b) => switch (kind) {
+CaveTone _tone(CaveToneKind kind, Brightness b, {bool standardDark = false}) => switch (kind) {
       CaveToneKind.success => CaveTone.success(b),
       CaveToneKind.warning => CaveTone.warning(b),
       CaveToneKind.error => CaveTone.error(b),
       CaveToneKind.info => CaveTone.info(b),
-      CaveToneKind.neutral => CaveTone.neutral(b),
+      CaveToneKind.neutral => CaveTone.neutral(b, standardDark: standardDark),
     };
 
 IconData _toneIcon(CaveToneKind kind) => switch (kind) {
@@ -63,7 +63,7 @@ class CaveToast {
                 ? CaveToastKind.success
                 : CaveToastKind.error);
     final cs = Theme.of(context).colorScheme;
-    final tone = _tone(k.tone, cs.brightness);
+    final tone = _tone(k.tone, cs.brightness, standardDark: CaveDark.matches(Theme.of(context)));
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -120,7 +120,7 @@ class CaveBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tone = _tone(kind, Theme.of(context).brightness);
+    final tone = _tone(kind, Theme.of(context).brightness, standardDark: CaveDark.matches(Theme.of(context)));
     return Container(
       height: 24,
       padding: const EdgeInsets.symmetric(horizontal: 10),

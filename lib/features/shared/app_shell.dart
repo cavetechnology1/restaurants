@@ -182,7 +182,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
             .labelKey;
     final sectionOrder = [for (final g in posNavMenu) g.labelKey];
     final brightness = Theme.of(context).brightness;
-    final border = CaveTokens.border(brightness);
+    final border = Theme.of(context).dividerColor;
     final muted = cs.onSurfaceVariant;
 
     Widget sectionHeader(String key) =>
@@ -259,7 +259,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                               style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 16,
-                                color: CaveTokens.title(brightness),
+                                color: Theme.of(context).textTheme.titleLarge?.color,
                               ),
                             ),
                           ),

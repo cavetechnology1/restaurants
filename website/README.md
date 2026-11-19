@@ -7,7 +7,7 @@ From the repository root: `python3 -m http.server 8126 --bind 127.0.0.1 --direct
 Open `/index.html` and `/ar.html`. The pages work without JavaScript.
 
 ## Scope and evidence
-App capability descriptions were checked against docs/restaurant-floor-plan.md, local-kitchen-tickets.md, native-kitchen-window-qa.md, local-print-queue.md and normal-ingredient-mode-qualification.md. The screenshot is an actual widget test render from the isolated fake-data preview at /tmp/restaurants-floor-redesign/floor-en-desktop.png, captured from the reviewed production widget at commit `668cd9a4f1fcb35d4f15a6930e51ac6518fbeade` with fictional data, not a deployed application. Its test/development label remains visible and its aspect ratio is preserved.
+App capability descriptions were checked against docs/restaurant-floor-plan.md, local-kitchen-tickets.md, native-kitchen-window-qa.md, local-print-queue.md and normal-ingredient-mode-qualification.md. The original Light screenshot is an actual widget test render from `/tmp/restaurants-floor-redesign/floor-en-desktop.png` at source `668cd9a4f1fcb35d4f15a6930e51ac6518fbeade`. It remains preserved as `assets/floor-plan-test-render.png`. The current localized Dark previews are documented below. These widget renders use fictional data, are not deployed-application or hardware evidence, retain their test/development labels and preserve their aspect ratios.
 
 Beta is not released. Current platform qualification is macOS single-PC; physical hardware, other platforms, multi-register and live SaaS are explicitly not claimed. Automatic ingredient deduction is disclosed as not enabled for release. Payments are external records, not payment processing. No made-up pricing, downloads, testimonials or numbers.
 
@@ -58,3 +58,24 @@ fragment links, horizontal overflow and separate product/parent marks. Browser
 screenshots/evidence stay in private temporary storage. Source and browser checks
 do not qualify a new native binary, physical hardware, paid activation or live
 hosting. Publication still requires separate owner approval.
+
+
+## Current Dark floor previews — 2026-11-19
+
+English and Arabic pages now use their own `floor-plan-dark-en-20261119.png` and
+`floor-plan-dark-ar-20261119.png` captures. Both are unchanged 1920×1800 PNG outputs
+from the actual production `TableFloorPlan` widget, rendered with the current
+Cave Dark palette and bundled IBM Plex fonts. Each shows eight fictional tables,
+three open bills, and separate kitchen-ready and staff-attention states. The
+original Light asset remains in the repository. Website styling stays Light-only.
+
+Reproduce from the repository with:
+
+```sh
+flutter test --no-pub --dart-define=RESTAURANTS_DARK_SCREENS_OUT=/tmp/restaurants-dark-screens test/restaurant_dark_theme_capture_test.dart
+```
+
+The capture harness also checks the real widget, locale direction and current
+Dark page/card colors. The visible source-fixture labels and release/hardware
+disclaimers remain; these images do not qualify a new native binary, live service
+or released app.

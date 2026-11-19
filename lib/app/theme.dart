@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 
 import 'shop_palette.dart';
 
-/// Cave design tokens - the Cave design system
-/// (claude.ai/artifact/SSNhnZjFs1D45nxEVbvTNE, project/tokens.json), the same
-/// values as the web console (disabled.invalid
-/// src/shared/ui/cave/tokens.js): paper and navy, rectangular buttons, the
-/// shop's colour as the accent, thin borders instead of shadows.
+/// Cave Restaurants uses Cave design-system roles from the Shops web adapter
+/// (`src/shared/ui/cave/tokens.js`, documented in
+/// `docs/dark-theme-alignment-2026-10-30.md`). Light and the separate Black
+/// theme retain their established brand neutrals; current Dark uses [CaveDark].
+/// Merchant accents remain contrast-adjusted with thin borders and flat panels.
 class CaveTokens {
   CaveTokens._();
 
-  static const ink = Color(0xFF182643); // navy: text on light, page in dark
+  static const ink = Color(0xFF182643); // brand navy; Light ink, legacy Dark neutral
   static const gray50 = Color(0xFFF8F8F8); // paper: app background
   static const gray100 = Color(0xFFEDF2F7);
   static const gray200 = Color(0xFFE2E8F0); // borders
@@ -19,8 +19,8 @@ class CaveTokens {
   static const gray500 = Color(0xFF718096);
   static const gray600 = Color(0xFF4A5568); // secondary text
   static const gray700 = Color(0xFF2D3748);
-  static const gray800 = Color(0xFF26334E); // dark-mode raised surface (white 6% over navy)
-  static const gray900 = Color(0xFF182643); // dark-mode page
+  static const gray800 = Color(0xFF26334E); // legacy navy raised neutral; current Dark uses CaveDark.raised
+  static const gray900 = Color(0xFF182643); // legacy navy ground; current Dark uses CaveDark.page
   static const navy = Color(0xFF182643); // page titles
 
   // Black: the third theme, on the deck's black ground. Near-black, never pure
@@ -28,7 +28,7 @@ class CaveTokens {
   static const charcoal = Color(0xFF1D1D1B);
   static const blackRaised = Color(0xFF2B2B29);
   static const lagoon = Color(0xFF047283); // action fill in light mode (white text 5.6:1)
-  static const teal = Color(0xFF179D9F); // Cave teal: action fill in dark mode (navy text 4.55:1)
+  static const teal = Color(0xFF179D9F); // brand teal retained by Black; current Dark uses CaveDark.accent
 
   /// Text on a fill: white or dark, whichever reads better. The dark text is
   /// navy, or charcoal in the Black theme.
@@ -49,6 +49,32 @@ class CaveTokens {
   /// Card / panel border for [brightness].
   static Color border(Brightness b) =>
       b == Brightness.dark ? const Color(0x29FFFFFF) : const Color(0x29182643);
+}
+
+/// Standard Dark roles from the current Cave design-system semantic palette.
+/// Brand neutrals above stay intact for Light and the separate Black theme.
+class CaveDark {
+  CaveDark._();
+  static const page = Color(0xFF10252D);
+  static const raised = Color(0xFF19333C);
+  static const ink = Color(0xFFE3F4F5);
+  static const muted = Color(0xFFB1CBD1);
+  static const border = Color(0xFF38545D);
+  static const borderStrong = Color(0x8CE3F4F5);
+  static const accent = Color(0xFF51DED4);
+  static const accentHover = Color(0xFF74E5DD);
+  static const accentSoft = Color(0x2451DED4);
+  static const sunken = Color(0x0AE3F4F5);
+  static const disabledFill = Color(0x1AE3F4F5);
+  static final surfaceAlt = Color.alphaBlend(sunken, raised);
+  static bool matches(ThemeData theme) =>
+      theme.brightness == Brightness.dark && theme.scaffoldBackgroundColor == page;
+
+  static Color on(Color fill) =>
+      (fill.computeLuminance() + 0.05) / (page.computeLuminance() + 0.05) >=
+              1.05 / (fill.computeLuminance() + 0.05)
+          ? page
+          : Colors.white;
 }
 
 /// Status colours for icons, dots and marks. Each reads at 3:1 or more on both
@@ -95,7 +121,9 @@ class CaveTone {
   static CaveTone info(Brightness b) => b == Brightness.dark
       ? const CaveTone(Color(0x244299E1), Color(0xFF90CDF4), Color(0x474299E1))
       : const CaveTone(Color(0xFFEBF8FF), Color(0xFF2C5282), Color(0xFFBEE3F8));
-  static CaveTone neutral(Brightness b) => b == Brightness.dark
+  static CaveTone neutral(Brightness b, {bool standardDark = false}) => standardDark
+      ? const CaveTone(CaveDark.sunken, CaveDark.muted, CaveDark.border)
+      : b == Brightness.dark
       ? const CaveTone(Color(0x0AFFFFFF), Color(0xBDFFFFFF), Color(0x29FFFFFF))
       : const CaveTone(Color(0x0A182643), Color(0xBD182643), Color(0x29182643));
 }
@@ -105,8 +133,8 @@ class CaveTone {
 class PosTheme {
   PosTheme._();
 
-  /// Cave's action colour: lagoon in light mode; dark mode swaps in brand
-  /// teal (see [_build]).
+  /// Cave's action colour: lagoon in Light, pale aqua in Dark and brand
+  /// teal in Black (see [_build]).
   static const defaultSeedColor = CaveTokens.lagoon;
 
   /// The colours the app used to start with (the first POS teal, then the
@@ -130,9 +158,9 @@ class PosTheme {
       ? c.withValues(alpha: 0.18)
       : Color.alphaBlend(c.withValues(alpha: 0.10), Colors.white);
 
-  static TextTheme _textTheme(TextTheme base, Brightness b, bool fontBold) {
-    final text = b == Brightness.dark ? Colors.white : CaveTokens.ink;
-    final title = CaveTokens.title(b);
+  static TextTheme _textTheme(TextTheme base, Brightness b, bool fontBold, {bool standardDark = false}) {
+    final text = standardDark ? CaveDark.ink : b == Brightness.dark ? Colors.white : CaveTokens.ink;
+    final title = standardDark ? CaveDark.ink : CaveTokens.title(b);
     TextStyle? w(TextStyle? s, FontWeight weight, {Color? color, double? spacing}) => s?.copyWith(
           fontWeight: fontBold ? FontWeight.w700 : weight,
           color: color,
@@ -150,7 +178,7 @@ class PosTheme {
       bodyLarge: w(t.bodyLarge, FontWeight.w400),
       bodyMedium: w(t.bodyMedium, FontWeight.w400),
       bodySmall: w(t.bodySmall, FontWeight.w400,
-          color: b == Brightness.dark ? const Color(0xBDFFFFFF) : const Color(0xBD182643)),
+          color: standardDark ? CaveDark.muted : b == Brightness.dark ? const Color(0xBDFFFFFF) : const Color(0xBD182643)),
       labelLarge: w(t.labelLarge, FontWeight.w600),
       labelMedium: w(t.labelMedium, FontWeight.w600),
       labelSmall: w(t.labelSmall, FontWeight.w600, spacing: 0.4),
@@ -185,8 +213,9 @@ class PosTheme {
   static ThemeData _build(Brightness b, Color seed, String? fontFamily, bool fontBold, {bool black = false}) {
     assert(!black || b == Brightness.dark, 'Black is a dark theme');
     final dark = b == Brightness.dark;
+    final standardDark = dark && !black;
     // In dark mode a deep shop colour is lifted so it stays readable.
-    // The Cave default swaps lagoon for brand teal in dark mode.
+    // The Cave default uses pale aqua in Dark and brand teal in Black.
     final isDefault = seed == defaultSeedColor;
     // A shop's own colour is made readable by role (ShopPalette): the fill for
     // buttons and bars with its label, a text-safe shade for links and chips,
@@ -201,29 +230,34 @@ class PosTheme {
             grounds: black
                 ? const [Color(0xFF262624)]
                 : dark
-                    ? [CaveTokens.gray900, CaveTokens.gray800, const Color(0xFF212F4A)]
+                    ? [CaveDark.page, CaveDark.raised, CaveDark.surfaceAlt]
                     : [CaveTokens.gray50, Colors.white],
           );
     final brand = shop?.fill ??
         (dark && isDefault
-            ? CaveTokens.teal
+            ? standardDark ? CaveDark.accent : CaveTokens.teal
             : dark && HSLColor.fromColor(seed).lightness < 0.5
                 ? _lighten(seed, 0.12)
                 : seed);
-    final brandStrong = shop?.text ?? _darken(brand, 0.10);
-    final brandText = shop?.text ?? (dark ? _lighten(brand, 0.2) : brandStrong);
-    final brandTextSoft = shop?.text ?? (dark ? _lighten(brand, 0.15) : brandStrong);
+    final brandStrong = shop?.text ?? (standardDark ? CaveDark.accentHover : _darken(brand, 0.10));
+    final brandText = shop?.text ?? (standardDark ? CaveDark.accent : dark ? _lighten(brand, 0.2) : brandStrong);
+    final brandTextSoft = shop?.text ?? (standardDark ? CaveDark.accent : dark ? _lighten(brand, 0.15) : brandStrong);
     final brandGraphic = shop?.graphic ?? brand;
-    final onBrand = shop?.onFill ?? CaveTokens.on(brand, black: black);
-    final tint = shop != null ? (dark ? shop.tint : shop.tintSolid) : _tint(brand, b);
+    final onBrand = shop?.onFill ?? (standardDark ? CaveDark.page : CaveTokens.on(brand, black: black));
+    final tint = shop != null ? (dark ? shop.tint : shop.tintSolid) : standardDark ? CaveDark.accentSoft : _tint(brand, b);
 
-    final background = black ? CaveTokens.charcoal : (dark ? CaveTokens.gray900 : CaveTokens.gray50);
-    final surface = black ? CaveTokens.blackRaised : (dark ? CaveTokens.gray800 : Colors.white);
-    final surfaceAlt = black ? const Color(0xFF262624) : (dark ? const Color(0xFF212F4A) : CaveTokens.gray50);
-    final border = CaveTokens.border(b);
-    final text = dark ? Colors.white : CaveTokens.ink;
-    final textMuted = dark ? const Color(0xBDFFFFFF) : const Color(0xBD182643);
-    final outline = dark ? const Color(0x8CFFFFFF) : const Color(0x99182643);
+    final background = black ? CaveTokens.charcoal : (standardDark ? CaveDark.page : CaveTokens.gray50);
+    final surface = black ? CaveTokens.blackRaised : (standardDark ? CaveDark.raised : Colors.white);
+    final surfaceAlt = black ? const Color(0xFF262624) : (standardDark ? CaveDark.surfaceAlt : CaveTokens.gray50);
+    final border = standardDark ? CaveDark.border : CaveTokens.border(b);
+    final text = standardDark ? CaveDark.ink : dark ? Colors.white : CaveTokens.ink;
+    final textMuted = standardDark ? CaveDark.muted : dark ? const Color(0xBDFFFFFF) : const Color(0xBD182643);
+    final outline = standardDark ? CaveDark.borderStrong : dark ? const Color(0x8CFFFFFF) : const Color(0x99182643);
+    final actionFill = standardDark && isDefault
+        ? WidgetStateProperty.resolveWith<Color?>((states) =>
+            states.contains(WidgetState.disabled) ? CaveDark.disabledFill :
+            states.contains(WidgetState.hovered) ? CaveDark.accentHover : brand)
+        : null;
 
     final colorScheme = ColorScheme(
       brightness: b,
@@ -232,16 +266,16 @@ class PosTheme {
       primaryContainer: tint,
       onPrimaryContainer: brandText,
       secondary: brandStrong,
-      onSecondary: Colors.white,
+      onSecondary: standardDark ? CaveDark.on(brandStrong) : Colors.white,
       secondaryContainer: tint,
       onSecondaryContainer: brandText,
       error: dark ? const Color(0xFFF56565) : const Color(0xFFC53030), // danger
-      onError: dark ? (black ? CaveTokens.charcoal : CaveTokens.ink) : Colors.white,
+      onError: dark ? (black ? CaveTokens.charcoal : CaveDark.page) : Colors.white,
       errorContainer: CaveTone.error(b).bg,
       onErrorContainer: CaveTone.error(b).fg,
       // Navy on light; a light blue on dark and black, where navy would vanish.
       tertiary: dark ? const Color(0xFF90CDF4) : CaveTokens.navy,
-      onTertiary: dark ? (black ? CaveTokens.charcoal : CaveTokens.ink) : Colors.white,
+      onTertiary: dark ? (black ? CaveTokens.charcoal : CaveDark.page) : Colors.white,
       // The license warnings use these: the warning tone, readable in every theme.
       tertiaryContainer: CaveTone.warning(b).bg,
       onTertiaryContainer: CaveTone.warning(b).fg,
@@ -271,7 +305,7 @@ class PosTheme {
       dividerColor: border,
       splashFactory: InkSparkle.splashFactory,
     );
-    final textTheme = _textTheme(base.textTheme, b, fontBold);
+    final textTheme = _textTheme(base.textTheme, b, fontBold, standardDark: standardDark);
 
     final radiusMd = BorderRadius.circular(CaveTokens.radiusMd);
     final buttonShape = RoundedRectangleBorder(borderRadius: radiusMd);
@@ -319,13 +353,13 @@ class PosTheme {
         style: FilledButton.styleFrom(
           backgroundColor: brand,
           foregroundColor: onBrand,
-          disabledBackgroundColor: dark ? CaveTokens.gray700 : CaveTokens.gray200,
+          disabledBackgroundColor: standardDark ? CaveDark.disabledFill : dark ? CaveTokens.gray700 : CaveTokens.gray200,
           disabledForegroundColor: textMuted,
           elevation: 0,
           shape: buttonShape,
           padding: buttonPadding,
           textStyle: buttonText,
-        ),
+        ).copyWith(backgroundColor: actionFill),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
@@ -336,7 +370,7 @@ class PosTheme {
           shape: buttonShape,
           padding: buttonPadding,
           textStyle: buttonText,
-        ),
+        ).copyWith(backgroundColor: actionFill),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
@@ -365,8 +399,8 @@ class PosTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(CaveTokens.radiusLg)),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: black ? const Color(0xFF3A3A38) : (dark ? const Color(0xFF33425F) : CaveTokens.ink),
-        contentTextStyle: ts(14, FontWeight.w400, Colors.white),
+        backgroundColor: black ? const Color(0xFF3A3A38) : (standardDark ? CaveDark.surfaceAlt : CaveTokens.ink),
+        contentTextStyle: ts(14, FontWeight.w400, standardDark ? CaveDark.ink : Colors.white),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: radiusMd),
       ),
@@ -401,7 +435,7 @@ class PosTheme {
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? Colors.white : (dark ? CaveTokens.gray400 : Colors.white),
+          (s) => s.contains(WidgetState.selected) ? (standardDark ? onBrand : Colors.white) : (dark ? CaveTokens.gray400 : Colors.white),
         ),
         trackColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.selected) ? brand : (outline),
@@ -409,6 +443,7 @@ class PosTheme {
         trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
       checkboxTheme: CheckboxThemeData(
+        checkColor: standardDark ? WidgetStatePropertyAll(onBrand) : null,
         fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? brand : null),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
       ),
@@ -458,8 +493,8 @@ class PosTheme {
         ),
       ),
       tooltipTheme: TooltipThemeData(
-        decoration: BoxDecoration(color: black ? const Color(0xFF343432) : CaveTokens.ink, borderRadius: BorderRadius.circular(CaveTokens.radiusSm)),
-        textStyle: ts(12, FontWeight.w400, Colors.white),
+        decoration: BoxDecoration(color: black ? const Color(0xFF343432) : standardDark ? CaveDark.surfaceAlt : CaveTokens.ink, borderRadius: BorderRadius.circular(CaveTokens.radiusSm)),
+        textStyle: ts(12, FontWeight.w400, standardDark ? CaveDark.ink : Colors.white),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       ),
       dialogTheme: DialogThemeData(

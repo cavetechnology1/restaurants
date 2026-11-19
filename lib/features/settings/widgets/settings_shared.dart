@@ -138,7 +138,7 @@ class SettingsStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final b = Theme.of(context).brightness;
-    final tone = positive ? CaveTone.success(b) : CaveTone.neutral(b);
+    final tone = positive ? CaveTone.success(b) : CaveTone.neutral(b, standardDark: CaveDark.matches(Theme.of(context)));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(

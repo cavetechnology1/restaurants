@@ -28,7 +28,7 @@ const _page = r'''<!doctype html>
 <title>Customer display</title>
 <style nonce="{{NONCE}}">
 :root{--bg:#f8f8f8;--panel:#fff;--text:#182643;--muted:#525c72;--line:#e2e8f0;--brand:#047283;--on:#fff;--soft:rgba(4,114,131,.12)}
-[data-theme=dark]{--bg:#182643;--panel:#26334e;--text:#fff;--muted:rgba(255,255,255,.72);--line:rgba(255,255,255,.16);--brand:#179d9f;--on:#182643;--soft:rgba(23,157,159,.22)}
+[data-theme=dark]{--bg:#10252d;--panel:#19333c;--text:#e3f4f5;--muted:#b1cbd1;--line:#38545d;--brand:#51ded4;--on:#10252d;--soft:rgba(81,222,212,.14)}
 [data-theme=black]{--bg:#1d1d1b;--panel:#2b2b29;--text:#fff;--muted:rgba(255,255,255,.72);--line:rgba(255,255,255,.16);--brand:#179d9f;--on:#1d1d1b;--soft:rgba(23,157,159,.22)}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:Poppins,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;cursor:none}
 [dir=rtl] body{font-family:Almarai,system-ui,"Segoe UI",sans-serif}

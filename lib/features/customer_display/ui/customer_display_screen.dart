@@ -543,7 +543,9 @@ class _Summary extends StatelessWidget {
     final s = DisplayStrings(config.isArabic);
     final black =
         Theme.of(context).scaffoldBackgroundColor == CaveTokens.charcoal;
-    final onPrimary = CaveTokens.on(cs.primary, black: black);
+    final onPrimary = CaveDark.matches(Theme.of(context))
+        ? cs.onPrimary
+        : CaveTokens.on(cs.primary, black: black);
     Widget row(String label, String? value, {bool strong = false}) {
       if (value == null) return const SizedBox.shrink();
       return Padding(
@@ -670,7 +672,9 @@ class _Paying extends StatelessWidget {
             File(qrPath).existsSync());
     final black =
         Theme.of(context).scaffoldBackgroundColor == CaveTokens.charcoal;
-    final onPrimary = CaveTokens.on(cs.primary, black: black);
+    final onPrimary = CaveDark.matches(Theme.of(context))
+        ? cs.onPrimary
+        : CaveTokens.on(cs.primary, black: black);
 
     Widget big(String label, String? value, {Color? color, double size = 7}) {
       if (value == null || value.isEmpty) return const SizedBox.shrink();
@@ -830,7 +834,9 @@ class _Thanks extends StatelessWidget {
     final s = DisplayStrings(config.isArabic);
     final black =
         Theme.of(context).scaffoldBackgroundColor == CaveTokens.charcoal;
-    final onPrimary = CaveTokens.on(cs.primary, black: black);
+    final onPrimary = CaveDark.matches(Theme.of(context))
+        ? cs.onPrimary
+        : CaveTokens.on(cs.primary, black: black);
     final review = snapshot.reviewUrl;
     return Center(
       child: Row(

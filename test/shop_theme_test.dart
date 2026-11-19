@@ -44,7 +44,7 @@ void main() {
 
   test("Cave's own colour is unchanged", () {
     expect(PosTheme.light().colorScheme.primary, PosTheme.defaultSeedColor);
-    expect(PosTheme.dark().colorScheme.primary, CaveTokens.teal);
+    expect(PosTheme.dark().colorScheme.primary, CaveDark.accent);
   });
 
   test('a mid colour that already reads is kept exactly as chosen', () {

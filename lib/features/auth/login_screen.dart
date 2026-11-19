@@ -14,7 +14,6 @@ import 'package:cave_restaurants/core/services/trusted_clock.dart';
 import 'package:cave_restaurants/features/auth/first_run_setup_card.dart';
 import 'package:cave_restaurants/features/auth/pin_switch_dialog.dart';
 import 'package:cave_restaurants/features/shared/cave_ui.dart';
-import 'package:cave_restaurants/app/theme.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -562,9 +561,7 @@ fit: BoxFit.contain,
                                 style: caveDisplayStyle(
                                   context,
                                   size: 28,
-                                  color: CaveTokens.title(
-                                    Theme.of(context).brightness,
-                                  ),
+                                  color: Theme.of(context).textTheme.titleLarge?.color,
                                 ),
                               ),
                               const PoweredByCave(),
