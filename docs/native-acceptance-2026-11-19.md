@@ -1,5 +1,63 @@
 # Restaurants native acceptance — 2026-11-19
 
+## Exact b569695 native owner workflows — 2026-11-19
+
+Current status: the following scoped workflows passed on the unchanged inspected
+b569695 beta. Full acceptance still requires the shared startup-route correction
+and cashier/session checks on a fresh exact artifact. Candidate-record SHA-256
+`48e6c27f5da358cf4081ef6f7e2ded766ff91b31754cabb35b383e5403ea29e8`;
+267-entry bundle SHA-256
+`35d27f0d066588ca062934a98c4800546d7e16d0c404c5008580ed501d3cd53b`.
+Both hashes were rechecked unchanged after native use. Signing remains ad-hoc;
+there is no Developer ID, notarization or Intel/macOS-12 runtime claim.
+
+- Upgrade preserved the fictional owner, soup menu item and four tables. A second
+  menu item immediately refreshed the catalog. Opening stock was reviewed before
+  enabling local tracking.
+- Two soups sold for USD 12.00, tender 20.00/change 8.00; the generated receipt was
+  readable. One partial return recorded USD 6.00, restocked one unit and left one
+  returnable unit. No physical printer was used.
+- Table 1 retained two soups and a note. Sending unchanged items twice created
+  one kitchen ticket. The actual separate chef window moved queued → preparing →
+  ready → served, with no payment or stock changes. The table stayed unpaid.
+- A local card record USD 6.00 plus cash USD 6.00 closed the item split and table;
+  each paid unit deducted stock once. USD 6.005 card input was visibly rejected.
+  The dialog truthfully says the app records a terminal result and does not charge
+  the card. All records were fictional; no terminal/provider was contacted.
+- A customer's tea sale recorded paid USD 0.00/due USD 3.00 without a card dialog.
+  Collecting the existing debt cleared it without a new sale/stock deduction.
+- One free local cashier was created. An attempted second employee was refused
+  with the allowance explanation, and no overflow record was saved.
+- A manual database-and-images ZIP was created, then a marker customer added.
+  Restoring that exact ZIP removed the marker and preserved the credit customer,
+  staff, four orders, one return and stock. Cold restart retained Arabic, no dues,
+  net USD 21.00, soup stock 17 and tea stock 9. Post-restore read-only checking of
+  only the marked fictional beta confirmed one kitchen ticket/two soup units,
+  all four status revisions through served, empty table bill and one USD 6.00
+  return. No historical ledger was rewritten.
+- Final graceful exit showed automatic backup verified (4 of 4); app inventory
+  confirmed no beta remained running. English/Arabic controls and receipts were
+  observed at the compact desktop size; platform coverage remains scoped.
+
+Partial native report SHA-256
+`e233d40295c3b902281eefec11bde0363c3de413d722413bdb6f97aa822b73a8`
+at `/private/tmp/cave-restaurants-native-producer-partial-20261119.json`.
+Post-restore kitchen/history proof SHA-256
+`e6b74b902bb2bec7b22aa30fb99aad685a726e4c30ab49dc70d1518892caca23`.
+
+The POS-discovered default `/login` route also mounts a hidden workspace in this
+source. The single-initial-route correction now passes both products' focused
+startup/navigation checks and clean analyzers. Two durable actual-PosApp EN/AR
+regressions ensure login mounts no operational workspace or data reader. Named
+routing and secondary entrypoints remain byte-identical to the frozen source.
+Cashier/session-boundary native acceptance and fresh artifact qualification remain
+required. Foreign-card component/service cases passed separately; no foreign-card
+native case was run here. Cloud and legacy stayed off. Paid-delivery source,
+actual Accounts/provider/signing qualification and release remain separate.
+
+## Historical baseline and original acceptance checklist
+
+
 Current status: updated-source native acceptance is pending. Source tests,
 rendered fixtures, an inspected app bundle and an accepted native workflow are
 separate evidence. Use only the isolated beta and its disposable fictional shop;

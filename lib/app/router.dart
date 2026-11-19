@@ -71,6 +71,13 @@ class Routes {
   }
 }
 
+/// Mount only the selected startup route. The default prefix stack would keep
+/// an extra '/' workspace below '/login', creating competing tills after a
+/// local operator switch. Named workspace/form/table routing remains separate.
+List<Route<dynamic>> generateInitialRoutes(String initialRoute) => [
+  generateRoute(RouteSettings(name: initialRoute)),
+];
+
 Route<dynamic> generateRoute(RouteSettings settings) {
   if (workspaceRoutes.contains(settings.name)) {
     return _page(DesktopWorkspace(initialSettings: settings));

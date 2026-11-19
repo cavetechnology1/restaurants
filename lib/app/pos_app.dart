@@ -64,6 +64,7 @@ class PosApp extends ConsumerWidget {
         );
       },
       initialRoute: Routes.login,
+      onGenerateInitialRoutes: generateInitialRoutes,
       onGenerateRoute: generateRoute,
     );
   }
