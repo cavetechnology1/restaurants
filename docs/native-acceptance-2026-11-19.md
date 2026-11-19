@@ -1,5 +1,41 @@
 # Restaurants native acceptance — 2026-11-19
 
+## Captured notification lifetime and receipt-review readiness — 2026-11-19
+
+Restaurants `0b34ed83` completed its whole Flutter phase with 3,202 passes,
+one unchanged external Shops skip and one failure. The split-checkout test had
+already verified committed sales, tenders, ingredients and table remainder, then
+tapped receipt review before the asynchronous recovery UI became actionable.
+Its fixed short drain did not establish readiness. A separate late callback
+subsequently accessed the captured notification messenger after disposal.
+The failed whole run is preserved, and no downstream phase is claimed as run:
+`/private/tmp/cave-native-final-restaurants-0b34ed83a3bc-20261119/result.json`,
+SHA-256 `a7c127e14733c97b188a2bb5c0ae738c58227c95b393ed47294d945280fa4fd1`.
+An unchanged focused pass did not clear or relabel this failure.
+
+The shared notification helper now returns before its first context access when
+the captured messenger is no longer mounted. Actual widget regressions captured
+a real messenger, disposed its widget tree and completed a held asynchronous
+operation: each product first reproduced the original error while its live
+positive control passed, then both passed after the three-line guard.
+Restaurants now waits for the actual enabled receipt-review button before both
+split receipt taps using the existing bounded 80-by-100ms helper. Every original
+financial and journal assertion and the timeout budget remain intact.
+No service, schema, financial, paid-policy or custody behavior changed.
+
+POS passed both focused lifecycle cases; Restaurants passed all 13 split and
+notification cases, with no skips. Both whole analyzers and the retained legacy
+proof passed (165 methods, 11 parts, 12 families, 705 expectations, 136 retained
+cases, zero differences). Qualification report SHA-256
+`2064c659bf0a454737deeca90d30bbb476b6c6525ba2a23572db2edca7b8b594`;
+independent final peer review
+`eb880f5e9a5bf528d1e8bbc9c374788d6bb22dd07dcf879c914b70964d417842`.
+New exact committed-source whole qualification and artifacts remain required.
+The owner has no Developer ID and requested continuing without it for now;
+private local beta work continues, while signed release and actual paid Keychain
+custody remain unqualified. No bypass or live activation is introduced.
+
+
 ## Offline product creation and partial-save correction — 2026-11-19
 
 Actual POS `396be83` first-use testing found a blocking Quick Add failure: a

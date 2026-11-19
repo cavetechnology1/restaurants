@@ -655,6 +655,14 @@ void main() {
   testWidgets(
     'real local split checkout atomically records sale tender ingredients and remainder',
     (tester) async {
+      final reviewReceipt = find.byWidgetPredicate(
+        (widget) =>
+            widget is FilledButton &&
+            widget.onPressed != null &&
+            widget.child is Text &&
+            (widget.child! as Text).data == 'Review recorded receipt',
+        description: 'enabled recorded-receipt review action',
+      );
       final originalCart = container.read(cartProvider);
       container.dispose();
       container = ProviderContainer(
@@ -742,7 +750,12 @@ void main() {
       expect(container.read(cartProvider).single.qty, 1);
       expect(container.read(tableSplitRestProvider), isNull);
       expect(find.widgetWithIcon(FilledButton, Icons.payment), findsNothing);
-      await tester.tap(find.text('Review recorded receipt'));
+      await waitForControl(
+        tester,
+        reviewReceipt,
+        'The recorded journal must finish recovery and enable receipt review.',
+      );
+      await tester.tap(reviewReceipt);
       await drain(tester);
       await tester.pump(const Duration(seconds: 6));
       await drain(tester);
@@ -775,7 +788,12 @@ void main() {
         );
       });
       expect(find.widgetWithIcon(FilledButton, Icons.payment), findsNothing);
-      await tester.tap(find.text('Review recorded receipt'));
+      await waitForControl(
+        tester,
+        reviewReceipt,
+        'The recorded journal must finish recovery and enable receipt review.',
+      );
+      await tester.tap(reviewReceipt);
       await drain(tester);
       await tester.runAsync(() async {
         final db = AppDatabase.instance.db;

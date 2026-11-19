@@ -52,6 +52,9 @@ class CaveToast {
     String? actionLabel,
     VoidCallback? onAction,
   }) {
+    if (!messenger.mounted) {
+      return;
+    }
     final context = messenger.context;
     final k = kind ??
         (success == null
