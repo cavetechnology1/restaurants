@@ -12,10 +12,10 @@ App capability descriptions were checked against docs/restaurant-floor-plan.md, 
 Beta is not released. Current platform qualification is macOS single-PC; physical hardware, other platforms, multi-register and live SaaS are explicitly not claimed. Automatic ingredient deduction is disclosed as not enabled for release. Payments are external records, not payment processing. No made-up pricing, downloads, testimonials or numbers.
 
 ## Publication gates
-- The committed `firebase.landing.json` targets the `cave-restaurants` Hosting site and static `website` folder, excluding validation/source notes. This is configuration source, not verification of live project access or deployed behavior. It does not change app, database, auth, billing or functions. Deployment remains pending review. Domain is unconfirmed; all internal links are relative.
+- The committed `firebase.landing.json` targets the `cave-restaurants` Hosting site and static `website` folder, excluding validation/source notes. This is configuration source, not verification of live project access or deployed behavior. It does not change app, database, auth, billing or functions. Deployment remains pending review. The intended domain is restaurants.cave.technology. The public check returned HTTP 404 on 2026-11-20. Confirm the site binding before deploying.
 - Restaurants logo concept is owner-approved; clean vector reconstruction is used with a tighter display viewBox, without altering its paths.
 - Review current beta qualification/capabilities, pricing and intended availability. Add real download links only once artifacts have been qualified.
-- Pages and robots currently disallow indexing. Remove both noindex metas and robots disallow only when public publication is approved.
+- Both language pages include canonical URLs, reciprocal language links, social previews and a sitemap for the intended public host. Use a non-indexable preview host or a noindex response header for any preview. Approve and verify production Hosting separately.
 - Hosting config includes CSP default-src 'self'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none', X-Content-Type-Options nosniff, and Referrer-Policy strict-origin-when-cross-origin in the selected host configuration.
 
 ## Checks

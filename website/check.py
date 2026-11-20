@@ -1,31 +1,84 @@
 from pathlib import Path
 from html.parser import HTMLParser
+import json
 import re
+import xml.etree.ElementTree as ET
+
 ROOT = Path(__file__).parent
+HOME = 'https://restaurants.cave.technology/'
+ARABIC = HOME + 'ar.html'
+
 class Page(HTMLParser):
     def __init__(self):
-        super().__init__(); self.ids=set(); self.links=[]; self.images=[]; self.h1=0; self.lang=None; self.direction=None; self.noindex=False
+        super().__init__()
+        self.ids = set()
+        self.links = []
+        self.images = []
+        self.meta = {}
+        self.alternates = {}
+        self.canonical = None
+        self.h1 = 0
+        self.lang = None
+        self.direction = None
+
     def handle_starttag(self, tag, attrs):
-        a=dict(attrs)
+        a = dict(attrs)
         if 'id' in a:
-            assert a['id'] not in self.ids, 'duplicate ID'; self.ids.add(a['id'])
-        if tag=='html': self.lang=a.get('lang'); self.direction=a.get('dir')
-        if tag=='h1': self.h1+=1
-        if tag in ('a','link') and a.get('href'): self.links.append(a['href'])
-        if tag=='img': self.images.append(a); self.links.append(a['src'])
-        if tag=='meta' and a.get('name')=='robots': self.noindex='noindex' in a.get('content','')
-        assert tag not in ('script','iframe','form'), 'unexpected active/external content'
-for name,lang,direction in [('index.html','en','ltr'),('ar.html','ar','rtl')]:
-    text=(ROOT/name).read_text(); p=Page(); p.feed(text)
-    assert p.lang==lang and p.direction==direction and p.h1==1 and p.noindex
-    assert all('alt' in img and img.get('width') and img.get('height') for img in p.images)
-    for href in p.links:
-        if href.startswith('#'): assert href[1:] in p.ids, href
-        elif ':' not in href: assert (ROOT/href).is_file(), href
-        else: assert href in ('mailto:info@cave.technology','https://www.cave.technology','https://pos.cave.technology','https://shops.cave.technology'), href
-    assert 'info@cave.technology' in text and ('not live' in text if lang=='en' else 'غير متاحة' in text)
+            assert a['id'] not in self.ids, 'duplicate ID'
+            self.ids.add(a['id'])
+        if tag == 'html':
+            self.lang, self.direction = a.get('lang'), a.get('dir')
+        if tag == 'h1':
+            self.h1 += 1
+        if tag == 'a':
+            self.links.append(a['href'])
+        if tag == 'link':
+            if a['rel'] == 'alternate':
+                self.alternates[a['hreflang']] = a['href']
+            elif a['rel'] == 'canonical':
+                self.canonical = a['href']
+            else:
+                self.links.append(a['href'])
+        if tag == 'img':
+            self.images.append(a)
+            self.links.append(a['src'])
+        if tag == 'meta':
+            self.meta[a.get('name', a.get('property'))] = a.get('content')
+        assert tag not in ('iframe', 'form'), 'unexpected external content'
+        if tag == 'script':
+            assert a == {'type': 'application/ld+json'}, 'unexpected executable script'
+
+for name, lang, direction, canonical in [
+    ('index.html', 'en', 'ltr', HOME),
+    ('ar.html', 'ar', 'rtl', ARABIC),
+]:
+    text = (ROOT / name).read_text()
+    page = Page()
+    page.feed(text)
+    assert (page.lang, page.direction, page.h1) == (lang, direction, 1)
+    assert page.canonical == page.meta['og:url'] == canonical
+    assert page.alternates == {'en': HOME, 'ar': ARABIC, 'x-default': HOME}
+    assert page.meta['robots'] == 'index, follow'
+    assert page.meta['description'] == page.meta['og:description']
+    metadata = json.loads(re.search(r'<script type="application/ld\+json">(.+?)</script>', text, re.S)[1])
+    assert metadata['inLanguage'] == lang and metadata['url'] == canonical
+    assert (ROOT / page.meta['og:image'].removeprefix(HOME)).is_file()
+    assert all('alt' in image and image.get('width') and image.get('height') for image in page.images)
+    allowed = {'mailto:info@cave.technology', 'https://www.cave.technology',
+               'https://pos.cave.technology', 'https://shops.cave.technology'}
+    for href in page.links:
+        if href.startswith('#'):
+            assert href[1:] in page.ids, href
+        elif ':' not in href:
+            assert (ROOT / href).is_file(), href
+        else:
+            assert href in allowed, href
+    assert 'info@cave.technology' in text and ('not live' in text if lang == 'en' else 'غير متاحة' in text)
     assert 'كيف للمطاعم' not in text
-for ref in re.findall(r'url\(([^)]+)\)', (ROOT/'assets/styles.css').read_text()):
-    assert (ROOT/'assets'/ref.strip('"\'')).is_file(),ref
-assert 'Disallow: /' in (ROOT/'robots.txt').read_text()
-print('PASS: two language pages, unique headings/IDs, local assets, link targets, image metadata, no scripts/forms/third-party assets, indexing/release guardrails.')
+
+for ref in re.findall(r'url\(([^)]+)\)', (ROOT / 'assets/styles.css').read_text()):
+    assert (ROOT / 'assets' / ref.strip("\"'")).is_file(), ref
+assert f'Sitemap: {HOME}sitemap.xml' in (ROOT / 'robots.txt').read_text()
+entries = ET.parse(ROOT / 'sitemap.xml').findall('.//{http://www.sitemaps.org/schemas/sitemap/0.9}loc')
+assert {entry.text for entry in entries} == {HOME, ARABIC}
+print('PASS: localized, crawl-ready pages, valid assets/anchors, metadata and release boundaries.')
