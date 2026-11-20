@@ -239,26 +239,30 @@ header {
   margin: 42px 0 0;
 }
 .scene {
-  padding: 38px 15%;
+  position: relative;
   border-radius: 24px;
-  background:
-    linear-gradient(90deg, #09252844, #09252816),
-    url(restaurant-scene.png) center 53% / cover;
-  box-shadow: inset 0 0 0 1px #18264310;
-}
-.scene a {
-  display: block;
-  border: 7px solid #173336;
-  border-radius: 12px;
   overflow: hidden;
-  box-shadow: 0 20px 55px #0007;
-  background: #fff;
-  max-width: 750px;
-  margin-inline: auto;
+  background: #183238;
 }
-.scene a:focus-visible {
-  outline-color: white;
-  outline-offset: 7px;
+.scene-screen {
+  position: absolute;
+  /* Measured active display bounds in the 1536 × 1024 photo. */
+  inset: 23.73% 31.25% 33.89% 30.86%;
+  display: flex;
+  background: #10262e;
+  clip-path: polygon(0.6% 0, 99.2% 0, 100% 100%, 0 100%);
+}
+.scene .scene-screen img {
+  height: 100%;
+  object-fit: contain;
+}
+.scene-screen:focus-visible {
+  outline: 0;
+  box-shadow: inset 0 0 0 4px white;
+}
+.scene-screen:focus-visible img {
+  outline: 2px solid white;
+  outline-offset: -4px;
 }
 .preview img {
   width: 100%;
@@ -494,9 +498,6 @@ section[id] {
   .release {
     gap: 45px;
   }
-  .scene {
-    padding: 35px 10%;
-  }
 }
 @media (max-width: 800px) {
   .wrap {
@@ -534,12 +535,7 @@ section[id] {
     margin-top: 30px;
   }
   .scene {
-    padding: 25px 6%;
     border-radius: 15px;
-  }
-  .scene a {
-    border-width: 4px;
-    border-radius: 7px;
   }
   .hero-foot {
     gap: 10px 22px;
