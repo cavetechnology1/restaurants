@@ -98,6 +98,11 @@ class AppDatabase {
           await _onUpgrade(db, previous, current);
           await validateSQLiteStructure(db);
         },
+        onDowngrade: (_, newer, supported) {
+          throw StateError(
+            'This database requires a newer app (schema $newer, supported $supported).',
+          );
+        },
         onConfigure: (db) async {
           if (!skipRestoreRecovery) {
             await snapshotBeforeSchemaUpgrade(

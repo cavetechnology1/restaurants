@@ -116,7 +116,8 @@ standalone SQLite copy in its local support directory. It excludes legacy
 session values, checks the copied database, flushes the file and then seals
 the copy under its original database filename. The migration checks SQLite
 structure before committing. A failed snapshot prevents migration and leaves
-the previous schema available. The restore workflow uses its existing undo
+the previous schema available. This build refuses to open databases with newer
+schemas and leaves their stored version intact. The restore workflow uses its existing undo
 and recovery journal for a database already being restored.
 
 This release adds a receipt-item index. Existing receipts, amounts and original

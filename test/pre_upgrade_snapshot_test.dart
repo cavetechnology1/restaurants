@@ -51,13 +51,15 @@ void main() {
         );
         expect(plan.single['detail'], contains('idx_order_items_receipt'));
 
-        final snapshots = await root
-            .list()
-            .where(
-              (entry) =>
-                  p.basename(entry.path).startsWith('schema-v$oldVersion-to-v'),
-            )
-            .toList();
+        final snapshots =
+            await root
+                .list()
+                .where(
+                  (entry) => p
+                      .basename(entry.path)
+                      .startsWith('schema-v$oldVersion-to-v'),
+                )
+                .toList();
         expect(snapshots, hasLength(1));
         final previousCopy = await databaseFactoryFfi.openDatabase(
           p.join(snapshots.single.path, 'cave_restaurants.db'),
@@ -86,8 +88,9 @@ void main() {
             hasLength(1),
           );
           expect(
-            await File(p.join(snapshots.single.path, 'incomplete.sqlite'))
-                .exists(),
+            await File(
+              p.join(snapshots.single.path, 'incomplete.sqlite'),
+            ).exists(),
             isFalse,
           );
         } finally {
@@ -100,4 +103,46 @@ void main() {
       }
     },
   );
+
+  test('refuses a newer local schema without relabeling its data', () async {
+    final previous = PathProviderPlatform.instance;
+    final root = await Directory.systemTemp.createTemp('newer_schema_');
+    PathProviderPlatform.instance = _Paths(root.path);
+    final database = AppDatabase.instance;
+    final newer = AppDatabase.schemaVersion + 1;
+    try {
+      await database.init();
+      final receipt = await database.db.insert('orders', {
+        'receipt_number': 'newer-schema-fixture',
+        'user_id': 1,
+        'subtotal': 8.0,
+        'total_amount': 8.0,
+      });
+      await database.db.setVersion(newer);
+      await database.close();
+
+      await expectLater(
+        database.init(),
+        throwsA(
+          predicate(
+            (error) => error.toString().contains('requires a newer app'),
+          ),
+        ),
+      );
+      final stored = await databaseFactoryFfi.openDatabase(
+        p.join(root.path, 'cave_restaurants.db'),
+        options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+      );
+      try {
+        expect(await stored.getVersion(), newer);
+        expect((await stored.query('orders')).single['id'], receipt);
+      } finally {
+        await stored.close();
+      }
+    } finally {
+      await database.close();
+      PathProviderPlatform.instance = previous;
+      await root.delete(recursive: true);
+    }
+  });
 }
