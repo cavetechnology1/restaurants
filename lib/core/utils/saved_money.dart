@@ -39,20 +39,49 @@ class SavedMoneyPrecision {
 /// unsafe inputs have no monetary result, not an invented zero. Render the
 /// integer directly: conversion back through double can erase a minor unit.
 String? sumSavedMoney(Iterable<double> values, int? places) {
-  if (places == null || places < 0 || places > 4) return null;
-  var units = BigInt.zero;
-  var count = 0;
+  final sum = SavedMoneyAccumulator(places);
   for (final value in values) {
-    if (!fitsSavedMoneyPrecision(value, places)) return null;
-    final fixed = value.toStringAsFixed(places);
-    units += BigInt.parse(fixed.replaceAll('.', ''));
-    count++;
+    if (!sum.add(value)) return null;
   }
-  if (count == 0 || units.abs() > BigInt.from(9007199254740991)) return null;
-  final digits = units.abs().toString().padLeft(places + 1, '0');
-  final number =
-      places == 0
-          ? digits
-          : '${digits.substring(0, digits.length - places)}.${digits.substring(digits.length - places)}';
-  return '${units.isNegative ? '-' : ''}$number';
+  return sum.formatted;
+}
+
+/// Incrementally sums a report without keeping its source rows in memory.
+class SavedMoneyAccumulator {
+  SavedMoneyAccumulator(this.places);
+  final int? places;
+  BigInt _units = BigInt.zero;
+  bool _hasValue = false;
+  bool _valid = true;
+
+  bool add(double value) {
+    final precision = places;
+    if (!_valid ||
+        precision == null ||
+        !fitsSavedMoneyPrecision(value, precision)) {
+      _valid = false;
+      return false;
+    }
+    _units += BigInt.parse(
+      value.toStringAsFixed(precision).replaceAll('.', ''),
+    );
+    _hasValue = true;
+    return true;
+  }
+
+  String? get formatted {
+    final precision = places;
+    if (!_valid ||
+        !_hasValue ||
+        precision == null ||
+        _units.abs() > BigInt.from(9007199254740991)) {
+      return null;
+    }
+    final digits = _units.abs().toString().padLeft(precision + 1, '0');
+    final number =
+        precision == 0
+            ? digits
+            : '${digits.substring(0, digits.length - precision)}.${digits.substring(digits.length - precision)}';
+    return '${_units.isNegative ? '-' : ''}$number';
+  }
 }

@@ -159,7 +159,7 @@ class _ReturnDialogState extends ConsumerState<_ReturnDialog> {
         method: method,
         expectedAmount: quote!.amount,
       );
-      ref.invalidate(orderListProvider);
+      ref.invalidate(localOrderDataProvider);
       ref.invalidate(productListProvider);
       if (mounted) Navigator.pop(context);
     } catch (e) {

@@ -45,7 +45,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                 final addButton = FilledButton.icon(
                   onPressed: () async {
                     await Navigator.of(context).pushNamed(Routes.customerForm);
-                    ref.invalidate(customerListProvider);
+                    ref.invalidate(localCustomerDataProvider);
                   },
                   icon: const Icon(Icons.person_add),
                   label: Text(t.tr('addCustomer')),
@@ -184,7 +184,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                                                 arguments: c.id,
                                               );
                                               ref.invalidate(
-                                                customerListProvider,
+                                                localCustomerDataProvider,
                                               );
                                             },
                                           ),
@@ -198,7 +198,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                                                   .read(customerServiceProvider)
                                                   .delete(c.id);
                                               ref.invalidate(
-                                                customerListProvider,
+                                                localCustomerDataProvider,
                                               );
                                             },
                                           ),

@@ -22,6 +22,7 @@ import 'package:cave_restaurants/core/services/product_service.dart';
 import 'package:cave_restaurants/core/services/customer_service.dart';
 import 'package:cave_restaurants/core/services/currency_service.dart';
 import 'package:cave_restaurants/core/services/order_service.dart';
+import 'package:cave_restaurants/core/services/order_history_service.dart';
 import 'package:cave_restaurants/core/services/print_service.dart';
 import 'package:cave_restaurants/core/services/backup_service.dart';
 import 'package:cave_restaurants/core/services/analytics_service.dart';
@@ -310,7 +311,11 @@ final brandListProvider = FutureProvider<List<BrandEntity>>((ref) async {
 
 // ── Customers ───────────────────────────────
 
+// Customer changes can change the label and search results on older receipts.
+final localCustomerDataProvider = Provider<Object>((_) => Object());
+
 final customerListProvider = FutureProvider<List<CustomerEntity>>((ref) async {
+  ref.watch(localCustomerDataProvider);
   return ref.read(customerServiceProvider).listCustomers();
 });
 
@@ -334,8 +339,11 @@ final activeCurrencyListProvider = FutureProvider<List<CurrencyEntity>>((
 
 // ── Orders ───────────────────────────────────
 
+// All local receipt readers refresh together without building a full order list.
+final localOrderDataProvider = Provider<Object>((_) => Object());
+
 final allOrderCountProvider = FutureProvider<int>((ref) async {
-  ref.watch(orderListProvider);
+  ref.watch(localOrderDataProvider);
   final user = ref.watch(currentUserProvider);
   final ownOnly = !roleCan(user?.role, Permission.viewAllOrders);
   final rows = await AppDatabase.instance.db.rawQuery(
@@ -347,7 +355,28 @@ final allOrderCountProvider = FutureProvider<int>((ref) async {
 
 final includeArchivedOrdersProvider = StateProvider<bool>((ref) => false);
 
+final setupHasOrdersProvider = FutureProvider<bool>((ref) async {
+  ref.watch(localOrderDataProvider);
+  final user = ref.watch(currentUserProvider);
+  if (user == null) return false;
+  final ownOnly = !roleCan(user.role, Permission.viewAllOrders);
+  final includeArchived = ref.watch(includeArchivedOrdersProvider);
+  final rows = await AppDatabase.instance.db.query(
+    'orders',
+    columns: ['id'],
+    where: [
+      '1',
+      if (ownOnly) 'user_id = ?',
+      if (!includeArchived) 'is_archived = 0',
+    ].join(' AND '),
+    whereArgs: ownOnly ? [user.id] : null,
+    limit: 1,
+  );
+  return rows.isNotEmpty;
+});
+
 final orderListProvider = FutureProvider<List<OrderEntity>>((ref) async {
+  ref.watch(localOrderDataProvider);
   final user = ref.watch(currentUserProvider);
   final ownOnly = !roleCan(user?.role, Permission.viewAllOrders);
   return ref
@@ -357,6 +386,56 @@ final orderListProvider = FutureProvider<List<OrderEntity>>((ref) async {
         userId: ownOnly ? user?.id : null,
       );
 });
+
+final orderHistoryServiceProvider = Provider((_) => OrderHistoryService());
+
+final _orderHistoryOverviewProvider = FutureProvider.autoDispose
+    .family<OrderHistoryOverview, OrderHistoryFilter>((ref, filter) {
+      ref.watch(localOrderDataProvider);
+      ref.watch(localCustomerDataProvider);
+      final user = ref.watch(currentUserProvider);
+      final includeArchived = ref.watch(includeArchivedOrdersProvider);
+      if (user == null) return const OrderHistoryOverview();
+      var cancelled = false;
+      ref.onDispose(() => cancelled = true);
+      return ref
+          .watch(orderHistoryServiceProvider)
+          .overview(
+            filter,
+            includeArchived: includeArchived,
+            userId:
+                roleCan(user.role, Permission.viewAllOrders) ? null : user.id,
+            isCancelled: () => cancelled,
+          );
+    });
+
+final orderHistoryProvider = FutureProvider.autoDispose
+    .family<OrderHistoryPage, OrderHistoryQuery>((ref, query) async {
+      if (query.page < 0 || query.size < 1 || query.size > 100) {
+        throw ArgumentError('Invalid order history page');
+      }
+      final user = ref.watch(currentUserProvider);
+      final includeArchived = ref.watch(includeArchivedOrdersProvider);
+      final service = ref.watch(orderHistoryServiceProvider);
+      var cancelled = false;
+      ref.onDispose(() => cancelled = true);
+      final overview = await ref.watch(
+        _orderHistoryOverviewProvider(query.filter).future,
+      );
+      if (cancelled || user == null || overview.count == 0) {
+        return (overview: overview, page: 0, rows: const <OrderHistoryRow>[]);
+      }
+      final page = query.page.clamp(0, (overview.count - 1) ~/ query.size);
+      final rows = await service.page(
+        query.filter,
+        includeArchived: includeArchived,
+        userId: roleCan(user.role, Permission.viewAllOrders) ? null : user.id,
+        isCancelled: () => cancelled,
+        offset: page * query.size,
+        size: query.size,
+      );
+      return (overview: overview, page: page, rows: rows);
+    });
 
 final dueOrdersProvider = FutureProvider<List<OrderEntity>>((ref) async {
   return ref.read(orderServiceProvider).listDueOrders();
@@ -508,12 +587,12 @@ final cloudSyncActivityProvider = StreamProvider<CloudSyncActivity>((ref) {
       ref.invalidate(cloudSyncPosSyncEnabledProvider);
       ref.invalidate(cloudSyncEnabledProvider);
       ref.invalidate(productListProvider);
-      ref.invalidate(customerListProvider);
+      ref.invalidate(localCustomerDataProvider);
       ref.invalidate(currencyListProvider);
       ref.invalidate(posDisplayCurrencyProvider);
       ref.invalidate(categoryListProvider);
       ref.invalidate(brandListProvider);
-      ref.invalidate(orderListProvider);
+      ref.invalidate(localOrderDataProvider);
       ref.invalidate(shopProfileProvider);
       ref.invalidate(stockValidationEnabledProvider);
       ref.invalidate(shiftFeatureEnabledProvider);

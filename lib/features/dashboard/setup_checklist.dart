@@ -98,14 +98,14 @@ class _SetupChecklistState extends ConsumerState<SetupChecklist> {
     final cs = Theme.of(context).colorScheme;
     final categories = ref.watch(categoryListProvider).valueOrNull;
     final products = ref.watch(productListProvider).valueOrNull;
-    final sales = ref.watch(orderListProvider).valueOrNull;
+    final hasOrders = ref.watch(setupHasOrdersProvider).valueOrNull;
     final profile = ref.watch(shopProfileProvider).valueOrNull;
     final printer = ref.watch(preferredPrinterNameProvider).valueOrNull;
     final linked =
         PosProductBoundary.legacyShopsEnabled
             ? ref.watch(cloudSyncLinkedShopIdProvider).valueOrNull
             : null;
-    if (categories == null || products == null || sales == null) {
+    if (categories == null || products == null || hasOrders == null) {
       return const SizedBox.shrink();
     }
     final steps = DesktopSetupStep.of(
@@ -116,7 +116,7 @@ class _SetupChecklistState extends ConsumerState<SetupChecklist> {
       hasShopDetails: (profile?.name ?? '').trim().isNotEmpty,
       products: products.length,
       hasPrinter: (printer ?? '').isNotEmpty,
-      sales: sales.length,
+      sales: hasOrders ? 1 : 0,
       online: (linked ?? '').isNotEmpty,
     );
     final done = steps.where((s) => s.done).length;

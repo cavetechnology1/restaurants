@@ -2097,7 +2097,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
   /// the new customer so checkout can continue straight away.
   Future<void> _addCustomerFromPos() async {
     final id = await Navigator.of(context).pushNamed(Routes.customerForm);
-    ref.invalidate(customerListProvider);
+    ref.invalidate(localCustomerDataProvider);
     if (!mounted || id is! int) return;
     _selectCustomer(id);
   }
@@ -3263,7 +3263,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
     }
 
     ref.invalidate(productListProvider);
-    ref.invalidate(orderListProvider);
+    ref.invalidate(localOrderDataProvider);
     ref.invalidate(dueOrdersProvider);
 
     // Fire-and-forget cloud sync push (no await — never blocks checkout UX)

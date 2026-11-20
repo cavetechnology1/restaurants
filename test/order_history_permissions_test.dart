@@ -10,6 +10,7 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:cave_restaurants/core/database/app_database.dart';
 import 'package:cave_restaurants/core/models/entities.dart';
 import 'package:cave_restaurants/core/providers/providers.dart';
+import 'package:cave_restaurants/core/services/order_history_service.dart';
 import 'package:cave_restaurants/core/services/order_service.dart';
 import 'package:cave_restaurants/core/services/preferences_service.dart';
 
@@ -109,4 +110,119 @@ void main() {
     expect(cashierOrders, hasLength(2));
     expect(cashierOrders.every((o) => o.userId == cashierAId), isTrue);
   });
+
+  test(
+    'receipt pages scope records, search and totals before paging',
+    () async {
+      final db = AppDatabase.instance.db;
+      final customer = await db.insert('customers', {
+        'name': '  فاتورة تجربة  ',
+      });
+      const recorded = '2026-11-19 20:00:00';
+      final batch = db.batch();
+      final receipts = <String>[];
+      for (var i = 0; i < 515; i++) {
+        final receipt = 'HISTORY-$i';
+        receipts.add(receipt);
+        batch.insert('orders', {
+          'receipt_number': receipt,
+          'remote_receipt_number': i == 514 ? 'Saved-counter-receipt' : null,
+          'customer_id': customer,
+          'customer_name': i < 514 ? 'Snapshot diner' : null,
+          'user_id': cashierAId,
+          'subtotal': 1.001,
+          'total_amount': 1.001,
+          'paid_amount': 1,
+          'due_amount': .001,
+          'currency_code': 'JOD',
+          'currency_decimal_places': 3,
+          'payment_method': i == 513 ? 'card' : 'cash',
+          'created_at': recorded,
+          'is_archived': i == 512 ? 1 : 0,
+        });
+      }
+      batch.insert('orders', {
+        'receipt_number': 'Other cashier secret',
+        'customer_id': customer,
+        'user_id': cashierBId,
+        'subtotal': 3000,
+        'total_amount': 3000,
+        'currency_code': 'LBP',
+        'currency_decimal_places': 0,
+        'payment_method': 'split',
+        'created_at': recorded,
+      });
+      await batch.commit(noResult: true);
+      final container = ProviderContainer(
+        overrides: [
+          currentUserProvider.overrideWith(
+            (_) => UserSession(
+              id: cashierAId,
+              username: 'a',
+              displayName: 'a',
+              role: 'cashier',
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      const filter = (
+        from: null as DateTime?,
+        search: 'history-',
+        method: 'all',
+        customerReference: 'Customer #{id}',
+      );
+      Future<OrderHistoryPage> read(OrderHistoryFilter filter, int page) {
+        final provider = orderHistoryProvider((
+          filter: filter,
+          page: page,
+          size: 25,
+        ));
+        final subscription = container.listen(provider, (_, _) {});
+        addTearDown(subscription.close);
+        return container.read(provider.future);
+      }
+
+      final expected =
+          receipts.reversed
+              .where(
+                (receipt) => !{'HISTORY-514', 'HISTORY-512'}.contains(receipt),
+              )
+              .toList();
+      final middle = await read(filter, 10);
+      expect(
+        middle.rows.map((row) => row.order.receiptNumber),
+        expected.sublist(250, 275),
+      );
+      expect(middle.overview.methods, ['card', 'cash']);
+      expect(middle.overview.count, 513);
+      expect(middle.overview.currencies, [
+        (code: 'JOD', count: 513, total: '513.513', due: '0.513'),
+      ]);
+      final last = await read(filter, 500);
+      expect(last.page, 20);
+      expect(
+        last.rows.map((row) => row.order.receiptNumber),
+        expected.sublist(500),
+      );
+      expect(last.overview, same(middle.overview));
+
+      final fallback = await read((
+        from: null,
+        search: 'فاتوره تجربه',
+        method: 'cash',
+        customerReference: filter.customerReference,
+      ), 0);
+      expect(fallback.rows.single.order.receiptNumber, 'Saved-counter-receipt');
+      expect(fallback.rows.single.customerLabel, 'فاتورة تجربة');
+
+      container.read(includeArchivedOrdersProvider.notifier).state = true;
+      final archived = await read(filter, 0);
+      expect(archived.overview.count, 514);
+      expect(
+        archived.rows.map((row) => row.order.receiptNumber),
+        contains('HISTORY-512'),
+      );
+    },
+  );
 }

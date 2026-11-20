@@ -199,7 +199,7 @@ class _OnlineOrdersPanelState extends ConsumerState<OnlineOrdersPanel> {
       CaveToast.showOn(messenger, t.tr('onlineNeedsInternet'));
       return;
     }
-    ref.invalidate(orderListProvider);
+    ref.invalidate(localOrderDataProvider);
     messenger.showSnackBar(
       SnackBar(
         duration: const Duration(seconds: 8),

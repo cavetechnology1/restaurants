@@ -176,11 +176,11 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       ProductService.invalidateGlobalCache();
       _invalidateProviders();
       ref.invalidate(productListProvider);
-      ref.invalidate(customerListProvider);
+      ref.invalidate(localCustomerDataProvider);
       ref.invalidate(currencyListProvider);
       ref.invalidate(categoryListProvider);
       ref.invalidate(brandListProvider);
-      ref.invalidate(orderListProvider);
+      ref.invalidate(localOrderDataProvider);
       ref.invalidate(shopProfileProvider);
       ref.invalidate(whishSettingsProvider);
       if (!syncResult.success && mounted) {
@@ -271,11 +271,11 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ProductService.invalidateGlobalCache();
     _invalidateProviders();
     ref.invalidate(productListProvider);
-    ref.invalidate(customerListProvider);
+    ref.invalidate(localCustomerDataProvider);
     ref.invalidate(currencyListProvider);
     ref.invalidate(categoryListProvider);
     ref.invalidate(brandListProvider);
-    ref.invalidate(orderListProvider);
+    ref.invalidate(localOrderDataProvider);
     ref.invalidate(shopProfileProvider);
     ref.invalidate(whishSettingsProvider);
     CaveToast.show(context, t.tr('cloudSyncUnlinkedSuccess'));
@@ -365,7 +365,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       _customersTotal = 0;
     });
     ref.invalidate(cloudSyncSyncStatusProvider);
-    ref.invalidate(customerListProvider);
+    ref.invalidate(localCustomerDataProvider);
 
     CaveToast.show(
       context,
@@ -517,7 +517,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       _ordersTotal = 0;
     });
     ref.invalidate(cloudSyncSyncStatusProvider);
-    ref.invalidate(orderListProvider);
+    ref.invalidate(localOrderDataProvider);
 
     CaveToast.show(
       context,
@@ -560,11 +560,11 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ProductService.invalidateGlobalCache();
     _invalidateProviders();
     ref.invalidate(productListProvider);
-    ref.invalidate(customerListProvider);
+    ref.invalidate(localCustomerDataProvider);
     ref.invalidate(currencyListProvider);
     ref.invalidate(categoryListProvider);
     ref.invalidate(brandListProvider);
-    ref.invalidate(orderListProvider);
+    ref.invalidate(localOrderDataProvider);
     ref.invalidate(shopProfileProvider);
     ref.invalidate(whishSettingsProvider);
 
