@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import '../services/isolated_beta_runtime.dart';
 import 'restore_recovery.dart';
+import 'pre_upgrade_snapshot.dart';
 import 'inventory_schema.dart';
 import '../services/exact_wire_intent.dart';
 import 'package:path_provider/path_provider.dart';
@@ -11,7 +12,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
-  static const schemaVersion = 32;
+  static const schemaVersion = 33;
+  static const _receiptItemsIndex =
+      'CREATE INDEX IF NOT EXISTS idx_order_items_receipt ON order_items(order_id, id)';
 
   static const cloudOrderRefreshVersionSql = '''
     CREATE TABLE IF NOT EXISTS cloud_order_refresh_versions (
@@ -91,8 +94,19 @@ class AppDatabase {
       options: OpenDatabaseOptions(
         version: schemaVersion,
         onCreate: _onCreate,
-        onUpgrade: _onUpgrade,
+        onUpgrade: (db, previous, current) async {
+          await _onUpgrade(db, previous, current);
+          await validateSQLiteStructure(db);
+        },
         onConfigure: (db) async {
+          if (!skipRestoreRecovery) {
+            await snapshotBeforeSchemaUpgrade(
+              db,
+              directory: dir.path,
+              databaseName: p.basename(dbPath),
+              targetVersion: schemaVersion,
+            );
+          }
           await db.execute('PRAGMA foreign_keys = ON');
           await db.execute('PRAGMA journal_mode = WAL');
           // FULL: with WAL, NORMAL can drop the last committed sales on a
@@ -385,6 +399,8 @@ class AppDatabase {
         FOREIGN KEY (product_id) REFERENCES products(id)
       )
     ''');
+
+    batch.execute(_receiptItemsIndex);
 
     // ── Order Tenders (cash handed over / change given, per currency) ──
     // Optional, additive detail on top of orders.paid_amount/currency_code -
@@ -1131,6 +1147,7 @@ class AppDatabase {
     }
     if (oldVersion < 27) await installInventorySchema(db, baseline: true);
     if (oldVersion == 27) await installInventorySchema(db, baseline: false);
+    if (oldVersion < 33) await db.execute(_receiptItemsIndex);
   }
 
   /// Seeds the database with a default owner and base currency.

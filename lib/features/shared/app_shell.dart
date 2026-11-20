@@ -647,7 +647,7 @@ class AppShell extends ConsumerWidget {
                   ),
                   if ((result.latestVersion ?? '').isNotEmpty)
                     Text(
-                      '${t.tr('latestVersion')}: ${result.latestVersion}',
+                      '${t.tr('latestVersion')}: \u2066${result.latestVersion}\u2069',
                       style: TextStyle(
                         fontSize: 12,
                         color: onBannerColor.withValues(alpha: 0.75),

@@ -19,6 +19,8 @@ import 'package:cave_restaurants/core/services/preferences_service.dart';
 import 'package:cave_restaurants/core/services/restaurant_table_status.dart';
 import 'package:cave_restaurants/core/services/table_tab_service.dart';
 import 'package:cave_restaurants/features/restaurant/tables_screen.dart';
+import 'package:cave_restaurants/features/restaurant/table_floor_plan.dart';
+import 'package:cave_restaurants/core/services/restaurant_floor_plan.dart';
 
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   _Paths(this.path);
@@ -426,6 +428,39 @@ void main() {
     await tapText(t, 'Close');
     await finish(t);
   });
+  testWidgets(
+    'stale layout save before replacement staff rebuild cannot borrow new authority',
+    (t) async {
+      await mount(t);
+      await tapText(t, 'Edit floor');
+      final floor = t.widget<TableFloorPlan>(find.byType(TableFloorPlan));
+      final before = await t.runAsync(() => db.query('app_settings'));
+      scope.read(currentUserProvider.notifier).state = UserSession(
+        id: actor,
+        username: 'replacement',
+        displayName: 'Replacement owner',
+        role: 'owner',
+      );
+      Object? failure;
+      // Deliberately invoke the captured old callback before the rebuild/pump.
+      await t.runAsync(() async {
+        try {
+          await floor.onSaveConfiguration!(
+            floor.tables,
+            {...floor.positions, table: const TablePosition(.3, .4)},
+            floor.tables,
+            floor.positions,
+          );
+        } catch (error) {
+          failure = error;
+        }
+      });
+      expect(failure, isA<StateError>());
+      expect(await t.runAsync(() => db.query('app_settings')), before);
+      await t.pump();
+      await finish(t);
+    },
+  );
   testWidgets('actual Arabic small floor marks bill request without overflow', (
     t,
   ) async {

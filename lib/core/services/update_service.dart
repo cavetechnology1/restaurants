@@ -1,8 +1,11 @@
-import 'dart:io' show Platform;
+import 'dart:async';
 import 'dart:convert';
-
+import 'dart:io' show File, FileSystemEntity, FileSystemEntityType, Platform;
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
+import 'desktop_update_contract.dart';
+export 'desktop_update_contract.dart';
 
 enum UpdateCheckStatus {
   upToDate,
@@ -20,163 +23,182 @@ class UpdateCheckResult {
     this.downloadUrl,
     this.releaseNotes,
     this.errorMessage,
+    this.artifactSha256,
+    this.artifactSize,
+    this.channel,
   });
-
   final UpdateCheckStatus status;
   final String currentVersion;
-  final String? latestVersion;
-  final String? downloadUrl;
-  final String? releaseNotes;
-  final String? errorMessage;
-
+  final String? latestVersion, downloadUrl, releaseNotes, errorMessage;
+  final String? artifactSha256, channel;
+  final int? artifactSize;
   bool get hasUpdate =>
       status == UpdateCheckStatus.updateAvailable ||
       status == UpdateCheckStatus.updateRequired;
 }
 
 class UpdateService {
-  /// The manifest may carry `download_url_windows`, `download_url_macos` and
-  /// `download_url_linux`; `download_url` is the fallback for any platform.
-  static String downloadUrlFor(Map<String, dynamic> payload, String os) {
-    final specific = (payload['download_url_$os'] ?? '').toString().trim();
-    if (specific.isNotEmpty) return specific;
-    return (payload['download_url'] ?? '').toString().trim();
+  UpdateService({
+    DesktopUpdateTrust? trust,
+    DateTime Function()? now,
+    http.Client? client,
+  }) : trust =
+           trust ??
+           DesktopUpdateTrust.configured(
+             product: 'cave-restaurants',
+             channel: const String.fromEnvironment(
+               'CAVE_RESTAURANTS_UPDATE_CHANNEL',
+               defaultValue: 'beta',
+             ),
+             keyId: const String.fromEnvironment(
+               'CAVE_RESTAURANTS_UPDATE_KEY_ID',
+             ),
+             publicKey: const String.fromEnvironment(
+               'CAVE_RESTAURANTS_UPDATE_PUBLIC_KEY',
+             ),
+           ),
+       _now = now ?? DateTime.now,
+       _client = client;
+  final DesktopUpdateTrust trust;
+  final DateTime Function() _now;
+  final http.Client? _client;
+  static const defaultManifestUrl = String.fromEnvironment(
+    'CAVE_RESTAURANTS_UPDATE_MANIFEST_URL',
+    defaultValue: 'https://disabled.invalid',
+  );
+  static String? get downloadsPage => null;
+
+  bool get isConfigured {
+    if (trust.keys.isEmpty) return false;
+    try {
+      desktopUpdateHttpsUri(defaultManifestUrl);
+      return true;
+    } on FormatException {
+      return false;
+    }
   }
 
-  static const String defaultManifestUrl = 'https://disabled.invalid';
-
-  /// Whether this build has a configured default update feed. Explicit URLs
-  /// passed to [checkForUpdates] still use the existing manifest checker.
-  bool get isConfigured => !_isUnconfiguredManifest(defaultManifestUrl);
-
-  static bool _isUnconfiguredManifest(String manifestUrl) {
-    final value = manifestUrl.trim();
-    return value.isEmpty || Uri.tryParse(value)?.host == 'disabled.invalid';
+  /// Historical helper retained for callers; unsigned manifests are not consumed.
+  static String downloadUrlFor(Map<String, dynamic> payload, String os) {
+    final specific = (payload['download_url_$os'] ?? '').toString().trim();
+    return specific.isNotEmpty
+        ? specific
+        : (payload['download_url'] ?? '').toString().trim();
   }
 
   Future<UpdateCheckResult> checkForUpdates({
     String manifestUrl = defaultManifestUrl,
   }) async {
-    final packageInfo = await PackageInfo.fromPlatform();
-    final currentVersion = packageInfo.version.trim();
-
-    // The placeholder is not an update authority. Do not contact it or claim
-    // the installed version is current when no feed has been configured.
-    if (_isUnconfiguredManifest(manifestUrl)) {
+    final info = await PackageInfo.fromPlatform();
+    final currentText = '${info.version.trim()}+${info.buildNumber.trim()}';
+    if (trust.keys.isEmpty ||
+        manifestUrl.trim().isEmpty ||
+        Uri.tryParse(manifestUrl)?.host == 'disabled.invalid') {
       return UpdateCheckResult(
         status: UpdateCheckStatus.unavailable,
-        currentVersion: currentVersion,
+        currentVersion: currentText,
       );
     }
-
+    http.Client? client;
     try {
-      final uri = Uri.parse(manifestUrl);
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+      final current = DesktopReleaseVersion.parse(currentText);
+      final uri = desktopUpdateHttpsUri(manifestUrl);
+      client = _client ?? http.Client();
+      final response = await client
+          .send(
+            http.Request('GET', uri)
+              ..followRedirects = false
+              ..headers['Accept'] = 'application/json',
+          )
+          .timeout(const Duration(seconds: 10));
       if (response.statusCode != 200) {
-        return UpdateCheckResult(
-          status: UpdateCheckStatus.error,
-          currentVersion: currentVersion,
-          errorMessage: 'HTTP ${response.statusCode}',
-        );
+        throw FormatException('HTTP ${response.statusCode}');
       }
-
-      final payload = jsonDecode(response.body);
-      if (payload is! Map<String, dynamic>) {
-        return UpdateCheckResult(
-          status: UpdateCheckStatus.error,
-          currentVersion: currentVersion,
-          errorMessage: 'Invalid manifest payload.',
-        );
-      }
-
-      final latestVersion = (payload['version'] ?? '').toString().trim();
-      if (latestVersion.isEmpty) {
-        return UpdateCheckResult(
-          status: UpdateCheckStatus.error,
-          currentVersion: currentVersion,
-          errorMessage: 'Manifest is missing version.',
-        );
-      }
-
-      final downloadUrl = downloadUrlFor(payload, Platform.operatingSystem);
-      final releaseNotes = (payload['notes'] ?? '').toString().trim();
-      final minSupportedVersion =
-          (payload['min_supported_version'] ?? '').toString().trim();
-
-      final requiresUpdate =
-          minSupportedVersion.isNotEmpty &&
-          _compareVersions(currentVersion, minSupportedVersion) < 0;
-      final hasUpdate = _compareVersions(currentVersion, latestVersion) < 0;
-
-      if (requiresUpdate) {
-        return UpdateCheckResult(
-          status: UpdateCheckStatus.updateRequired,
-          currentVersion: currentVersion,
-          latestVersion: latestVersion,
-          downloadUrl: downloadUrl.isEmpty ? null : downloadUrl,
-          releaseNotes: releaseNotes.isEmpty ? null : releaseNotes,
-        );
-      }
-
-      if (hasUpdate) {
-        return UpdateCheckResult(
-          status: UpdateCheckStatus.updateAvailable,
-          currentVersion: currentVersion,
-          latestVersion: latestVersion,
-          downloadUrl: downloadUrl.isEmpty ? null : downloadUrl,
-          releaseNotes: releaseNotes.isEmpty ? null : releaseNotes,
-        );
-      }
-
-      return UpdateCheckResult(
-        status: UpdateCheckStatus.upToDate,
-        currentVersion: currentVersion,
-        latestVersion: latestVersion,
+      final bytes = <int>[];
+      await (() async {
+        await for (final chunk in response.stream) {
+          if (bytes.length + chunk.length > 200000) {
+            throw const FormatException('Update manifest is too large');
+          }
+          bytes.addAll(chunk);
+        }
+      })().timeout(const Duration(seconds: 10));
+      final release = await trust.verify(
+        jsonDecode(utf8.decode(bytes, allowMalformed: false)),
+        manifestUri: uri,
+        platform: Platform.operatingSystem,
+        now: _now().toUtc(),
       );
-    } catch (e) {
+      final artifact = release.artifact;
+      if (artifact == null) {
+        return UpdateCheckResult(
+          status: UpdateCheckStatus.unavailable,
+          currentVersion: current.toString(),
+          channel: trust.channel,
+        );
+      }
+      final hasUpdate = current.compareTo(release.version) < 0;
+      return UpdateCheckResult(
+        status:
+            !hasUpdate
+                ? UpdateCheckStatus.upToDate
+                : current.compareTo(release.minimum) < 0
+                ? UpdateCheckStatus.updateRequired
+                : UpdateCheckStatus.updateAvailable,
+        currentVersion: current.toString(),
+        latestVersion: release.version.toString(),
+        downloadUrl: hasUpdate ? artifact.url.toString() : null,
+        artifactSha256: hasUpdate ? artifact.sha256 : null,
+        artifactSize: hasUpdate ? artifact.size : null,
+        releaseNotes: release.notes,
+        channel: trust.channel,
+      );
+    } catch (_) {
+      // Keep provider/network details out of user messages. An error never
+      // grants update authority or blocks the offline operational workspace.
       return UpdateCheckResult(
         status: UpdateCheckStatus.error,
-        currentVersion: currentVersion,
-        errorMessage: e.toString(),
+        currentVersion: currentText,
       );
+    } finally {
+      if (_client == null) client?.close();
     }
   }
 
-  int _compareVersions(String current, String next) {
-    final a = _toNumericParts(current);
-    final b = _toNumericParts(next);
-    final maxLen = a.length > b.length ? a.length : b.length;
-
-    for (var i = 0; i < maxLen; i++) {
-      final left = i < a.length ? a[i] : 0;
-      final right = i < b.length ? b[i] : 0;
-      if (left != right) {
-        return left.compareTo(right);
+  /// Verifies user-selected bytes only; never opens, executes or installs them.
+  Future<bool> verifyInstallerFile(
+    String path,
+    UpdateCheckResult release,
+  ) async {
+    final expectedSize = release.artifactSize,
+        expectedHash = release.artifactSha256;
+    if (!release.hasUpdate || expectedSize == null || expectedHash == null) {
+      return false;
+    }
+    try {
+      if (await FileSystemEntity.type(path, followLinks: false) !=
+          FileSystemEntityType.file) {
+        return false;
       }
+      final file = File(path);
+      if (await file.length() != expectedSize) return false;
+      var size = 0;
+      final stream = file.openRead().transform(
+        StreamTransformer<List<int>, List<int>>.fromHandlers(
+          handleData: (chunk, sink) {
+            size += chunk.length;
+            if (size > expectedSize) {
+              sink.addError(const FormatException('Installer size changed'));
+            } else {
+              sink.add(chunk);
+            }
+          },
+        ),
+      );
+      final hash = await sha256.bind(stream).first;
+      return size == expectedSize && hash.toString() == expectedHash;
+    } catch (_) {
+      return false;
     }
-    return 0;
-  }
-
-  List<int> _toNumericParts(String version) {
-    final normalized = version
-        .trim()
-        .split('+')
-        .first
-        .split('-')
-        .first
-        .split('.');
-    return normalized.map(_parseVersionPart).toList();
-  }
-
-  int _parseVersionPart(String raw) {
-    final buffer = StringBuffer();
-    for (final unit in raw.codeUnits) {
-      if (unit >= 48 && unit <= 57) {
-        buffer.writeCharCode(unit);
-      }
-    }
-    final clean = buffer.toString();
-    if (clean.isEmpty) return 0;
-    return int.tryParse(clean) ?? 0;
   }
 }

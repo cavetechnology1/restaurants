@@ -1,3 +1,8 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:cave_restaurants/app/theme.dart';
 // Offline-only availability checks. Preferences are in memory and no app DB
 // is opened; the HTTP client and installed package information are synthetic.
 import 'package:cave_restaurants/core/l10n/app_localizations.dart';
@@ -33,6 +38,9 @@ class _ResultService extends UpdateService {
   final UpdateCheckResult result;
 
   @override
+  bool get isConfigured => true;
+
+  @override
   Future<UpdateCheckResult> checkForUpdates({
     String manifestUrl = UpdateService.defaultManifestUrl,
   }) async => result;
@@ -54,6 +62,8 @@ Widget _host(String language, UpdateService service, double textScale) =>
     ProviderScope(
       overrides: [updateServiceProvider.overrideWithValue(service)],
       child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: PosTheme.light(fontFamily: language == 'ar' ? 'IBMPlexSansArabic' : 'IBMPlexSans'),
         locale: Locale(language),
         localizationsDelegates: const [
           AppLocalizations.delegate,
@@ -75,6 +85,22 @@ Widget _host(String language, UpdateService service, double textScale) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    if (Platform.environment['CAVE_UPDATE_CAPTURE_DIR'] == null) return;
+    for (final family in ['IBMPlexSans', 'IBMPlexSansArabic']) {
+      final loader = FontLoader(family);
+      for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+        loader.addFont(Future.value(ByteData.sublistView(
+          File('assets/fonts/$family-$weight.ttf').readAsBytesSync())));
+      }
+      await loader.load();
+    }
+    final flutterRoot = Platform.environment['FLUTTER_ROOT'] ??
+      '/opt/homebrew/Caskroom/flutter/3.29.3/flutter';
+    final icons = FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(
+      File('$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf').readAsBytesSync())));
+    await icons.load();
+  });
 
   setUp(() {
     PackageInfo.setMockInitialValues(
@@ -188,6 +214,57 @@ void main() {
   }
 
   for (final language in ['en', 'ar']) {
+    testWidgets('configured signed-release actions stay usable: $language', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(420, 900);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final t = AppLocalizations(Locale(language));
+      final result = UpdateCheckResult(
+        status: UpdateCheckStatus.updateAvailable,
+        currentVersion: '1.2.1+5',
+        latestVersion: '1.2.1+6',
+        channel: 'beta',
+        releaseNotes: 'Fictional release.',
+        downloadUrl: 'https://release.synthetic.invalid/installer.zip',
+        artifactSha256: '0' * 64,
+        artifactSize: 24,
+      );
+      final captureKey = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: captureKey,
+          child: _host(language, _ResultService(result), 1.5),
+        ),
+      );
+      await tester.tap(find.text(t.tr('checkForUpdates')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.text(t.tr('updateVerifyInstaller')), findsOneWidget);
+      expect(find.text(t.tr('downloadUpdate')), findsOneWidget);
+      expect(find.textContaining('1.2.1+6'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      final captureDir = Platform.environment['CAVE_UPDATE_CAPTURE_DIR'];
+      if (captureDir != null) {
+        await tester.runAsync(() async {
+          final boundary =
+              captureKey.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary;
+          final image = await boundary.toImage(pixelRatio: 1);
+          final data = await image.toByteData(format: ui.ImageByteFormat.png);
+          await Directory(captureDir).create(recursive: true);
+          await File(
+            '$captureDir/update-$language.png',
+          ).writeAsBytes(data!.buffer.asUint8List());
+          image.dispose();
+        });
+      }
+    });
+  }
+
+  for (final language in ['en', 'ar']) {
     for (final narrow in [false, true]) {
       testWidgets(
         'unconfigured Updates is honest and disabled: $language ${narrow ? 'narrow/large text' : 'desktop'}',
@@ -208,8 +285,8 @@ void main() {
           expect(
             t.tr('appUpdatesUnavailableDesc'),
             language == 'ar'
-                ? 'لم يتم إعداد مصدر تحديث لهذا الإصدار. لم يتم التحقق من حالة تحديثه.'
-                : 'No update feed is configured for this build. Its update status has not been checked.',
+                ? 'لم يتم إعداد مصدر تحديث موثوق لهذا الإصدار. لم يتم التحقق من حالة تحديثه.'
+                : 'A verified update source is not configured for this build. Its update status has not been checked.',
           );
 
           await http.runWithClient(

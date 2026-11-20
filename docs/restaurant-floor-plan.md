@@ -2,18 +2,22 @@
 
 Cave Restaurants provides local table ordering without a Shops license or connection. This capability does not unlock unrelated premium features or define future SaaS pricing.
 
-## Flow
-1. Open Tables. On first use, enter a table range or name using the existing local table setup.
-2. Tap a table to open its existing till/bill. Existing checkout, tax, stock and payment accounting remain the only sales path.
-3. Owners and managers with the existing shop-settings permission can use Edit layout to move tables to match the dining room. Save commits only local layout preferences; Cancel discards layout edits.
-4. An occupied table displays its open-bill information. Tables removed from the configured list remain available while a bill is open.
-5. Layout changes do not rename tables, transfer bills, create sales, or change stock.
+## Current floor workflow — 2026-11-20 source
 
-## Storage
-Versioned layout JSON is stored under restaurant_floor_plan_v1 in the local preferences database. Coordinates are normalized and bounded. Unrecognized saved table positions are retained so reopening a table does not lose its placement.
+1. Create the first named table or range locally, then use **Edit floor** (pencil) to add tables at any time. Table names are permanent identities; archiving hides an unused table while preserving its name, placement and history. Archived tables remain visible in the editor and can be restored.
+2. Drag the room to pan; use zoom in, zoom out and Fit room. A narrow display starts at readable scale instead of shrinking every table. In edit mode, drag moves furniture independently of camera zoom; Save/Cancel commits or discards the complete draft.
+3. **Table settings** configures room/zone, capacity (0 means unknown), round/square/rectangle furniture, size and archive state. Filter by room without mirroring physical coordinates in Arabic. Chairs remain illustrations; the displayed capacity is the configured value.
+4. A single tap opens the existing table till. The guest button explicitly marks available, reserved, seated or needs cleaning. **Seat and open bill** saves guest count first, then opens the existing POS workflow. A reserved or cleaning table opens guest review before starting a new bill.
+5. Reservations are one current local dated staff record per table, with optional guest name/note. This is not a future booking calendar or automatic scheduling engine. Seating before ordering does not create a bill, sale, stock movement or kitchen ticket.
+6. Existing open bills and current reservations/visits prevent archiving. Settle a bill before reserving, clearing or marking its table for cleaning. Mark cleaning/available explicitly after checkout; payment does not assert that a table is physically clean.
 
-## Limits
-This is a single-device local floor plan, not multi-register coordination or reservations. No waiter assignments, course sequencing, ingredient recipes, automatic cloud sync, or remote printer guarantees are introduced. Restaurant release qualification and asset-license review remain outstanding.
+## Storage and safety
+
+The existing `restaurant_floor_plan_v1` local preferences JSON retains its original version and coordinates, with optional bounded furniture metadata. Old coordinate-only layouts still load. Unknown saved table positions are retained. Table list and layout save together in a SQLite transaction with current stored role/session checks and a comparison against the editor's opening snapshot. A concurrent edit is refused rather than overwritten. Legacy connected table configuration cannot be silently replaced locally.
+
+`restaurant_floor_visits_v1` is a lazy append-only local audit. Each staff action retains its immutable operation ID, actor, UTC timestamp, table, expected revision, state and guest details. Exact retries return the same result; changed-intent retries and stale sheets are rejected. The same transaction checks current stored permissions, capacity, archive state and open bills. Cold reopen retains visits; their history is not deleted when a table becomes available or archived. Staff switching redacts visit review and closes a layout editor even when the replacement staff member has the same permission.
+
+The floor remains useful free offline, without Accounts, Cloud or a subscription. It is a **single-device** plan: no multi-register coordination, customer booking service, waiter assignment, remote printer guarantee or automatic cloud sync is implied. These changes are source/widget qualification, not a new installer, native acceptance or deployment. Earlier dated native evidence below retains its original source scope.
 
 ## Waiter workflow safety
 Table bills are local drafts, not sales. Changes are serialized per table. Returning to Tables waits for persistence and retains the cart when saving fails. Loading a different table must finish before editing its bill.
@@ -92,3 +96,9 @@ regressions were tested. An independent five-file suite passed 26 tests; the
 implementation's overlapping suite passed 27 including dialog tests. Focused
 analysis passed. These are host widget/fake-local-data checks, not physical
 hardware or packaged-native qualification. No schema or payment changes.
+
+## Source qualification — 2026-11-20
+
+The floor increment passed **81 focused cases across 12 files**, including the real table screen, existing kitchen/service signals, split settlement/session recovery and compact EN/AR checkout. New cases exercise exact uncertain visit replay through the actual dialog, stale guest and editor sheets, replacement staff before rebuild, Arabic guest/seat inputs, camera/table gesture separation, archival/history preservation and refusal to overwrite future/corrupt layout bytes. The final targeted analyzer reports no issues and `git diff --check` is clean.
+
+The capture helper renders the production floor, guest reservation, editor and table settings with fictional records, bundled English/Arabic fonts and Light/Dark/Black themes. These are widget renders, not installed-app or provider evidence. The original accepted private beta and all earlier native checks remain bound to their earlier source. No app/profile, deployment, update feed or real operational records were changed by this source increment. Floor configuration is bounded to 200 retained table identities; archiving preserves those identities instead of recycling their historical names.

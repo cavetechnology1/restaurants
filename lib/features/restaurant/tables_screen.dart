@@ -1,7 +1,11 @@
 import '../../core/database/app_database.dart';
 import '../../core/services/restaurant_table_status.dart';
 import 'table_status_dialog.dart';
+import 'table_visit_dialog.dart';
+import '../../core/services/restaurant_floor_service.dart';
+
 import 'dart:async';
+
 import 'package:cave_restaurants/core/auth/permissions.dart';
 import 'package:cave_restaurants/core/services/restaurant_floor_plan.dart';
 import 'package:cave_restaurants/features/restaurant/table_floor_plan.dart';
@@ -38,6 +42,10 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
   Map<String, TablePosition> _positions = {};
   Map<String, TableTabSummary> _open = const {};
   Map<String, RestaurantTableStatus> _statuses = const {};
+  Map<String, TableVisit> _visits = const {};
+  bool _visitsFailed = false;
+  bool _setupBusy = false;
+  String? _setupError;
   Object? _statusActor;
   bool _statusFailed = false;
   int _loadGeneration = 0;
@@ -86,7 +94,9 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
     final open = await _svc.openTabs();
     final positions = await RestaurantFloorPlan.load();
     Map<String, RestaurantTableStatus> statuses = const {};
+    Map<String, TableVisit> visits = const {};
     var failed = false;
+    var visitsFailed = false;
     bool valid() =>
         mounted &&
         generation == _loadGeneration &&
@@ -100,6 +110,14 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
       } catch (_) {
         failed = true;
       }
+      try {
+        visits = await RestaurantFloorService(
+          AppDatabase.instance.db,
+          authorize: valid,
+        ).read(actorId: actor.id, tables: {...tables, ...open.keys});
+      } catch (_) {
+        visitsFailed = true;
+      }
     }
     if (!valid()) return;
     setState(() {
@@ -109,6 +127,8 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
       _statuses = statuses;
       _statusActor = actor;
       _statusFailed = failed;
+      _visits = visits;
+      _visitsFailed = visitsFailed;
     });
     _loadQr();
   }
@@ -167,6 +187,38 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
     if (valid()) await _load();
   }
 
+  Future<void> _reviewVisit(String table) async {
+    final actor = ref.read(currentUserProvider);
+    if (actor == null ||
+        !roleCan(actor.role, Permission.sell) ||
+        !identical(actor, _statusActor) ||
+        _visitsFailed) {
+      return;
+    }
+    bool valid() => mounted && identical(actor, ref.read(currentUserProvider));
+    var active = true;
+    final open = await showDialog<bool>(
+      context: context,
+      builder:
+          (_) => TableVisitDialog(
+            actor: actor,
+            table: table,
+            visit: _visits[table] ?? const TableVisit(),
+            hasBill: _open.containsKey(table),
+            capacity: _positions[table]?.seats ?? 0,
+            store: RestaurantFloorService(
+              AppDatabase.instance.db,
+              authorize: () => active && valid(),
+            ),
+            arabic: AppLocalizations.of(context).locale.languageCode == 'ar',
+          ),
+    );
+    active = false;
+    if (!valid()) return;
+    await _load();
+    if (open == true && valid()) _openTable(table);
+  }
+
   Future<void> _loadQr() async {
     final cloud = ref.read(cloudSyncServiceProvider);
     if (!await cloud.isSyncEnabled()) return;
@@ -181,10 +233,76 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
     }
   }
 
+  Future<void> _createTables() async {
+    final actor = ref.read(currentUserProvider);
+    if (_setupBusy ||
+        actor == null ||
+        !roleCan(actor.role, Permission.manageShopSettings)) {
+      return;
+    }
+    final names = expandTableRange(_localCtrl.text);
+    final ar = AppLocalizations.of(context).locale.languageCode == 'ar';
+    if (names.isEmpty) {
+      setState(
+        () =>
+            _setupError =
+                ar
+                    ? 'أدخل اسماً أو نطاقاً صالحاً حتى ٢٠٠ طاولة.'
+                    : 'Enter a valid name or range, up to 200 tables.',
+      );
+      return;
+    }
+    final expectedNames = List<String>.of(_tables ?? const []);
+    final expectedPositions = Map<String, TablePosition>.of(_positions);
+    setState(() {
+      _setupBusy = true;
+      _setupError = null;
+    });
+    try {
+      await RestaurantFloorService(
+        AppDatabase.instance.db,
+        authorize:
+            () => mounted && identical(actor, ref.read(currentUserProvider)),
+      ).saveConfiguration(
+        actorId: actor.id,
+        tables: names,
+        expectedTables: expectedNames,
+        positions: expectedPositions,
+        expectedPositions: expectedPositions,
+      );
+      if (!mounted || !identical(actor, ref.read(currentUserProvider))) return;
+      ref.invalidate(restaurantModeProvider);
+      await _load();
+    } catch (_) {
+      if (mounted && identical(actor, ref.read(currentUserProvider))) {
+        setState(
+          () =>
+              _setupError =
+                  ar
+                      ? 'تعذّر تأكيد حفظ الطاولات. حدّث وراجع ثم أعد المحاولة.'
+                      : 'Could not confirm the tables were saved. Refresh, review and retry.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _setupBusy = false);
+    }
+  }
+
   void _openTable(String table) {
     if (!ref.read(premiumFeatureAvailableProvider('TABLE_ORDERING')) &&
         !_open.containsKey(table)) {
       return;
+    }
+    if (!_open.containsKey(table)) {
+      if (_visitsFailed ||
+          !identical(_statusActor, ref.read(currentUserProvider))) {
+        return;
+      }
+      final kind = _visits[table]?.kind;
+      if (kind == TableVisitKind.reserved || kind == TableVisitKind.cleaning) {
+        _reviewVisit(table);
+        return;
+      }
     }
     Navigator.pushReplacementNamed(context, Routes.pos, arguments: table);
   }
@@ -267,6 +385,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
     final t = AppLocalizations.of(context);
     final money = ref.watch(moneyFormatterProvider);
     final tables = _tables;
+    final layoutActor = ref.watch(currentUserProvider);
     final canEditLayout = roleCan(
       ref.watch(currentUserProvider)?.role,
       Permission.manageShopSettings,
@@ -315,6 +434,16 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                     ],
                   ),
                   Text(t.tr('tablesSubtitle')),
+                  if (_visitsFailed)
+                    TextButton.icon(
+                      onPressed: _load,
+                      icon: const Icon(Icons.refresh),
+                      label: Text(
+                        t.locale.languageCode == 'ar'
+                            ? 'إتاحة الطاولات غير معروفة · حدّث قبل فتح طاولة جديدة'
+                            : 'Table availability unknown · refresh before opening a new table',
+                      ),
+                    ),
                   const SizedBox(height: 8),
                   Text(
                     t.locale.languageCode == 'ar'
@@ -397,6 +526,12 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(t.tr('tablesNone')),
+                            if (_setupBusy) const LinearProgressIndicator(),
+                            if (_setupError != null)
+                              Text(
+                                _setupError!,
+                                style: TextStyle(color: cs.error),
+                              ),
                             const SizedBox(height: 12),
                             Wrap(
                               spacing: 8,
@@ -406,6 +541,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                                   width: 220,
                                   child: TextField(
                                     controller: _localCtrl,
+                                    enabled: !_setupBusy,
                                     decoration: InputDecoration(
                                       labelText: t.tr('tablesLocalLabel'),
                                       hintText: '1-12',
@@ -415,21 +551,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 FilledButton(
-                                  onPressed: () async {
-                                    if (!roleCan(
-                                      ref.read(currentUserProvider)?.role,
-                                      Permission.manageShopSettings,
-                                    )) {
-                                      return;
-                                    }
-                                    final list = expandTableRange(
-                                      _localCtrl.text,
-                                    );
-                                    if (list.isEmpty) return;
-                                    await RestaurantSettings.saveLocal(list);
-                                    ref.invalidate(restaurantModeProvider);
-                                    await _load();
-                                  },
+                                  onPressed: _setupBusy ? null : _createTables,
                                   child: Text(t.tr('save')),
                                 ),
                               ],
@@ -441,6 +563,34 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                   else
                     TableFloorPlan(
                       tables: all,
+                      interactive: true,
+                      editorSession: ref.watch(currentUserProvider),
+                      visits:
+                          identical(
+                                    _statusActor,
+                                    ref.watch(currentUserProvider),
+                                  ) &&
+                                  !_visitsFailed
+                              ? _visits
+                              : const {},
+                      visitsKnown:
+                          identical(
+                            _statusActor,
+                            ref.watch(currentUserProvider),
+                          ) &&
+                          !_visitsFailed,
+                      onVisit:
+                          identical(
+                                    _statusActor,
+                                    ref.watch(currentUserProvider),
+                                  ) &&
+                                  !_visitsFailed &&
+                                  roleCan(
+                                    ref.watch(currentUserProvider)?.role,
+                                    Permission.sell,
+                                  )
+                              ? _reviewVisit
+                              : null,
                       canEdit: canEditLayout,
                       positions: _positions,
                       onSave: (positions) async {
@@ -452,6 +602,35 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                         }
                         await RestaurantFloorPlan.save(positions);
                         if (mounted) setState(() => _positions = positions);
+                      },
+                      onSaveConfiguration: (
+                        names,
+                        positions,
+                        expectedNames,
+                        expectedPositions,
+                      ) async {
+                        final actor = layoutActor;
+                        if (actor == null ||
+                            !identical(actor, ref.read(currentUserProvider))) {
+                          throw StateError('Floor permission required');
+                        }
+                        await RestaurantFloorService(
+                          AppDatabase.instance.db,
+                          authorize:
+                              () =>
+                                  mounted &&
+                                  identical(
+                                    actor,
+                                    ref.read(currentUserProvider),
+                                  ),
+                        ).saveConfiguration(
+                          actorId: actor.id,
+                          tables: names,
+                          expectedTables: expectedNames,
+                          positions: positions,
+                          expectedPositions: expectedPositions,
+                        );
+                        await _load();
                       },
                       onOpen: _openTable,
                       busyTables: _open.keys.toSet(),
@@ -486,7 +665,9 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                       tableDetails: (table) {
                         final tab = _open[table];
                         return tab == null
-                            ? t.tr('tablesFree')
+                            ? (t.locale.languageCode == 'ar'
+                                ? 'لا توجد فاتورة مفتوحة'
+                                : 'No open bill')
                             : '${money(tab.total)} · ${_ago(tab.openedAt, t)}';
                       },
                       labels: {

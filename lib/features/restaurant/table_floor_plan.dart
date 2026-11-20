@@ -2,8 +2,22 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:cave_restaurants/core/services/restaurant_floor_plan.dart';
+import 'package:cave_restaurants/core/services/restaurant_floor_service.dart';
+import 'package:cave_restaurants/core/services/table_tab_service.dart'
+    show expandTableRange;
 
-/// Offline layout editor. Table activation is delegated to the existing till.
+import 'table_layout_dialog.dart';
+import 'table_visit_dialog.dart';
+
+typedef SaveFloorConfiguration =
+    Future<void> Function(
+      List<String> tables,
+      Map<String, TablePosition> positions,
+      List<String> expectedTables,
+      Map<String, TablePosition> expectedPositions,
+    );
+
+/// Offline floor editor. Financial operations stay in the existing till.
 class TableFloorPlan extends StatefulWidget {
   const TableFloorPlan({
     super.key,
@@ -19,36 +33,54 @@ class TableFloorPlan extends StatefulWidget {
     this.onStatus,
     this.attentionTables = const {},
     this.readyTables = const {},
+    this.interactive = false,
+    this.onSaveConfiguration,
+    this.visits = const {},
+    this.onVisit,
+    this.visitsKnown = true,
+    this.editorSession,
   });
-  final bool canEdit;
-  final Set<String> attentionTables, readyTables;
+  final Object? editorSession;
+  final bool canEdit, interactive, visitsKnown;
+  final Set<String> attentionTables, readyTables, busyTables;
   final String Function(String)? statusDetails;
-  final ValueChanged<String>? onStatus;
+  final ValueChanged<String>? onStatus, onVisit;
   final List<String> tables;
   final Map<String, TablePosition> positions;
+  final Map<String, TableVisit> visits;
   final Future<void> Function(Map<String, TablePosition>) onSave;
+  final SaveFloorConfiguration? onSaveConfiguration;
   final ValueChanged<String> onOpen;
   final String Function(String) tableDetails;
-  final Set<String> busyTables;
   final Map<String, String> labels;
-
   @override
   State<TableFloorPlan> createState() => _TableFloorPlanState();
 }
 
 class _TableFloorPlanState extends State<TableFloorPlan> {
-  bool _editing = false;
-  bool _saving = false;
-  bool _failed = false;
-  Map<String, TablePosition> _draft = {};
+  bool _editing = false, _saving = false, _failed = false;
+  Map<String, TablePosition> _draft = {}, _basePositions = {};
+  List<String> _draftTables = [], _baseTables = [];
+  String _zone = '';
+  final _camera = TransformationController();
+  Size? _roomSize, _viewSize;
   String label(String key) => widget.labels[key] ?? key;
+  String phrase(String key, String en, String ar) =>
+      widget.labels[key] ??
+      (Directionality.of(context) == TextDirection.rtl ? ar : en);
+  @override
+  void dispose() {
+    _camera.dispose();
+    super.dispose();
+  }
 
   void _edit() {
     if (!widget.canEdit) return;
     setState(() {
+      _basePositions = Map.of(widget.positions);
+      _baseTables = List.of(widget.tables);
       _draft = Map.of(widget.positions);
-      // Materialize defaults once so resizing or table-list changes during edit
-      // cannot silently relocate existing tables. Unknown saved tables survive.
+      _draftTables = List.of(widget.tables);
       for (var i = 0; i < widget.tables.length; i++) {
         _draft.putIfAbsent(
           widget.tables[i],
@@ -57,6 +89,7 @@ class _TableFloorPlanState extends State<TableFloorPlan> {
       }
       _editing = true;
       _failed = false;
+      _zone = '';
     });
   }
 
@@ -64,7 +97,16 @@ class _TableFloorPlanState extends State<TableFloorPlan> {
     if (_saving || !widget.canEdit) return;
     setState(() => _saving = true);
     try {
-      await widget.onSave(Map.of(_draft));
+      if (widget.onSaveConfiguration != null) {
+        await widget.onSaveConfiguration!(
+          List.of(_draftTables),
+          Map.of(_draft),
+          List.of(_baseTables),
+          Map.of(_basePositions),
+        );
+      } else {
+        await widget.onSave(Map.of(_draft));
+      }
       if (mounted) {
         setState(() {
           _editing = false;
@@ -81,21 +123,170 @@ class _TableFloorPlanState extends State<TableFloorPlan> {
   @override
   void didUpdateWidget(covariant TableFloorPlan oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.canEdit && _editing) {
+    if ((!widget.canEdit ||
+            !identical(widget.editorSession, oldWidget.editorSession)) &&
+        _editing) {
       _editing = false;
       _draft = {};
       _failed = false;
     }
   }
 
-  String phrase(String key, String en, String ar) =>
-      widget.labels[key] ??
-      (Directionality.of(context) == TextDirection.rtl ? ar : en);
+  Future<void> _addTables() async {
+    final controller = TextEditingController();
+    String? error;
+    final names = await showDialog<List<String>>(
+      context: context,
+      builder:
+          (dialogContext) => StatefulBuilder(
+            builder:
+                (context, rebuild) => AlertDialog(
+                  title: Text(
+                    phrase('addTables', 'Add tables', 'إضافة طاولات'),
+                  ),
+                  content: SizedBox(
+                    width: 360,
+                    child: TextField(
+                      controller: controller,
+                      autofocus: true,
+                      maxLength: 80,
+                      decoration: InputDecoration(
+                        labelText: phrase(
+                          'tableName',
+                          'Name or range (e.g. 1–12)',
+                          'اسم أو نطاق (مثلاً 1–12)',
+                        ),
+                        errorText: error,
+                      ),
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(label('cancel')),
+                    ),
+                    FilledButton(
+                      onPressed: () {
+                        final values = expandTableRange(controller.text);
+                        if (values.isEmpty ||
+                            values.any(
+                              (n) =>
+                                  n.length > 80 ||
+                                  n.contains('\u0000') ||
+                                  _draftTables.contains(n),
+                            ) ||
+                            values.length + _draftTables.length > 200) {
+                          rebuild(
+                            () =>
+                                error = phrase(
+                                  'invalidTables',
+                                  'Use unique names; up to 200 tables.',
+                                  'استخدم أسماء فريدة؛ حتى ٢٠٠ طاولة.',
+                                ),
+                          );
+                          return;
+                        }
+                        Navigator.pop(context, values);
+                      },
+                      child: Text(phrase('add', 'Add', 'إضافة')),
+                    ),
+                  ],
+                ),
+          ),
+    );
+    // Dialog disposal can finish after its route animation.
+    WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
+    if (!mounted || !widget.canEdit || !_editing || _saving || names == null) {
+      return;
+    }
+    setState(() {
+      _draftTables.addAll(names);
+      for (final name in names) {
+        _draft[name] = RestaurantFloorPlan.defaultPosition(
+          _draftTables.indexOf(name),
+          _draftTables.length,
+        );
+      }
+    });
+  }
+
+  Future<void> _properties(String name, TablePosition position) async {
+    final next = await showTableLayoutDialog(
+      context,
+      table: name,
+      position: position,
+      canArchive:
+          widget.visitsKnown &&
+          !widget.busyTables.contains(name) &&
+          (widget.visits[name]?.kind ?? TableVisitKind.available) ==
+              TableVisitKind.available,
+    );
+    if (mounted && widget.canEdit && _editing && !_saving && next != null) {
+      setState(() => _draft[name] = next);
+    }
+  }
+
+  void _fit({bool initial = false}) {
+    final room = _roomSize, view = _viewSize;
+    if (room == null || view == null) return;
+    // Keep narrow displays readable initially; Fit room is an explicit overview.
+    if (initial && view.width < 700) {
+      _camera.value = Matrix4.identity();
+      return;
+    }
+    final scale = math
+        .min(1.0, math.min(view.width / room.width, view.height / room.height))
+        .clamp(.15, 2.5);
+    _camera.value =
+        Matrix4.identity()
+          ..setTranslationRaw(
+            (view.width - room.width * scale) / 2,
+            (view.height - room.height * scale) / 2,
+            0,
+          )
+          ..multiply(Matrix4.diagonal3Values(scale, scale, 1));
+  }
+
+  void _zoom(double factor) {
+    final view = _viewSize;
+    if (view == null) return;
+    final old = _camera.value.getMaxScaleOnAxis();
+    final next = (old * factor).clamp(.15, 2.5);
+    final center = Offset(view.width / 2, view.height / 2);
+    final scene = _camera.toScene(center);
+    _camera.value =
+        Matrix4.identity()
+          ..setTranslationRaw(
+            center.dx - scene.dx * next,
+            center.dy - scene.dy * next,
+            0,
+          )
+          ..multiply(Matrix4.diagonal3Values(next, next, 1));
+  }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final contentDirection = Directionality.of(context);
+    final direction = Directionality.of(context);
+    final positions = _editing ? _draft : widget.positions;
+    final tables = _editing ? _draftTables : widget.tables;
+    final zones =
+        {
+            for (final p in positions.values)
+              if (p.zone.isNotEmpty) p.zone,
+          }.toList()
+          ..sort();
+    if (_zone.isNotEmpty && !zones.contains(_zone)) _zone = '';
+    final visible =
+        tables
+            .where(
+              (n) =>
+                  (_editing ||
+                      !(positions[n]?.archived ?? false) ||
+                      widget.busyTables.contains(n)) &&
+                  (_zone.isEmpty || (positions[n]?.zone ?? '') == _zone),
+            )
+            .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -113,7 +304,7 @@ class _TableFloorPlanState extends State<TableFloorPlan> {
             if (!_editing && widget.canEdit)
               OutlinedButton.icon(
                 onPressed: _edit,
-                icon: const Icon(Icons.edit_location_alt_outlined),
+                icon: const Icon(Icons.edit_outlined),
                 label: Text(label('edit')),
               )
             else if (_editing && widget.canEdit) ...[
@@ -132,6 +323,14 @@ class _TableFloorPlanState extends State<TableFloorPlan> {
                         }),
                 child: Text(label('cancel')),
               ),
+              if (widget.onSaveConfiguration != null)
+                OutlinedButton.icon(
+                  onPressed: _saving ? null : _addTables,
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text(
+                    phrase('addTables', 'Add tables', 'إضافة طاولات'),
+                  ),
+                ),
             ],
           ],
         ),
@@ -165,8 +364,73 @@ class _TableFloorPlanState extends State<TableFloorPlan> {
               color: cs.error,
               text: phrase('attention', 'Staff attention', 'طلب انتباه مسجّل'),
             ),
+            if (widget.onVisit != null) ...[
+              _Legend(
+                icon: Icons.event_seat_outlined,
+                color: cs.secondary,
+                text: phrase('reserved', 'Reserved', 'محجوزة'),
+              ),
+              _Legend(
+                icon: Icons.groups_outlined,
+                color: cs.primary,
+                text: phrase('seated', 'Guests seated', 'ضيوف جالسون'),
+              ),
+              _Legend(
+                icon: Icons.cleaning_services_outlined,
+                color: cs.tertiary,
+                text: phrase('cleaning', 'Needs cleaning', 'تحتاج تنظيفاً'),
+              ),
+            ],
           ],
         ),
+        if (widget.interactive)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                IconButton(
+                  tooltip: phrase('zoomOut', 'Zoom out', 'تصغير'),
+                  onPressed: () => _zoom(1 / 1.2),
+                  icon: const Icon(Icons.remove),
+                ),
+                IconButton(
+                  tooltip: phrase('zoomIn', 'Zoom in', 'تكبير'),
+                  onPressed: () => _zoom(1.2),
+                  icon: const Icon(Icons.add),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _fit,
+                  icon: const Icon(Icons.fit_screen_outlined),
+                  label: Text(phrase('fit', 'Fit room', 'احتواء الصالة')),
+                ),
+                ValueListenableBuilder<Matrix4>(
+                  valueListenable: _camera,
+                  builder:
+                      (_, matrix, child) => Text(
+                        '${(matrix.getMaxScaleOnAxis() * 100).round()}%',
+                      ),
+                ),
+                if (zones.isNotEmpty)
+                  DropdownButton<String>(
+                    value: _zone,
+                    onChanged: (value) => setState(() => _zone = value!),
+                    items: [
+                      DropdownMenuItem(
+                        value: '',
+                        child: Text(
+                          phrase('allZones', 'All rooms', 'كل الغرف'),
+                        ),
+                      ),
+                      for (final zone in zones)
+                        DropdownMenuItem(value: zone, child: Text(zone)),
+                    ],
+                  ),
+              ],
+            ),
+          ),
         if (_failed)
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -184,314 +448,412 @@ class _TableFloorPlanState extends State<TableFloorPlan> {
               1.0,
               MediaQuery.textScalerOf(context).scale(20) / 20,
             );
-            // Furniture has its own footprint; larger text grows the entire room,
-            // never flips physical coordinates in an RTL interface.
             final tileWidth = 208.0 + (scale - 1) * 96;
             final furnitureHeight = 166.0 + (scale - 1) * 64;
             final tileHeight =
                 furnitureHeight +
-                (widget.statusDetails == null ? 70 : 186) * scale;
+                (widget.statusDetails == null ? 70 : 186) * scale +
+                (widget.onVisit == null ? 0 : 64 * scale) +
+                (positions.values.any(
+                      (p) => p.zone.isNotEmpty || p.seats > 0 || p.archived,
+                    )
+                    ? 48 * scale
+                    : 0) +
+                (_editing && widget.onSaveConfiguration != null
+                    ? 62 * scale
+                    : 0);
             const margin = 32.0;
             final width = math.max(
               tileWidth * 4 + 96 + margin * 2,
               constraints.maxWidth,
             );
-            final rows = math.max(1, (widget.tables.length / 4).ceil());
+            final rows = math.max(1, (tables.length / 4).ceil());
             final height =
                 rows * tileHeight + (rows - 1) * 48 + margin * 2 + 96;
-            final dx = width - tileWidth - margin * 2;
-            final dy = height - tileHeight - margin * 2;
+            final dx = width - tileWidth - margin * 2,
+                dy = height - tileHeight - margin * 2;
+            final room = SizedBox(
+              width: width,
+              height: height,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: CustomPaint(
+                  painter: _RoomFloorPainter(cs, _editing),
+                  child: Stack(
+                    children: [
+                      for (final name in visible)
+                        () {
+                          final position =
+                              (positions[name] ??
+                                      RestaurantFloorPlan.defaultPosition(
+                                        tables.indexOf(name),
+                                        tables.length,
+                                      ))
+                                  .clamped();
+                          final attention = widget.attentionTables.contains(
+                                name,
+                              ),
+                              ready = widget.readyTables.contains(name),
+                              busy = widget.busyTables.contains(name);
+                          final visit =
+                              widget.visits[name] ?? const TableVisit();
+                          final accent =
+                              attention
+                                  ? cs.error
+                                  : ready
+                                  ? cs.tertiary
+                                  : busy
+                                  ? cs.primary
+                                  : switch (visit.kind) {
+                                    TableVisitKind.reserved => cs.secondary,
+                                    TableVisitKind.seated => cs.primary,
+                                    TableVisitKind.cleaning => cs.tertiary,
+                                    TableVisitKind.available => cs.outline,
+                                  };
+                          final tint =
+                              attention
+                                  ? cs.errorContainer
+                                  : ready
+                                  ? cs.tertiaryContainer
+                                  : busy
+                                  ? cs.primaryContainer
+                                  : switch (visit.kind) {
+                                    TableVisitKind.reserved =>
+                                      cs.secondaryContainer,
+                                    TableVisitKind.seated =>
+                                      cs.primaryContainer,
+                                    TableVisitKind.cleaning =>
+                                      cs.tertiaryContainer,
+                                    TableVisitKind.available =>
+                                      cs.surfaceContainerLow,
+                                  };
+                          final icon =
+                              attention
+                                  ? Icons.notifications_active_outlined
+                                  : ready
+                                  ? Icons.restaurant_rounded
+                                  : busy
+                                  ? Icons.receipt_long_outlined
+                                  : visitIcon(visit.kind);
+                          final ar = direction == TextDirection.rtl;
+                          final metadata = [
+                            if (position.zone.isNotEmpty) position.zone,
+                            if (position.seats > 0)
+                              ar
+                                  ? '${position.seats} مقاعد'
+                                  : '${position.seats} seats',
+                            if (position.archived) ar ? 'مؤرشفة' : 'Archived',
+                          ].join(' · ');
+                          return Positioned(
+                            left: margin + position.x * dx,
+                            top: margin + position.y * dy,
+                            width: tileWidth,
+                            height: tileHeight,
+                            child: Draggable<String>(
+                              key: ValueKey('floor-table-$name'),
+                              data: name,
+                              maxSimultaneousDrags:
+                                  _editing && !_saving && widget.canEdit
+                                      ? 1
+                                      : 0,
+                              hitTestBehavior: HitTestBehavior.opaque,
+                              feedback: const SizedBox.shrink(),
+                              onDragUpdate: (event) {
+                                if (!_editing || _saving || !widget.canEdit) {
+                                  return;
+                                }
+                                final zoom =
+                                    widget.interactive
+                                        ? _camera.value.getMaxScaleOnAxis()
+                                        : 1;
+                                setState(
+                                  () =>
+                                      _draft[name] =
+                                          (_draft[name] ?? position)
+                                              .copyWith(
+                                                x:
+                                                    (_draft[name] ?? position)
+                                                        .x +
+                                                    event.delta.dx / dx / zoom,
+                                                y:
+                                                    dy == 0
+                                                        ? position.y
+                                                        : (_draft[name] ??
+                                                                    position)
+                                                                .y +
+                                                            event.delta.dy /
+                                                                dy /
+                                                                zoom,
+                                              )
+                                              .clamped(),
+                                );
+                              },
+                              child: Directionality(
+                                textDirection: direction,
+                                child: Column(
+                                  children: [
+                                    SizedBox(
+                                      height: furnitureHeight,
+                                      child: Transform.scale(
+                                        scale: position.size,
+                                        child: Stack(
+                                          alignment: Alignment.center,
+                                          children: [
+                                            Positioned.fill(
+                                              child: ExcludeSemantics(
+                                                child: IgnorePointer(
+                                                  child: CustomPaint(
+                                                    painter: _ChairsPainter(
+                                                      cs,
+                                                      accent,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            Positioned(
+                                              left:
+                                                  position.shape == 'rectangle'
+                                                      ? 33
+                                                      : 48,
+                                              right:
+                                                  position.shape == 'rectangle'
+                                                      ? 33
+                                                      : 48,
+                                              top: 25,
+                                              bottom: 25,
+                                              child: Material(
+                                                color:
+                                                    position.archived
+                                                        ? cs.surfaceContainerHighest
+                                                        : tint,
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                        position.shape ==
+                                                                'round'
+                                                            ? 100
+                                                            : position.shape ==
+                                                                'square'
+                                                            ? 12
+                                                            : 27,
+                                                      ),
+                                                  side: BorderSide(
+                                                    color: accent.withValues(
+                                                      alpha: .75,
+                                                    ),
+                                                    width: 1.5,
+                                                  ),
+                                                ),
+                                                clipBehavior: Clip.antiAlias,
+                                                child: InkWell(
+                                                  onTap:
+                                                      _editing
+                                                          ? null
+                                                          : () => widget.onOpen(
+                                                            name,
+                                                          ),
+                                                  child: Semantics(
+                                                    button: !_editing,
+                                                    label:
+                                                        '${label('table')} $name, ${widget.tableDetails(name)}, ${widget.statusDetails?.call(name) ?? ''}${metadata.isEmpty ? '' : ', $metadata'}',
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                            10,
+                                                          ),
+                                                      child: Column(
+                                                        mainAxisAlignment:
+                                                            MainAxisAlignment
+                                                                .center,
+                                                        children: [
+                                                          Icon(
+                                                            _editing
+                                                                ? Icons
+                                                                    .open_with_rounded
+                                                                : icon,
+                                                            color: accent,
+                                                            size: 20,
+                                                          ),
+                                                          const SizedBox(
+                                                            height: 6,
+                                                          ),
+                                                          Tooltip(
+                                                            message:
+                                                                '${label('table')} $name',
+                                                            child: Text(
+                                                              name,
+                                                              maxLines: 2,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              textAlign:
+                                                                  TextAlign
+                                                                      .center,
+                                                              style: TextStyle(
+                                                                fontSize: 22,
+                                                                height: 1.05,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w800,
+                                                                color:
+                                                                    cs.onSurface,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    if (metadata.isNotEmpty)
+                                      Text(
+                                        metadata,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style:
+                                            Theme.of(
+                                              context,
+                                            ).textTheme.labelMedium,
+                                      ),
+                                    Text(
+                                      widget.tableDetails(name),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.labelLarge?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    if (!widget.visitsKnown)
+                                      Text(
+                                        phrase(
+                                          'unknownAvailability',
+                                          'Availability unknown',
+                                          'إتاحة الطاولة غير معروفة',
+                                        ),
+                                        style: TextStyle(color: cs.error),
+                                      ),
+                                    if (widget.statusDetails != null) ...[
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        widget.statusDetails!(name),
+                                        maxLines: 3,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.labelMedium?.copyWith(
+                                          color: cs.onSurfaceVariant,
+                                        ),
+                                      ),
+                                      if (!_editing && widget.onStatus != null)
+                                        TextButton.icon(
+                                          onPressed:
+                                              () => widget.onStatus!(name),
+                                          icon: const Icon(
+                                            Icons.tune_rounded,
+                                            size: 16,
+                                          ),
+                                          style: TextButton.styleFrom(
+                                            minimumSize: const Size(48, 44),
+                                            backgroundColor: cs.surface
+                                                .withValues(alpha: .85),
+                                          ),
+                                          label: Text(label('status')),
+                                        ),
+                                    ],
+                                    if (!_editing &&
+                                        widget.onVisit != null &&
+                                        !position.archived)
+                                      TextButton.icon(
+                                        key: ValueKey('floor-visit-$name'),
+                                        onPressed: () => widget.onVisit!(name),
+                                        icon: Icon(
+                                          visitIcon(visit.kind),
+                                          size: 16,
+                                        ),
+                                        label: Text(
+                                          '${visitLabel(visit.kind, ar)}${visit.partySize > 0 ? ' · ${visit.partySize}' : ''}',
+                                        ),
+                                      ),
+                                    if (_editing &&
+                                        widget.onSaveConfiguration != null)
+                                      OutlinedButton.icon(
+                                        key: ValueKey('floor-properties-$name'),
+                                        onPressed:
+                                            _saving
+                                                ? null
+                                                : () =>
+                                                    _properties(name, position),
+                                        icon: const Icon(
+                                          Icons.settings_outlined,
+                                          size: 16,
+                                        ),
+                                        label: Text(
+                                          phrase(
+                                            'properties',
+                                            'Table settings',
+                                            'إعدادات الطاولة',
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }(),
+                    ],
+                  ),
+                ),
+              ),
+            );
+            if (!widget.interactive) {
+              return Directionality(
+                textDirection: TextDirection.ltr,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: room,
+                ),
+              );
+            }
+            final roomSize = Size(width, height),
+                viewSize = Size(constraints.maxWidth, math.min(height, 640));
+            if (_roomSize != roomSize || _viewSize != viewSize) {
+              _roomSize = roomSize;
+              _viewSize = viewSize;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _fit(initial: true);
+              });
+            }
             return Directionality(
               textDirection: TextDirection.ltr,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SizedBox(
-                  width: width,
-                  height: height,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
-                    child: CustomPaint(
-                      painter: _RoomFloorPainter(cs, _editing),
-                      child: Stack(
-                        children: [
-                          for (
-                            var index = 0;
-                            index < widget.tables.length;
-                            index++
-                          )
-                            () {
-                              final name = widget.tables[index];
-                              final position =
-                                  ((_editing
-                                              ? _draft
-                                              : widget.positions)[name] ??
-                                          RestaurantFloorPlan.defaultPosition(
-                                            index,
-                                            widget.tables.length,
-                                          ))
-                                      .clamped();
-                              final attention = widget.attentionTables.contains(
-                                name,
-                              );
-                              final ready = widget.readyTables.contains(name);
-                              final busy = widget.busyTables.contains(name);
-                              final accent =
-                                  attention
-                                      ? cs.error
-                                      : ready
-                                      ? cs.tertiary
-                                      : busy
-                                      ? cs.primary
-                                      : cs.outline;
-                              final tint =
-                                  attention
-                                      ? cs.errorContainer
-                                      : ready
-                                      ? cs.tertiaryContainer
-                                      : busy
-                                      ? cs.primaryContainer
-                                      : cs.surfaceContainerLow;
-                              final ink =
-                                  attention
-                                      ? cs.onErrorContainer
-                                      : ready
-                                      ? cs.onTertiaryContainer
-                                      : busy
-                                      ? cs.onPrimaryContainer
-                                      : cs.onSurface;
-                              final icon =
-                                  attention
-                                      ? Icons.notifications_active_outlined
-                                      : ready
-                                      ? Icons.restaurant_rounded
-                                      : busy
-                                      ? Icons.receipt_long_outlined
-                                      : Icons.circle_outlined;
-                              return Positioned(
-                                left: margin + position.x * dx,
-                                top: margin + position.y * dy,
-                                width: tileWidth,
-                                height: tileHeight,
-                                child: Draggable<String>(
-                                  key: ValueKey('floor-table-$name'),
-                                  data: name,
-                                  maxSimultaneousDrags:
-                                      _editing && !_saving && widget.canEdit
-                                          ? 1
-                                          : 0,
-                                  hitTestBehavior: HitTestBehavior.opaque,
-                                  // The table itself stays in place and follows saved normalized
-                                  // coordinates; a hidden drag avatar wins over canvas scrolling.
-                                  feedback: const SizedBox.shrink(),
-                                  onDragUpdate: (event) {
-                                    if (!_editing ||
-                                        _saving ||
-                                        !widget.canEdit) {
-                                      return;
-                                    }
-                                    setState(() {
-                                      final current = _draft[name] ?? position;
-                                      _draft[name] =
-                                          TablePosition(
-                                            current.x + event.delta.dx / dx,
-                                            dy == 0
-                                                ? current.y
-                                                : current.y +
-                                                    event.delta.dy / dy,
-                                          ).clamped();
-                                    });
-                                  },
-                                  child: Directionality(
-                                    textDirection: contentDirection,
-                                    child: Column(
-                                      children: [
-                                        SizedBox(
-                                          height: furnitureHeight,
-                                          child: Stack(
-                                            alignment: Alignment.center,
-                                            children: [
-                                              // Decorative chair silhouettes do not represent a capacity
-                                              // or seating assignment. They are excluded from semantics.
-                                              Positioned.fill(
-                                                child: ExcludeSemantics(
-                                                  child: IgnorePointer(
-                                                    child: CustomPaint(
-                                                      painter: _ChairsPainter(
-                                                        cs,
-                                                        accent,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                              Positioned(
-                                                left: 33,
-                                                right: 33,
-                                                top: 25,
-                                                bottom: 25,
-                                                child: DecoratedBox(
-                                                  decoration: BoxDecoration(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          27,
-                                                        ),
-                                                    boxShadow: [
-                                                      BoxShadow(
-                                                        color: cs.shadow
-                                                            .withValues(
-                                                              alpha: .12,
-                                                            ),
-                                                        blurRadius: 12,
-                                                        offset: const Offset(
-                                                          0,
-                                                          7,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                  child: Material(
-                                                    color: tint,
-                                                    shape: RoundedRectangleBorder(
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            27,
-                                                          ),
-                                                      side: BorderSide(
-                                                        color: accent
-                                                            .withValues(
-                                                              alpha: .75,
-                                                            ),
-                                                        width: 1.5,
-                                                      ),
-                                                    ),
-                                                    clipBehavior:
-                                                        Clip.antiAlias,
-                                                    child: InkWell(
-                                                      onTap:
-                                                          _editing
-                                                              ? null
-                                                              : () => widget
-                                                                  .onOpen(name),
-                                                      child: Semantics(
-                                                        button: !_editing,
-                                                        label:
-                                                            '${label('table')} $name, ${widget.tableDetails(name)}, ${widget.statusDetails?.call(name) ?? ''}',
-                                                        child: Padding(
-                                                          padding:
-                                                              const EdgeInsets.all(
-                                                                10,
-                                                              ),
-                                                          child: Column(
-                                                            mainAxisAlignment:
-                                                                MainAxisAlignment
-                                                                    .center,
-                                                            children: [
-                                                              Icon(
-                                                                _editing
-                                                                    ? Icons
-                                                                        .open_with_rounded
-                                                                    : icon,
-                                                                color: accent,
-                                                                size: 20,
-                                                              ),
-                                                              const SizedBox(
-                                                                height: 6,
-                                                              ),
-                                                              Tooltip(
-                                                                message:
-                                                                    '${label('table')} $name',
-                                                                child: Text(
-                                                                  name,
-                                                                  maxLines: 2,
-                                                                  overflow:
-                                                                      TextOverflow
-                                                                          .ellipsis,
-                                                                  textAlign:
-                                                                      TextAlign
-                                                                          .center,
-                                                                  style: TextStyle(
-                                                                    fontSize:
-                                                                        22,
-                                                                    height:
-                                                                        1.05,
-                                                                    fontWeight:
-                                                                        FontWeight
-                                                                            .w800,
-                                                                    color: ink,
-                                                                  ),
-                                                                ),
-                                                              ),
-                                                            ],
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          widget.tableDetails(name),
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          textAlign: TextAlign.center,
-                                          style: Theme.of(
-                                            context,
-                                          ).textTheme.labelLarge?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        if (widget.statusDetails != null) ...[
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            widget.statusDetails!(name),
-                                            maxLines: 3,
-                                            overflow: TextOverflow.ellipsis,
-                                            textAlign: TextAlign.center,
-                                            style: Theme.of(
-                                              context,
-                                            ).textTheme.labelMedium?.copyWith(
-                                              color: cs.onSurfaceVariant,
-                                            ),
-                                          ),
-                                          if (!_editing &&
-                                              widget.onStatus != null)
-                                            Padding(
-                                              padding: const EdgeInsets.only(
-                                                top: 6,
-                                              ),
-                                              child: TextButton.icon(
-                                                onPressed:
-                                                    () =>
-                                                        widget.onStatus!(name),
-                                                icon: const Icon(
-                                                  Icons.tune_rounded,
-                                                  size: 16,
-                                                ),
-                                                style: TextButton.styleFrom(
-                                                  minimumSize: const Size(
-                                                    48,
-                                                    44,
-                                                  ),
-                                                  backgroundColor: cs.surface
-                                                      .withValues(alpha: .85),
-                                                ),
-                                                label: Text(label('status')),
-                                              ),
-                                            ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }(),
-                        ],
-                      ),
-                    ),
+              child: SizedBox(
+                height: viewSize.height,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: InteractiveViewer(
+                    key: const ValueKey('floor-camera'),
+                    transformationController: _camera,
+                    constrained: false,
+                    minScale: .15,
+                    maxScale: 2.5,
+                    boundaryMargin: const EdgeInsets.all(80),
+                    panEnabled: true,
+                    scaleEnabled: !_editing,
+                    trackpadScrollCausesScale: true,
+                    child: room,
                   ),
                 ),
               ),

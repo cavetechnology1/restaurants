@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_restaurants/core/providers/providers.dart';
@@ -9,6 +10,45 @@ import 'settings_shared.dart';
 /// Checking for a newer version of the app (the App page's Updates tab).
 class AppUpdatesSection extends ConsumerWidget {
   const AppUpdatesSection({super.key});
+
+  Future<void> _verifyInstaller(
+    BuildContext context,
+    WidgetRef ref,
+    UpdateCheckResult release,
+  ) async {
+    final t = AppLocalizations.of(context);
+    final picked = await FilePicker.platform.pickFiles(allowMultiple: false);
+    final path = picked?.files.single.path;
+    if (path == null) return;
+    final matches = await ref
+        .read(updateServiceProvider)
+        .verifyInstallerFile(path, release);
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(
+              t.tr(
+                matches ? 'updateInstallerMatches' : 'updateInstallerMismatch',
+              ),
+            ),
+            content: Text(
+              t.tr(
+                matches
+                    ? 'updateInstallerMatchesDesc'
+                    : 'updateInstallerMismatchDesc',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(t.tr('close')),
+              ),
+            ],
+          ),
+    );
+  }
 
   Future<void> _checkForUpdates(BuildContext context, WidgetRef ref) async {
     final t = AppLocalizations.of(context);
@@ -48,9 +88,11 @@ class AppUpdatesSection extends ConsumerWidget {
     };
 
     final details = <String>[
-      '${t.tr('currentVersion')}: ${result.currentVersion}',
+      '${t.tr('currentVersion')}: \u2066${result.currentVersion}\u2069',
+      if (result.channel != null)
+        '${t.tr('updateReleaseChannel')}: ${t.tr(result.channel == 'beta' ? 'updateChannelBeta' : 'updateChannelStable')}',
       if ((result.latestVersion ?? '').isNotEmpty)
-        '${t.tr('latestVersion')}: ${result.latestVersion}',
+        '${t.tr('latestVersion')}: \u2066${result.latestVersion}\u2069',
       if ((result.releaseNotes ?? '').isNotEmpty) '',
       if ((result.releaseNotes ?? '').isNotEmpty)
         '${t.tr('releaseNotes')}:\n${result.releaseNotes}',
@@ -64,8 +106,17 @@ class AppUpdatesSection extends ConsumerWidget {
       builder:
           (ctx) => AlertDialog(
             title: Text(title),
-            content: SizedBox(width: 420, child: Text(details)),
+            content: SizedBox(
+              width: 420,
+              child: SingleChildScrollView(child: Text(details)),
+            ),
             actions: [
+              if (result.artifactSha256 != null && result.hasUpdate)
+                TextButton.icon(
+                  onPressed: () => _verifyInstaller(ctx, ref, result),
+                  icon: const Icon(Icons.verified_outlined),
+                  label: Text(t.tr('updateVerifyInstaller')),
+                ),
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
                 child: Text(t.tr('close')),
@@ -75,7 +126,6 @@ class AppUpdatesSection extends ConsumerWidget {
                   onPressed: () async {
                     final uri = Uri.parse(result.downloadUrl!);
                     await launchUrl(uri, mode: LaunchMode.externalApplication);
-                    if (ctx.mounted) Navigator.pop(ctx);
                   },
                   icon: const Icon(Icons.system_update_alt),
                   label: Text(t.tr('downloadUpdate')),
@@ -99,18 +149,35 @@ class AppUpdatesSection extends ConsumerWidget {
             subtitle: t.tr(
               isConfigured ? 'appUpdatesDesc' : 'appUpdatesUnavailableDesc',
             ),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: OutlinedButton.icon(
-                onPressed:
-                    isConfigured ? () => _checkForUpdates(context, ref) : null,
-                icon: const Icon(Icons.system_update_alt),
-                label: Text(
-                  t.tr(
-                    isConfigured ? 'checkForUpdates' : 'appUpdatesUnavailable',
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed:
+                      isConfigured
+                          ? () => _checkForUpdates(context, ref)
+                          : null,
+                  icon: const Icon(Icons.system_update_alt),
+                  label: Text(
+                    t.tr(
+                      isConfigured
+                          ? 'checkForUpdates'
+                          : 'appUpdatesUnavailable',
+                    ),
                   ),
                 ),
-              ),
+                if (UpdateService.downloadsPage != null)
+                  TextButton.icon(
+                    onPressed:
+                        () => launchUrl(
+                          Uri.parse(UpdateService.downloadsPage!),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                    icon: const Icon(Icons.open_in_new),
+                    label: Text(t.tr('updateDownloadsPage')),
+                  ),
+              ],
             ),
           ),
         ),

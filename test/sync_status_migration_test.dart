@@ -76,6 +76,20 @@ void main() {
                 name_ar TEXT
               )
             ''');
+            // The real v11 database also had receipt items.
+            // Preserve that schema prerequisite for later index migrations.
+            await db.execute('''
+              CREATE TABLE order_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_id INTEGER NOT NULL,
+                product_id INTEGER NOT NULL,
+                product_name TEXT NOT NULL,
+                qty REAL NOT NULL,
+                unit_price REAL NOT NULL,
+                discount REAL NOT NULL DEFAULT 0,
+                line_total REAL NOT NULL
+              )
+            ''');
             await db.execute('''
               CREATE TABLE categories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
