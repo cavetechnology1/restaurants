@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:cave_restaurants/core/database/app_database.dart';
 import 'package:cave_restaurants/core/models/entities.dart';
@@ -223,6 +224,53 @@ void main() {
         archived.rows.map((row) => row.order.receiptNumber),
         contains('HISTORY-512'),
       );
+
+      // A database write can land before the widget refreshes its provider.
+      // Reusing the prior overview must still produce one coherent page.
+      final service = OrderHistoryService();
+      final query = (filter: filter, page: 0, size: 25);
+      Future<OrderHistoryPage> readFromCache(OrderHistoryOverview cached) =>
+          service.page(
+            query,
+            includeArchived: true,
+            userId: cashierAId,
+            cached: cached,
+          );
+      Future<int> writeReceipt(Database connection, String suffix) =>
+          connection.insert('orders', {
+            'receipt_number': 'HISTORY-$suffix',
+            'user_id': cashierAId,
+            'subtotal': 1.001,
+            'total_amount': 1.001,
+            'paid_amount': 1,
+            'due_amount': .001,
+            'currency_code': 'JOD',
+            'currency_decimal_places': 3,
+            'created_at': recorded,
+          });
+
+      await writeReceipt(db, 'same-connection');
+      final updated = await readFromCache(archived.overview);
+      expect(updated.overview.count, 515);
+      expect(updated.overview.currencies.single.total, '515.515');
+      expect(updated.rows.first.order.receiptNumber, 'HISTORY-same-connection');
+
+      final external = await databaseFactoryFfi.openDatabase(
+        db.path,
+        options: OpenDatabaseOptions(singleInstance: false),
+      );
+      try {
+        await writeReceipt(external, 'second-connection');
+        final refreshed = await readFromCache(updated.overview);
+        expect(refreshed.overview.count, 516);
+        expect(refreshed.overview.currencies.single.total, '516.516');
+        expect(
+          refreshed.rows.first.order.receiptNumber,
+          'HISTORY-second-connection',
+        );
+      } finally {
+        await external.close();
+      }
     },
   );
 }

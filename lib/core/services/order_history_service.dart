@@ -15,18 +15,38 @@ typedef OrderHistoryRow =
 typedef OrderHistoryCurrency =
     ({String code, int count, String? total, String? due});
 
+typedef _HistoryScope = ({String where, List<Object> args});
+typedef _HistorySnapshot =
+    ({
+      Database database,
+      int local,
+      int external,
+      OrderHistoryFilter filter,
+      bool includeArchived,
+      int? userId,
+    });
+
 class OrderHistoryOverview {
   const OrderHistoryOverview({
     this.count = 0,
     this.methods = const [],
     this.currencies = const [],
     this.missingCurrency = 0,
-  });
+  }) : _snapshot = null;
+
+  const OrderHistoryOverview._({
+    required this.count,
+    required this.methods,
+    required this.currencies,
+    required this.missingCurrency,
+    required _HistorySnapshot snapshot,
+  }) : _snapshot = snapshot;
 
   final int count;
   final List<String> methods;
   final List<OrderHistoryCurrency> currencies;
   final int missingCurrency;
+  final _HistorySnapshot? _snapshot;
 }
 
 typedef OrderHistoryQuery = ({OrderHistoryFilter filter, int page, int size});
@@ -50,63 +70,146 @@ class OrderHistoryService {
     int? userId,
     bool Function()? isCancelled,
   }) async {
+    final database = AppDatabase.instance.db;
     final scope = _scope(includeArchived: includeArchived, userId: userId);
-    return AppDatabase.instance.db.transaction((txn) async {
-      final methods = await txn.rawQuery(
-        'SELECT DISTINCT o.payment_method FROM orders o '
-        "WHERE ${scope.where} AND o.payment_method <> '' ORDER BY o.payment_method",
-        scope.args,
+    return database.transaction((txn) async {
+      final snapshot = await _snapshot(
+        database,
+        txn,
+        filter,
+        includeArchived,
+        userId,
       );
-      final currencies = <String, _HistoryCurrencyTotals>{};
-      var count = 0;
-      var missingCurrency = 0;
-      // A summary covers all matching receipts. Materialize each bounded
-      // batch only as it is read, using the same rules as the visible rows.
-      await for (final row in _matchingRows(txn, filter, scope, isCancelled)) {
-        count++;
-        final currency = row['currency_code'] as String;
-        if (currency.trim().isEmpty) {
-          missingCurrency++;
-        } else {
-          final places = row['currency_decimal_places'] as int?;
-          (currencies[currency] ??= _HistoryCurrencyTotals(places)).add(
-            places,
-            (row['total_amount'] as num).toDouble(),
-            (row['paid_amount'] as num).toDouble(),
-            (row['due_amount'] as num).toDouble(),
-          );
-        }
-      }
-      return OrderHistoryOverview(
-        count: count,
-        methods:
-            methods.map((row) => row['payment_method'] as String).toList()
-              ..sort(),
-        currencies:
-            currencies.entries
-                .map((entry) => entry.value.summary(entry.key))
-                .toList(),
-        missingCurrency: missingCurrency,
-      );
+      return _overview(txn, snapshot, scope, isCancelled);
     }, exclusive: false);
   }
 
-  Future<List<OrderHistoryRow>> page(
-    OrderHistoryFilter filter, {
+  Future<OrderHistoryPage> page(
+    OrderHistoryQuery query, {
     required bool includeArchived,
-    required int offset,
-    required int size,
+    required OrderHistoryOverview cached,
     int? userId,
     bool Function()? isCancelled,
   }) async {
-    if (offset < 0 || size < 1 || size > 100) {
+    if (query.page < 0 || query.size < 1 || query.size > 100) {
       throw ArgumentError('Invalid order history page');
     }
-    if (isCancelled?.call() == true) return [];
+    final database = AppDatabase.instance.db;
     final scope = _scope(includeArchived: includeArchived, userId: userId);
+    return database.transaction((txn) async {
+      final snapshot = await _snapshot(
+        database,
+        txn,
+        query.filter,
+        includeArchived,
+        userId,
+      );
+      final overview =
+          cached._snapshot == snapshot
+              ? cached
+              : await _overview(txn, snapshot, scope, isCancelled);
+      if (overview.count == 0 || isCancelled?.call() == true) {
+        return (overview: overview, page: 0, rows: const <OrderHistoryRow>[]);
+      }
+      final page = query.page.clamp(0, (overview.count - 1) ~/ query.size);
+      final rows = await _pageRows(
+        txn,
+        query.filter,
+        scope,
+        page * query.size,
+        query.size,
+        isCancelled,
+      );
+      return (overview: overview, page: page, rows: rows);
+    }, exclusive: false);
+  }
+
+  Future<_HistorySnapshot> _snapshot(
+    Database database,
+    Transaction txn,
+    OrderHistoryFilter filter,
+    bool includeArchived,
+    int? userId,
+  ) async {
+    // sqflite uses BEGIN IMMEDIATE here, keeping the snapshot and the page
+    // consistent. The connection identity also fences a closed/reopened DB.
+    final counters =
+        (await txn.rawQuery(
+          'SELECT total_changes() AS local_changes, data_version FROM pragma_data_version',
+        )).single;
+    return (
+      database: database,
+      local: counters['local_changes'] as int,
+      external: counters['data_version'] as int,
+      filter: filter,
+      includeArchived: includeArchived,
+      userId: userId,
+    );
+  }
+
+  Future<OrderHistoryOverview> _overview(
+    Transaction txn,
+    _HistorySnapshot snapshot,
+    _HistoryScope scope,
+    bool Function()? isCancelled,
+  ) async {
+    if (isCancelled?.call() == true) return const OrderHistoryOverview();
+    final methods = await txn.rawQuery(
+      'SELECT DISTINCT o.payment_method FROM orders o '
+      "WHERE ${scope.where} AND o.payment_method <> '' ORDER BY o.payment_method",
+      scope.args,
+    );
+    final currencies = <String, _HistoryCurrencyTotals>{};
+    var count = 0;
+    var missingCurrency = 0;
+    // A summary covers all matching receipts. Materialize each bounded
+    // batch only as it is read, using the same rules as the visible rows.
+    await for (final row in _matchingRows(
+      txn,
+      snapshot.filter,
+      scope,
+      isCancelled,
+    )) {
+      count++;
+      final currency = row['currency_code'] as String;
+      if (currency.trim().isEmpty) {
+        missingCurrency++;
+      } else {
+        final places = row['currency_decimal_places'] as int?;
+        (currencies[currency] ??= _HistoryCurrencyTotals(places)).add(
+          places,
+          (row['total_amount'] as num).toDouble(),
+          (row['paid_amount'] as num).toDouble(),
+          (row['due_amount'] as num).toDouble(),
+        );
+      }
+    }
+    if (isCancelled?.call() == true) return const OrderHistoryOverview();
+    return OrderHistoryOverview._(
+      snapshot: snapshot,
+      count: count,
+      methods:
+          methods.map((row) => row['payment_method'] as String).toList()
+            ..sort(),
+      currencies:
+          currencies.entries
+              .map((entry) => entry.value.summary(entry.key))
+              .toList(),
+      missingCurrency: missingCurrency,
+    );
+  }
+
+  Future<List<OrderHistoryRow>> _pageRows(
+    Transaction txn,
+    OrderHistoryFilter filter,
+    _HistoryScope scope,
+    int offset,
+    int size,
+    bool Function()? isCancelled,
+  ) async {
     if (filter.from == null && filter.search.isEmpty) {
       final paymentFilter = filter.method != 'all';
-      final rows = await AppDatabase.instance.db.rawQuery(
+      final rows = await txn.rawQuery(
         '$_rowQuery WHERE ${scope.where} '
         '${paymentFilter ? 'AND o.payment_method = ? ' : ''}'
         'ORDER BY o.created_at DESC, o.id DESC LIMIT ? OFFSET ?',
@@ -114,28 +217,24 @@ class OrderHistoryService {
       );
       return rows.map((raw) => _readRow(raw, filter)).toList();
     }
-    return AppDatabase.instance.db.transaction((txn) async {
-      final ids = <int>[];
-      var remaining = offset;
-      await for (final row in _matchingRows(txn, filter, scope, isCancelled)) {
-        if (remaining > 0) {
-          remaining--;
-          continue;
-        }
-        ids.add(row['id'] as int);
-        if (ids.length == size) break;
+    final ids = <int>[];
+    var remaining = offset;
+    await for (final row in _matchingRows(txn, filter, scope, isCancelled)) {
+      if (remaining > 0) {
+        remaining--;
+        continue;
       }
-      if (ids.isEmpty || isCancelled?.call() == true) {
-        return <OrderHistoryRow>[];
-      }
-      final placeholders = List.filled(ids.length, '?').join(', ');
-      final rows = await txn.rawQuery(
-        '$_rowQuery WHERE o.id IN ($placeholders) '
-        'ORDER BY o.created_at DESC, o.id DESC',
-        ids,
-      );
-      return rows.map((raw) => _readRow(raw, filter)).toList();
-    }, exclusive: false);
+      ids.add(row['id'] as int);
+      if (ids.length == size) break;
+    }
+    if (ids.isEmpty || isCancelled?.call() == true) return [];
+    final placeholders = List.filled(ids.length, '?').join(', ');
+    final rows = await txn.rawQuery(
+      '$_rowQuery WHERE o.id IN ($placeholders) '
+      'ORDER BY o.created_at DESC, o.id DESC',
+      ids,
+    );
+    return rows.map((raw) => _readRow(raw, filter)).toList();
   }
 
   static const _customersJoin =
@@ -151,10 +250,7 @@ class OrderHistoryService {
     $_customersJoin
   ''';
 
-  ({String where, List<Object> args}) _scope({
-    required bool includeArchived,
-    required int? userId,
-  }) {
+  _HistoryScope _scope({required bool includeArchived, required int? userId}) {
     final conditions = [
       if (!includeArchived) 'o.is_archived = 0',
       if (userId != null) 'o.user_id = ?',
@@ -168,7 +264,7 @@ class OrderHistoryService {
   Stream<Map<String, Object?>> _matchingRows(
     DatabaseExecutor db,
     OrderHistoryFilter filter,
-    ({String where, List<Object> args}) scope,
+    _HistoryScope scope,
     bool Function()? isCancelled,
   ) async* {
     String? beforeDate;

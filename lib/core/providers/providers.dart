@@ -411,9 +411,6 @@ final _orderHistoryOverviewProvider = FutureProvider.autoDispose
 
 final orderHistoryProvider = FutureProvider.autoDispose
     .family<OrderHistoryPage, OrderHistoryQuery>((ref, query) async {
-      if (query.page < 0 || query.size < 1 || query.size > 100) {
-        throw ArgumentError('Invalid order history page');
-      }
       final user = ref.watch(currentUserProvider);
       final includeArchived = ref.watch(includeArchivedOrdersProvider);
       final service = ref.watch(orderHistoryServiceProvider);
@@ -422,19 +419,16 @@ final orderHistoryProvider = FutureProvider.autoDispose
       final overview = await ref.watch(
         _orderHistoryOverviewProvider(query.filter).future,
       );
-      if (cancelled || user == null || overview.count == 0) {
+      if (cancelled || user == null) {
         return (overview: overview, page: 0, rows: const <OrderHistoryRow>[]);
       }
-      final page = query.page.clamp(0, (overview.count - 1) ~/ query.size);
-      final rows = await service.page(
-        query.filter,
+      return service.page(
+        query,
+        cached: overview,
         includeArchived: includeArchived,
         userId: roleCan(user.role, Permission.viewAllOrders) ? null : user.id,
         isCancelled: () => cancelled,
-        offset: page * query.size,
-        size: query.size,
       );
-      return (overview: overview, page: page, rows: rows);
     });
 
 final dueOrdersProvider = FutureProvider<List<OrderEntity>>((ref) async {

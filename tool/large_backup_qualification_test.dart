@@ -132,20 +132,20 @@ void main() {
       expect(overview.currencies.single.total, '${largeOrderCount * 10}.00');
       final pageClock = Stopwatch()..start();
       final newest = await history.page(
-        filter,
+        (filter: filter, page: 0, size: 25),
         includeArchived: false,
-        offset: 0,
-        size: 25,
+        cached: overview,
       );
       final oldest = await history.page(
-        filter,
+        (filter: filter, page: largeOrderCount ~/ 25, size: 25),
         includeArchived: false,
-        offset: largeOrderCount - 25,
-        size: 25,
+        cached: overview,
       );
       pageClock.stop();
-      expect(newest.first.order.receiptNumber, 'STRESS-1');
-      expect(oldest.last.order.receiptNumber, 'STRESS-$largeOrderCount');
+      expect(newest.overview, same(overview));
+      expect(oldest.overview, same(overview));
+      expect(newest.rows.first.order.receiptNumber, 'STRESS-1');
+      expect(oldest.rows.last.order.receiptNumber, 'STRESS-$largeOrderCount');
 
       final exporting = Stopwatch()..start();
       final backupStages = <String>{};
