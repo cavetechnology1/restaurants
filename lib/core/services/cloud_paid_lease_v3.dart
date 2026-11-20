@@ -2,6 +2,12 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart' as hash;
 import 'package:cryptography/cryptography.dart';
 
+const cloudFullOfflineCapability = 'full_offline';
+
+bool supportsCloudPaidFeatures(List<Object?> features) =>
+    features.isEmpty ||
+    (features.length == 1 && features.single == cloudFullOfflineCapability);
+
 Never paidContractError() =>
     throw const FormatException('Invalid signed Cloud paid delivery');
 Map<String, Object?> paidMap(Object? value, String keys) {
@@ -263,9 +269,11 @@ class CloudPaidTrust {
         p['policyRevision'] != policy.revision ||
         p['targetBinding'] != targetBinding ||
         !scope.matches(p) ||
-        p['device'] != device ||
-        p['features'] is! List ||
-        (p['features'] as List).isNotEmpty) {
+        p['device'] != device) {
+      paidContractError();
+    }
+    final features = p['features'];
+    if (features is! List || !supportsCloudPaidFeatures(features)) {
       paidContractError();
     }
     paidDecode(device, maximum: 43, length: 32);
@@ -287,6 +295,7 @@ class CloudPaidTrust {
       expires,
       offline,
       paidInt(cashiers['value']),
+      features.isNotEmpty,
       paidHash((envelope as Map)['payload'] as String),
     );
   }
@@ -333,9 +342,11 @@ class CloudPaidLeaseV3 {
     this.expiresAt,
     this.offlineUntil,
     this.cashiers,
+    this.fullOffline,
     this.payloadDigest,
   );
   final int revision, issuedAt, expiresAt, offlineUntil, cashiers;
+  final bool fullOffline;
   final String payloadDigest;
 }
 

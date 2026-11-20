@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../../core/services/cloud_paid_lease_v3.dart';
 import '../../../core/services/cloud_plan_journey.dart';
 
 /// Caller owns trusted Accounts session wiring. No production gateway is defaulted.
@@ -101,6 +102,7 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
   Future<void> request(CloudCatalogPlan plan) async {
     final j = widget.journey;
     if (widget.readOnly ||
+        plan.syncUnavailable ||
         j == null ||
         !j.connected ||
         j.busy ||
@@ -307,17 +309,14 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
             ),
             const SizedBox(height: 12),
             Text(
-              t(
-                'Free offline • No Cave account required',
-                'مجاني دون اتصال • لا يتطلب حساب كهف',
-              ),
+              t('Local restaurant operations', 'تشغيل المطعم محلياً'),
               style: Theme.of(context).textTheme.titleSmall,
             ),
             const SizedBox(height: 8),
             Text(
               t(
-                'Keep using the local app without signing in. Cloud plans never block free offline operation.',
-                'تابع استخدام التطبيق محلياً دون تسجيل الدخول. خطط السحابة لا تمنع العمل المجاني دون اتصال.',
+                'Tables, the local kitchen and checkout work without a Cave account.',
+                'تعمل الطاولات والمطبخ المحلي والصندوق دون حساب كهف.',
               ),
             ),
             const SizedBox(height: 16),
@@ -444,7 +443,7 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
                                     j.cancellationUncertain)
                         ? null
                         : load,
-                child: Text(t('View online plans', 'عرض الخطط عبر الإنترنت')),
+                child: Text(t('View plans', 'عرض الخطط')),
               ),
               for (final p in j.catalog?.plans ?? <CloudCatalogPlan>[])
                 Padding(
@@ -456,13 +455,44 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
                         p.name,
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
-                      Text(price(p)),
-                      if (p.features.isNotEmpty) Text(p.features.join(' · ')),
-                      for (final limit in p.limits.entries)
+                      if (p.syncUnavailable)
                         Text(
-                          '${limit.key}: ${limit.value} ${p.limitUnits[limit.key]}',
+                          t(
+                            'Planned: local restaurant tools plus data sync when connected.',
+                            'مخطط لها: أدوات تشغيل المطعم محلياً مع مزامنة البيانات عند الاتصال.',
+                          ),
+                        )
+                      else if (p.id == 'offline' &&
+                          p.features.contains(cloudFullOfflineCapability))
+                        Text(
+                          t(
+                            'Lifetime analytics and the listed employee allowance work offline after activation on this computer.',
+                            'تعمل التحليلات الشاملة وعدد الموظفين المحدد دون اتصال بعد التفعيل على هذا الكمبيوتر.',
+                          ),
                         ),
-                      if (!widget.readOnly && !j.commerciallyManaged)
+                      if (p.syncUnavailable)
+                        Text(
+                          t('Sync is in preparation', 'المزامنة قيد الإعداد'),
+                          key: Key('cloud-unavailable-${p.id}'),
+                        )
+                      else ...[
+                        Text(price(p)),
+                        for (final feature in p.features)
+                          if (feature != cloudFullOfflineCapability)
+                            Text(feature),
+                        for (final limit in p.limits.entries)
+                          Text(
+                            limit.key == 'cashiers'
+                                ? t(
+                                  '${limit.value} total employees · primary owner separate',
+                                  '${limit.value} موظفين إجمالاً · المالك الأساسي منفصل',
+                                )
+                                : '${limit.key}: ${limit.value} ${p.limitUnits[limit.key]}',
+                          ),
+                      ],
+                      if (!p.syncUnavailable &&
+                          !widget.readOnly &&
+                          !j.commerciallyManaged)
                         OutlinedButton(
                           key: Key('cloud-request-${p.id}'),
                           onPressed:

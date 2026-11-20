@@ -20,7 +20,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   late SavedDateRange _range;
   RecordedSavedDatePeriod? _period;
   RecordedLeaders? _leaders;
-  bool _loading = true, _failed = false;
+  bool _loading = true, _failed = false, _leadersLocked = false;
   int _generation = 0;
 
   @override
@@ -42,18 +42,25 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     setState(() {
       _loading = true;
       _failed = false;
+      _leadersLocked = false;
       _period = null;
       _leaders = null;
     });
     try {
       final period = await service.recordedSavedDatePeriod(range);
       if (!mounted || generation != _generation) return;
-      // Leaders intentionally retain their existing ALL-TIME scope.
-      final leaders = await service.recordedLeaders();
+      RecordedLeaders? leaders;
+      var leadersLocked = false;
+      try {
+        leaders = await service.recordedLeaders();
+      } on FullOfflineAnalyticsRequired {
+        leadersLocked = true;
+      }
       if (!mounted || generation != _generation) return;
       setState(() {
         _period = period;
         _leaders = leaders;
+        _leadersLocked = leadersLocked;
         _loading = false;
       });
     } catch (_) {
@@ -141,7 +148,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                 onPressed: _load,
                 child: Text(t.tr('retry')),
               ),
-            ] else if (_period != null && _leaders != null) ...[
+            ] else if (_period != null) ...[
               RecordedPeriodPanel(
                 period: _period!.period,
                 savedDates: _period,
@@ -149,7 +156,13 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                 showMethods: true,
               ),
               const SizedBox(height: 24),
-              RecordedLeadersPanel(leaders: _leaders!, prefix: 'analytics'),
+              if (_leaders case final leaders?)
+                RecordedLeadersPanel(leaders: leaders, prefix: 'analytics'),
+              if (_leadersLocked)
+                Text(
+                  t.tr('fullOfflineAnalyticsRequired'),
+                  key: const ValueKey('analytics-full-offline-required'),
+                ),
             ],
           ],
         ),

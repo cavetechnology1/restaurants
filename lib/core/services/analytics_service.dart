@@ -10,8 +10,16 @@ export '../utils/recorded_money_aggregation.dart';
 import 'package:cave_restaurants/core/database/app_database.dart';
 import 'imported_sale_lines.dart';
 
+class FullOfflineAnalyticsRequired implements Exception {
+  const FullOfflineAnalyticsRequired();
+}
+
 /// Provides aggregated analytics queries.
 class AnalyticsService {
+  AnalyticsService({Future<bool> Function()? allowsFullOffline})
+    : _allowsFullOffline = allowsFullOffline;
+
+  final Future<bool> Function()? _allowsFullOffline;
   final _db = AppDatabase.instance;
 
   /// Total orders for a date range.
@@ -195,6 +203,10 @@ class AnalyticsService {
   /// crosses denominations, and incomplete groups are explicitly unranked.
   Future<RecordedLeaders> recordedLeaders({int limit = 10}) async {
     if (limit < 0) throw ArgumentError.value(limit, 'limit');
+    final allowsFullOffline = _allowsFullOffline;
+    if (allowsFullOffline != null && !await allowsFullOffline()) {
+      throw const FullOfflineAnalyticsRequired();
+    }
     return _db.db.transaction((tx) async {
       final financial = await tx.rawQuery(_recordedFinancialQuery);
       final imported = {

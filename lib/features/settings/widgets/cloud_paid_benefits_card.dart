@@ -41,7 +41,7 @@ String _money(CloudCommercialPrice price) {
   return '$grouped${price.exponent == 0 ? '' : '.${digits.substring(split)}'} ${price.currency}';
 }
 
-/// Readable finite capacity only. Mutations independently check the authority.
+/// Readable local benefits. Actions independently check the signed authority.
 class CloudEmployeeAllowanceSummary extends StatelessWidget {
   const CloudEmployeeAllowanceSummary({
     super.key,
@@ -125,6 +125,14 @@ class CloudEmployeeAllowanceSummary extends StatelessWidget {
           ),
         ),
         if (active) ...[
+          if (status.fullOffline)
+            Text(
+              t(
+                'Lifetime analytics is available offline until this computer’s access expires.',
+                'تتوفر التحليلات الشاملة دون اتصال حتى تنتهي صلاحية هذا الكمبيوتر.',
+              ),
+              key: const Key('paid-full-offline-benefits'),
+            ),
           Text(
             t(
               'Online refresh due by: ${_date(context, status.expiresAt)}',
@@ -737,7 +745,7 @@ class _CloudPaidBenefitsCardState extends State<CloudPaidBenefitsCard> {
           subscription.coverageStart != payment.coverageStart ||
           subscription.coverageEnd != payment.coverageEnd ||
           subscription.state != 'active' ||
-          subscription.features.isNotEmpty ||
+          !supportsCloudPaidFeatures(subscription.features) ||
           subscription.limits.keys.toSet().difference({
             'cashiers',
           }).isNotEmpty ||
@@ -776,6 +784,13 @@ class _CloudPaidBenefitsCardState extends State<CloudPaidBenefitsCard> {
           : t('Prepare employee access?', 'إعداد صلاحية الموظفين؟'),
       [
         Text(payment.planName),
+        if (subscription.features.contains(cloudFullOfflineCapability))
+          Text(
+            t(
+              'Includes lifetime analytics with active offline access.',
+              'تتضمن التحليلات الشاملة خلال فترة صلاحية العمل دون اتصال.',
+            ),
+          ),
         Text(_money(payment.price)),
         Text(
           t('Payment request: ${payment.order}', 'طلب الدفع: ${payment.order}'),

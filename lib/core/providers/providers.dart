@@ -1,3 +1,4 @@
+import '../accounts/identity_build_policy.dart';
 import '../services/cloud_paid_runtime.dart';
 import '../services/cloud_native_runtime.dart';
 import 'package:uuid/uuid.dart';
@@ -83,7 +84,14 @@ final currencyServiceProvider = Provider((_) => CurrencyService());
 final orderServiceProvider = Provider((_) => OrderService());
 final printServiceProvider = Provider((_) => PrintService());
 final backupServiceProvider = Provider((_) => BackupService());
-final analyticsServiceProvider = Provider((_) => AnalyticsService());
+final analyticsServiceProvider = Provider((ref) {
+  return AnalyticsService(
+    allowsFullOffline:
+        IdentityBuildPolicy.cloudCustomer
+            ? ref.watch(cloudPaidRuntimeProvider).authority.allowsFullOffline
+            : null,
+  );
+});
 final shopServiceProvider = Provider((_) => ShopService());
 final preferencesServiceProvider = Provider((_) => PreferencesService());
 final recoveryKeyServiceProvider = Provider((_) => RecoveryKeyService());

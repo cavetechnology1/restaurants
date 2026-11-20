@@ -65,6 +65,7 @@ const translationsAr = <String, String>{
   'recordedImportedUnavailable': 'سجل الأصناف الأصلي غير مكتمل في {count} من الإيصالات المستوردة.',
   'recordedProductsUnavailable': 'سجل المنتجات غير مكتمل لعدد {count} من المنتجات.',
   'recordedQuantityUnavailable': 'الكمية غير متاحة في {count} من قيود الأصناف.',
+  'fullOfflineAnalyticsRequired': 'تتطلب التحليلات الشاملة صلاحية عمل دون اتصال مفعّلة على هذا الكمبيوتر. يبقى تقرير الفترة متاحاً.',
   'recordedSummaryLoadFailed': 'تعذر تحميل الملخصات المسجلة. تم إخفاء المبالغ السابقة. حاول مجدداً.',
   'recordedMethodRevenue': 'صافي الإيراد المسجل حسب طريقة الدفع',
   'recordedLineRevenue': 'إيراد الأصناف المسجل دون توزيع رسوم الطلب.',

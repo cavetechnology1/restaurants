@@ -65,6 +65,7 @@ const translationsEn = <String, String>{
   'recordedImportedUnavailable': 'Original item history is incomplete for {count} imported receipts.',
   'recordedProductsUnavailable': 'Product history is incomplete for {count} products.',
   'recordedQuantityUnavailable': 'Quantity unavailable for {count} source lines.',
+  'fullOfflineAnalyticsRequired': 'Lifetime analytics requires active offline access on this computer. Your date-range report is still available.',
   'recordedSummaryLoadFailed': 'Could not load recorded summaries. Previous amounts are hidden. Try again.',
   'recordedMethodRevenue': 'Net recorded revenue by payment method',
   'recordedLineRevenue': 'Recorded line revenue; no allocation of order-level charges.',

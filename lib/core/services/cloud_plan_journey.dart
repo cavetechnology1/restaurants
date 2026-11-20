@@ -31,6 +31,8 @@ int _number(Object? v, [int min = 0, int max = 9007199254740991]) {
   return v;
 }
 
+const cloudReservedSyncCapability = 'online_sync';
+
 class CloudCatalogPlan {
   CloudCatalogPlan._(
     this.id,
@@ -50,6 +52,8 @@ class CloudCatalogPlan {
   final List<String> features;
   final Map<String, int> limits;
   final Map<String, String> limitUnits;
+  bool get syncUnavailable =>
+      id == 'sync' || features.contains(cloudReservedSyncCapability);
   // Display only. No feature-unlock or payment API.
 }
 
@@ -412,8 +416,8 @@ class CloudPlanJourney {
     if (plan != null &&
         (snapshot == null ||
             snapshot.revision == null ||
-            !snapshot.plans.any((p) => p.id == plan))) {
-      throw ArgumentError('Select a loaded plan');
+            !snapshot.plans.any((p) => p.id == plan && !p.syncUnavailable))) {
+      throw ArgumentError('Select an available plan');
     }
     final generation = ++_generation, session = _session;
     var live = true;

@@ -27,7 +27,7 @@ class BillingGateway extends commercial.Gateway {
     active = true;
     payments['paid_order'] = payment('paid_order', paid: true);
   }
-  bool mismatchPrice = false;
+  bool mismatchPrice = false, fullOffline = false;
   int start = 0, end = 100000, at = 10010;
   String paidOrder = 'paid_order';
   @override
@@ -35,7 +35,13 @@ class BillingGateway extends commercial.Gateway {
     final row = super.subscription();
     row['capabilities'] = [
       {'id': 'cashiers', 'kind': 'quantity', 'unit': 'employees'},
+      if (fullOffline)
+        {'id': cloudFullOfflineCapability, 'kind': 'feature', 'unit': null},
     ];
+    if (fullOffline) {
+      (row['plan'] as Map)['features'] = [cloudFullOfflineCapability];
+      (row['entitlement'] as Map)['features'] = [cloudFullOfflineCapability];
+    }
     (row['plan'] as Map)['limits'] = {'cashiers': 2};
     (row['payment'] as Map).addAll(<String, Object?>{
       'start': start,
@@ -90,7 +96,8 @@ class PaidServer implements CloudPaidGateway {
       wrongReference = false,
       wrongRevision = false,
       replaceDuringChallenge = false,
-      rejectIssue = false;
+      rejectIssue = false,
+      fullOffline = false;
   int revision = 0, grants = 0, proofs = 0, now = 10000;
   final seriesOrders = <String>{};
   final issuedAtByOrder = <String, int>{}, closures = <String, String>{};
@@ -262,7 +269,7 @@ class PaidServer implements CloudPaidGateway {
             issuedAt: now,
             expiresAt: now + 10000,
             offlineUntil: now + 20000,
-          ),
+          )..['features'] = [if (fullOffline) cloudFullOfflineCapability],
         );
       default:
         throw StateError('unsupported fixture action');
@@ -477,6 +484,34 @@ void main() {
       expect(find.text('Employee allowance active'), findsNothing);
       expect(f.store.calls, nativeCalls);
       expect(server.calls.length, wireCalls);
+    },
+  );
+
+  testWidgets(
+    'full offline plan can issue and deliver the signed feature through the real Settings flow',
+    (tester) async {
+      billing.fullOffline = true;
+      server.fullOffline = true;
+      await tester.runAsync(journey.refresh);
+      await mount(tester);
+      await enroll(tester);
+      await selectPayment(tester);
+      await tap(tester, 'paid-access-issue');
+      expect(
+        find.textContaining('Includes lifetime analytics'),
+        findsOneWidget,
+      );
+      expect(await f.authority.allowsFullOffline(), isFalse);
+      await confirm(tester);
+      expect(server.grants, 1);
+      expect(await f.authority.allowsFullOffline(), isFalse);
+      await tap(tester, 'paid-access-install');
+      await confirm(tester);
+      expect(
+        find.byKey(const Key('paid-full-offline-benefits')),
+        findsOneWidget,
+      );
+      expect(await f.authority.allowsFullOffline(), isTrue);
     },
   );
 

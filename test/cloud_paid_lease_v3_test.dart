@@ -67,6 +67,8 @@ void main() {
       final status = await authority.inspect();
       expect(status.state, CloudPaidAccessState.active);
       expect(status.effectiveTotal, 3);
+      expect(status.fullOffline, isFalse);
+      expect(await authority.allowsFullOffline(), isFalse);
     },
   );
   test(
@@ -110,6 +112,35 @@ void main() {
       expect(await f.authority.allowsEmployeeAddition(0), isTrue);
     },
   );
+  test(
+    'signed full offline is freshly checked with no sync authority',
+    () async {
+      final payload = f.payload()..['features'] = [cloudFullOfflineCapability];
+      expect(await f.accept(await f.delivery(leasePayload: payload)), isTrue);
+      expect((await f.authority.inspect()).fullOffline, isTrue);
+      expect(await f.authority.allowsFullOffline(), isTrue);
+      expect(await f.authority.allowsEmployeeAddition(2), isFalse);
+
+      f.store.failCas = true;
+      expect(await f.authority.allowsFullOffline(), isFalse);
+      f.store.failCas = false;
+      f.store.sample = CloudPaidClockSample(boot: boot, continuousMs: 20100);
+      expect(await f.authority.allowsFullOffline(), isFalse);
+      expect((await f.authority.inspect()).fullOffline, isFalse);
+      expect(await f.authority.allowsEmployeeAddition(0), isTrue);
+    },
+  );
+  test('unknown, reserved and duplicated signed capabilities reject', () async {
+    for (final features in [
+      ['online_sync'],
+      [cloudFullOfflineCapability, 'online_sync'],
+      [cloudFullOfflineCapability, cloudFullOfflineCapability],
+    ]) {
+      final payload = f.payload()..['features'] = features;
+      expect(await f.accept(await f.delivery(leasePayload: payload)), isFalse);
+    }
+    expect(await f.authority.allowsFullOffline(), isFalse);
+  });
   test(
     'finite zero never becomes unlimited or removes permanent free allowance',
     () async {

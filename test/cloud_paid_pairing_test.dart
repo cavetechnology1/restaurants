@@ -184,6 +184,8 @@ class _Server {
 }
 
 void main() {
+  final fullOffline =
+      Platform.environment['CAVE_TEST_PAID_FULL_OFFLINE'] == '1';
   final cloud = Platform.environment['CAVE_CLOUD_SOURCE'],
       configured =
           cloud?.startsWith('/') == true &&
@@ -356,6 +358,7 @@ void main() {
         true,
       );
       expect(await authority.allowsEmployeeAddition(2), true);
+      expect(await authority.allowsFullOffline(), fullOffline);
       expect(await authority.allowsEmployeeAddition(3), false);
       expect((await authority.inspect()).effectiveTotal, 3);
       // The restaurants product is a real bound installation in the same fixture.
@@ -447,6 +450,7 @@ void main() {
       );
       expect(await authority.allowsEmployeeAddition(1), false);
       expect(await authority.allowsEmployeeAddition(0), true);
+      expect(await authority.allowsFullOffline(), isFalse);
       expect(
         await delivery.deliver(
           scope,
@@ -602,6 +606,7 @@ void main() {
       );
       expect(await authority.allowsEmployeeAddition(1), false);
       expect(await authority.allowsEmployeeAddition(0), true);
+      expect(await authority.allowsFullOffline(), isFalse);
       final replacement = CloudPaidDelivery(
         trust: trust,
         store: replacementStore,
@@ -642,6 +647,7 @@ void main() {
         true,
       );
       expect(await replacementAuthority.allowsEmployeeAddition(2), true);
+      expect(await replacementAuthority.allowsFullOffline(), fullOffline);
       final replaced = await server.control('stats');
       expect(replaced['providerCalls'], before['providerCalls']);
       expect(replaced['purchases'], 1);
@@ -679,6 +685,7 @@ void main() {
         true,
       );
       expect(await replacementAuthority.allowsEmployeeAddition(2), true);
+      expect(await replacementAuthority.allowsFullOffline(), fullOffline);
       await server.control('revokeAccount');
       expect(await delivery.status(scope, isCurrent: () => true), isNull);
       final after = await server.control('stats');
@@ -696,7 +703,7 @@ void main() {
       expect(verified['sourceDigest'], ready['sourceDigest']);
       expect(verified['sourceCommit'], ready['sourceCommit']);
       debugPrint(
-        'PAID_V3_MANAGEMENT_PAIRING product=restaurants Cloud=${ready['sourceCommit']} digest=${ready['sourceDigest']} clean=${ready['sourceWorktreeClean']} SDK13.10.0 local8799 ephemeralP256_only',
+        'PAID_V3_MANAGEMENT_PAIRING product=restaurants Cloud=${ready['sourceCommit']} digest=${ready['sourceDigest']} clean=${ready['sourceWorktreeClean']} SDK13.10.0 local8799 ephemeralP256_only fullOffline=$fullOffline',
       );
     },
     timeout: const Timeout(Duration(minutes: 2)),

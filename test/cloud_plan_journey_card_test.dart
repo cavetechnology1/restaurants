@@ -15,7 +15,7 @@ class Fake implements CloudPlanGateway {
   @override
   String? sessionGeneration = 'A';
   int requests = 0, lists = 0;
-  bool unpublished = false, empty = false;
+  bool unpublished = false, empty = false, restaurantPlans = false;
   @override
   Future<Object?> plans(CloudProductBinding b, CloudPlanOperation op) async {
     lists++;
@@ -25,6 +25,34 @@ class Fake implements CloudPlanGateway {
         'revision': null,
         'plans': <Object?>[],
         'availability': 'not_published',
+      };
+    }
+    if (restaurantPlans) {
+      return {
+        'product': b.product,
+        'revision': 1,
+        'name': 'Cave Restaurants',
+        'capabilities': [
+          {'id': 'full_offline', 'kind': 'feature', 'unit': null},
+          {'id': 'online_sync', 'kind': 'feature', 'unit': null},
+          {'id': 'cashiers', 'kind': 'quantity', 'unit': 'employee'},
+        ],
+        'plans': [
+          for (final (id, name, features) in [
+            ('offline', 'Restaurants Offline', ['full_offline']),
+            ('sync', 'Restaurants Sync', ['full_offline', 'online_sync']),
+            ('custom-sync', 'Private Sync', ['online_sync']),
+          ])
+            {
+              'id': id,
+              'name': name,
+              'audience': {'kind': 'public'},
+              'price': {'amount': 1200, 'currency': 'USD', 'exponent': 2},
+              'billing': 'monthly',
+              'features': features,
+              'limits': {'cashiers': 4},
+            },
+        ],
       };
     }
     return {
@@ -100,8 +128,10 @@ void main() {
     String session = 'A',
     bool readOnly = false,
     DateTime Function()? now,
+    Locale locale = const Locale('en'),
   }) => t.pumpWidget(
     MaterialApp(
+      locale: locale,
       supportedLocales: const [Locale('en'), Locale('ar')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
@@ -128,13 +158,37 @@ void main() {
 
   testWidgets('default is free offline with no login or request', (t) async {
     await mount(t, configured: false);
-    expect(
-      find.text('Free offline • No Cave account required'),
-      findsOneWidget,
-    );
+    expect(find.text('Local restaurant operations'), findsOneWidget);
     expect(find.byType(OutlinedButton), findsNothing);
     expect(gateway.lists + gateway.requests, 0);
   });
+  for (final language in ['en', 'ar']) {
+    testWidgets('Restaurants displays plans and holds sync in $language', (
+      t,
+    ) async {
+      gateway.restaurantPlans = true;
+      await mount(t, locale: Locale(language));
+      await t.tap(find.byKey(const Key('cloud-load-plans')));
+      await t.pumpAndSettle();
+
+      expect(find.text('Restaurants Offline'), findsOneWidget);
+      expect(find.textContaining('12.00 USD'), findsOneWidget);
+      expect(find.byKey(const Key('cloud-request-offline')), findsOneWidget);
+      for (final id in ['sync', 'custom-sync']) {
+        expect(find.byKey(Key('cloud-unavailable-$id')), findsOneWidget);
+        expect(find.byKey(Key('cloud-request-$id')), findsNothing);
+        await expectLater(journey.requestPending(id), throwsArgumentError);
+      }
+      expect(
+        find.text(
+          language == 'ar' ? 'المزامنة قيد الإعداد' : 'Sync is in preparation',
+        ),
+        findsNWidgets(2),
+      );
+      expect(gateway.requests, 0);
+    });
+  }
+
   testWidgets(
     'schema-two active status uses commercial wording and expires without automatic reads',
     (t) async {

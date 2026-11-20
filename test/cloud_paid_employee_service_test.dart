@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:cave_restaurants/core/accounts/identity_build_policy.dart';
 import 'package:cave_restaurants/core/database/app_database.dart';
+import 'package:cave_restaurants/core/services/analytics_service.dart';
 import 'package:cave_restaurants/core/providers/providers.dart';
 import 'package:cave_restaurants/core/services/cloud_native_profile.dart';
 import 'package:cave_restaurants/core/services/cloud_paid_lease_v3.dart';
@@ -94,6 +96,54 @@ void main() {
       isTrue,
     );
   }
+
+  test(
+    'production analytics keeps period reports and requires a fresh lease for lifetime in Cloud customer edition',
+    () async {
+      final analytics = container.read(analyticsServiceProvider);
+      final range = SavedDateRange.trailingDays(DateTime(2026, 11, 20), 7);
+      await analytics.recordedSavedDatePeriod(range);
+      expect(fixture.store.calls, 0);
+      if (!IdentityBuildPolicy.cloudCustomer) {
+        await analytics.recordedLeaders();
+        expect(fixture.store.calls, 0);
+        return;
+      }
+      await expectLater(
+        analytics.recordedLeaders(),
+        throwsA(isA<FullOfflineAnalyticsRequired>()),
+      );
+      await install();
+      await expectLater(
+        analytics.recordedLeaders(),
+        throwsA(isA<FullOfflineAnalyticsRequired>()),
+      );
+      final payload = fixture.payload(revision: 2)
+        ..['features'] = [cloudFullOfflineCapability];
+      final nonce = paidEncode(List.filled(32, 6));
+      expect(
+        await runtime.authority.acceptDelivery(
+          scope: fixture.scope,
+          challenge: fixture.challenge(nonce: nonce),
+          started: fixture.store.sample,
+          delivery: await fixture.delivery(
+            revision: 2,
+            leasePayload: payload,
+            nonce: nonce,
+          ),
+          isCurrent: () => true,
+        ),
+        isTrue,
+      );
+      await analytics.recordedLeaders();
+      await runtime.authority.pause();
+      await expectLater(
+        analytics.recordedLeaders(),
+        throwsA(isA<FullOfflineAnalyticsRequired>()),
+      );
+      await analytics.recordedSavedDatePeriod(range);
+    },
+  );
 
   test(
     'production auth provider shares one license service; first employee is zero paid IO',

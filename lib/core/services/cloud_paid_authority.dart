@@ -22,12 +22,13 @@ class CloudPaidStatus {
     this.revision,
     this.expiresAt,
     this.offlineUntil,
+    this.fullOffline = false,
     this.refreshDue = false,
     this.validForMs,
   });
   final CloudPaidAccessState state;
   final int? paidTotal, revision, expiresAt, offlineUntil, validForMs;
-  final bool refreshDue;
+  final bool fullOffline, refreshDue;
   int get freeTotal => 1;
   int get effectiveTotal =>
       state == CloudPaidAccessState.active &&
@@ -84,6 +85,14 @@ class CloudPaidAuthority implements CloudEmployeeAllowance {
     }
     // Permanent free employee allowance: no store, authentication, key or clock IO.
     if (currentActiveEmployees < 1) return true;
+    return _allowsPaid((lease) => currentActiveEmployees < lease.cashiers);
+  }
+
+  /// A fresh scoped decision for a full offline action. Cached online status
+  /// and catalog data are never accepted as authority.
+  Future<bool> allowsFullOffline() => _allowsPaid((lease) => lease.fullOffline);
+
+  Future<bool> _allowsPaid(bool Function(CloudPaidLeaseV3) includes) async {
     if (!enabled || _pausedLocally || _busy || _outstanding != 0) return false;
     _busy = true;
     final epoch = _epoch;
@@ -118,7 +127,7 @@ class CloudPaidAuthority implements CloudEmployeeAllowance {
       if (stamp == null ||
           stamp < lease.issuedAt ||
           stamp >= lease.offlineUntil ||
-          currentActiveEmployees >= lease.cashiers) {
+          !includes(lease)) {
         return false;
       }
       final next = {
@@ -390,6 +399,7 @@ class CloudPaidAuthority implements CloudEmployeeAllowance {
       return CloudPaidStatus(
         CloudPaidAccessState.active,
         paidTotal: lease.cashiers,
+        fullOffline: lease.fullOffline,
         revision: lease.revision,
         expiresAt: lease.expiresAt,
         offlineUntil: lease.offlineUntil,

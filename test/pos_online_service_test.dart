@@ -133,8 +133,8 @@ void main() {
         expect(
           find.text(
             language == 'ar'
-                ? 'مجاني دون اتصال • لا يتطلب حساب كهف'
-                : 'Free offline • No Cave account required',
+                ? 'تشغيل المطعم محلياً'
+                : 'Local restaurant operations',
           ),
           findsOneWidget,
         );
