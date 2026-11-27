@@ -1,5 +1,11 @@
 <p align="center">
-  <img src="docs/readme-assets/logo.png" alt="Cave Restaurants official project mark" width="84">
+  <img src="docs/readme-assets/product-icon.png" alt="Cave Restaurants icon" width="240">
+</p>
+
+<p align="center">
+  Powered by&nbsp;
+  <a href="https://cave.technology"><img src="docs/readme-assets/cave-mark.png" alt="Cave logo" height="22" align="middle"></a>
+  &nbsp;<a href="https://cave.technology"><b>Cave</b></a>
 </p>
 
 <h1 align="center">Cave Restaurants</h1>
